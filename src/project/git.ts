@@ -23,11 +23,9 @@ export async function inspectGit(root: string, budget?: ProjectReadBudget): Prom
   const designRoot = await realpath(root);
   let gitRoot: string;
   try { gitRoot = await realpath(await git(['-C', designRoot, 'rev-parse', '--show-toplevel'], Math.min(15_000, budget?.timeLeft() ?? 15_000))); }
-  catch (error) {
+  catch {
     budget?.check();
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') return {};
-    if (typeof error === 'object' && error !== null && 'stderr' in error && typeof error.stderr === 'string' && error.stderr.includes('not a git repository')) return {};
-    throw new DesignError('service_unavailable', 'Git metadata could not be inspected');
+    return {};
   }
   let gitCommit: string | undefined;
   try { gitCommit = await git(['-C', designRoot, 'rev-parse', '--verify', 'HEAD'], Math.min(15_000, budget?.timeLeft() ?? 15_000)); }

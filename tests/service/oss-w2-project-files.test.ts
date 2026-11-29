@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { zipSync } from 'fflate';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { OperationInput, OperationName } from '../../src/contracts/operations.js';
 import { createService } from '../../src/service/index.js';
 
@@ -17,6 +17,7 @@ beforeEach(async () => {
   service = await createService({ stateDir: path.join(directory, 'state'), controlPort: 0, previewPort: 0 });
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await service?.close();
   await rm(directory, { recursive: true, force: true });
 });
@@ -26,6 +27,36 @@ async function operation<N extends OperationName>(name: N, input: OperationInput
   if (!result.ok) throw new Error(JSON.stringify(result.error));
   return result.data;
 }
+
+async function createAndOpenCyrillicProject() {
+  const project = await operation('design_create_project', { operationId: 'create-cyrillic', name: 'тест', template: 'empty' }, human);
+  const projectsDir = path.join(service.workspace.workspaceRoot, 'projects');
+  const folders = (await readdir(projectsDir)).filter(name => !name.startsWith('.'));
+  expect(folders).toEqual([expect.stringMatching(/^project-[a-f0-9]{8}$/)]);
+  const [slug] = folders;
+  if (!slug) throw new Error('Managed project folder is missing');
+  const opened = await operation('design_open_project', { rootPath: path.join(projectsDir, slug) }, human);
+  expect(opened).toMatchObject({ workingCopyId: project.workingCopyId, manifest: { name: 'тест' } });
+  expect(opened).not.toHaveProperty('gitCommit');
+}
+
+test('creates and reopens a project with a Cyrillic name in an ordinary non-Git folder', createAndOpenCyrillicProject);
+
+test('creates and reopens a project with a Cyrillic name with Git absent from PATH', async () => {
+  vi.stubEnv('PATH', '');
+  await createAndOpenCyrillicProject();
+});
+
+test.skipIf(process.platform === 'win32').each([
+  ['executable permission denied', 0o600],
+  ['Git reports dubious ownership', 0o700],
+])('creates and reopens a project with a Cyrillic name when %s', async (_, mode) => {
+  const bin = path.join(directory, 'bin');
+  await mkdir(bin);
+  await writeFile(path.join(bin, 'git'), '#!/bin/sh\necho "fatal: detected dubious ownership" >&2\nexit 128\n', { mode });
+  vi.stubEnv('PATH', bin);
+  await createAndOpenCyrillicProject();
+});
 
 test('managed project creation, clone, archive, alternate-slug restore and owner-only physical purge', async () => {
   const create = { operationId: 'create-project', name: 'Workspace demo', slug: 'team-workspace', initialThemes: ['light', 'dark'] } as const;

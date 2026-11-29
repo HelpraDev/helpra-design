@@ -44,6 +44,8 @@ export function ProjectDialog({
   const [missingDs, setMissingDs] = useState<MissingDesignSystemInfo | null>(null);
 
   const effectiveAction: ProjectAction = action === "clone" ? "clone" : mode;
+  const projectsDirectory = client.identity?.projectsDirectory ?? "~/.helpra/design/projects";
+  const pathSeparator = projectsDirectory.includes("\\") ? "\\" : "/";
 
   useEffect(() => {
     if (designSystems) {
@@ -168,7 +170,7 @@ export function ProjectDialog({
           label={effectiveAction === "clone" ? localized("Папка назначения") : effectiveAction === "create" ? t("optionalProjectFolder") : localized("Папка проекта")}
           autoFocus={effectiveAction === "open"} required={effectiveAction !== "create"}
           value={path} onChange={setPath} onError={setError} disabled={busy}
-          placeholder={effectiveAction === "create" ? `${client.identity?.projectsDirectory ?? "~/.helpra/design/projects"}/<slug>` : localized("Абсолютный путь к локальной папке")} />
+          placeholder={effectiveAction === "create" ? `${projectsDirectory}${pathSeparator}<slug>` : localized("Абсолютный путь к локальной папке")} />
         {effectiveAction === "create" && client.can("design_list_design_systems") && (
           <label>
             {t("designSystem")}
