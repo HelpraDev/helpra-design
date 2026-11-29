@@ -1,0 +1,191 @@
+/* Home topbar MCP settings button + IDE status dot + inline MCP dialog + Component dirs */
+.home-mcp-btn.button {
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  color: var(--ink);
+  box-shadow: var(--shadow-lift);
+  font-size: var(--font-size-label);
+  font-weight: 600;
+}
+.home-mcp-btn.button:hover:not(:disabled) {
+  background: var(--selectable-hover-bg);
+}
+
+.ide-status-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.ide-status-dot-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-control-sm);
+  padding: 0;
+}
+.ide-status-dot-btn.detected:hover {
+  background: var(--selectable-row-hover-bg);
+}
+.ide-status-dot-btn.none {
+  cursor: default;
+}
+.service-dot.offline {
+  background: var(--red);
+}
+.service-dot.detected {
+  background: var(--green);
+}
+:root[data-theme="light"] .service-dot.detected {
+  background: var(--hw-green);
+}
+
+.ide-picker-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 320;
+  width: 244px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-menu);
+  background: var(--float-bg);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+}
+.ide-picker-title {
+  padding: 4px 8px 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.ide-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ide-picker-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+.ide-picker-option:hover {
+  background: var(--selectable-hover-bg);
+}
+.ide-picker-option.selected {
+  background: var(--selectable-selected-bg);
+}
+.ide-picker-option.selected svg {
+  color: var(--text-copper);
+}
+.ide-picker-option-copy {
+  display: grid;
+  min-width: 0;
+}
+.ide-picker-option-copy strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ide-picker-option-copy small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* Inline MCP Settings modal (O04) */
+.mcp-dialog-body {
+  gap: 14px;
+}
+.mcp-client-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mcp-client-tabs [role="tab"] {
+  justify-content: center;
+}
+.mcp-code-box {
+  min-width: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--ink);
+}
+.mcp-code-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-label);
+}
+.mcp-copy-btn.button {
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+.mcp-code-box pre {
+  margin: var(--space-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.mcp-code-box code {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-label);
+  font-weight: 400;
+}
+.mcp-copy-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hw-green);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Flat Component directories section inside expanded project card */
+.project-component-list {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+}
+.project-component-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  background: transparent;
+}
+.project-component-row + .project-component-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--space-2) auto;
+  height: 1px;
+  background: var(--project-divider);
+  pointer-events: none;
+}
+.project-component-path {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-body);
+  font-weight: 400;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.project-add-folder-btn.button {
+  margin-inline-start: var(--space-2);
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: var(--font-size-label);
+}

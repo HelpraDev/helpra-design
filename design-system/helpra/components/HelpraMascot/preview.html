@@ -1,0 +1,18 @@
+<!-- @dsCard group="Бренд" height=150 width=880 -->
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>HelpraMascot — превью</title>
+<style>body{padding:16px;} .row{display:flex;flex-wrap:wrap;gap:28px;align-items:center;} .cap{display:grid;gap:8px;justify-items:center;color:var(--text-muted);font-size:12.5px;font-weight:500;} .chat{align-items:center;background:var(--card-bg);border-radius:12px;display:flex;gap:12px;padding:10px 16px 10px 10px;} .chat strong{color:var(--ink);font-size:14px;font-weight:600;display:block} .chat small{color:var(--text-muted);font-size:12.5px}</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var H = window.Helpra, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'row'},
+  h('div',{className:'cap'},h(H.HelpraMascot,{size:72,label:'Helpra'}),'Знак'),
+  h('div',{className:'cap'},h(H.HelpraMascot,{size:72,flap:true}),'flap — думает'),
+  h('div',{className:'cap'},h(H.HelpraMascot,{size:72,loading:true}),'loading — загрузка'),
+  h('div',{className:'chat'},h(H.HelpraMascotAvatar,{size:40}),h('span',null,h('strong',null,'Чат Helpra'),h('small',null,'Закреплён сверху списка чатов')))));
+</script>
+</body>
+</html>

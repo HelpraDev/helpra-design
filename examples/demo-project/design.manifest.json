@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "projectId": "project-helpra-demo",
+  "name": "Helpra Studio",
+  "designSystem": "design-system/system.json",
+  "components": "components",
+  "canvases": [
+    "canvases/landing/canvas.json",
+    "canvases/app/canvas.json",
+    "canvases/admin/canvas.json"
+  ],
+  "sourceRoots": [
+    "src",
+    "fixtures"
+  ],
+  "assetRoots": [
+    "assets"
+  ]
+}

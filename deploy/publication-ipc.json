@@ -1,0 +1,452 @@
+{
+  "version": 2,
+  "slots": 16,
+  "maximumRequestBytes": 1024,
+  "maximumResultBytes": 4096,
+  "requestNames": [
+    "requests/slot-00.json",
+    "requests/slot-01.json",
+    "requests/slot-02.json",
+    "requests/slot-03.json",
+    "requests/slot-04.json",
+    "requests/slot-05.json",
+    "requests/slot-06.json",
+    "requests/slot-07.json",
+    "requests/slot-08.json",
+    "requests/slot-09.json",
+    "requests/slot-10.json",
+    "requests/slot-11.json",
+    "requests/slot-12.json",
+    "requests/slot-13.json",
+    "requests/slot-14.json",
+    "requests/slot-15.json"
+  ],
+  "resultName": "results/<operationId>.json",
+  "identityName": "status/identity/identity.sqlite",
+  "reservationName": "status/reservations/<operationId>.json",
+  "maximumReservationBytes": 8192,
+  "privateNames": [
+    "publication-jobs/pending.json",
+    "publication-jobs/records/<operationId>.json",
+    "publication-jobs/halted.json",
+    "status/claims/<operationId>.json",
+    "status/claims/.identity-recovery"
+  ],
+  "encoding": "One app writer durably inserts the identity, fsyncs and links a free request slot, then fsyncs and links a strict queued reservation under status/reservations/<operationId>.json before acknowledgement. The existing host updater atomically claims that reservation under its shared lock and stores the authoritative request/result in its protected record. A slot alone is never proof of a queued job. Host results remain an auxiliary projection. Status lookup never changes files.",
+  "fingerprint": {
+    "algorithm": "SHA-256 of ASCII fields joined by LF, including final LF; prefix hex digest with sha256:. JSON key order, whitespace and escaping are irrelevant after strict schema validation.",
+    "fields": [
+      "helpra-design-publish-v1",
+      "operationId",
+      "repository",
+      "branch",
+      "sourceCommit",
+      "expected.sourceCommit",
+      "expected.storeTreeDigest"
+    ],
+    "vectors": [
+      {
+        "request": {
+          "operationId": "publish-1",
+          "repository": "example-org/design-assets",
+          "branch": "dev",
+          "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected": {
+            "sourceCommit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "storeTreeDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        "sha256": "sha256:6b22383d0dee69044cd9d877db15ec419392df3ac2d67875f0eeb7f8de48ab22"
+      },
+      {
+        "request": {
+          "operationId": "Z_0-9",
+          "repository": "example-org/design-assets",
+          "branch": "dev",
+          "sourceCommit": "0123456789abcdef0123456789abcdef01234567",
+          "expected": {
+            "sourceCommit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "storeTreeDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        "sha256": "sha256:1b0c182a254b65cf6d29a526411d74d698f364ce52ab384d957b7a8c1b12e0a4"
+      }
+    ]
+  },
+  "permissions": {
+    "root": "host owner, group app, 0750; immutable parent",
+    "requests": "app UID1000, group1000, 0700; app read/write bind",
+    "results": "host owner, group1000, 0750; app read-only bind; files host:1000 0640",
+    "private": "host-only updater state, 0700; never mounted to app. Only its exact records subdirectory is mounted read-only to the separate gateway under a dedicated reader group; journal, proof, pending and parent remain private.",
+    "identity": "host-owned directory 0750, transactional database and precreated journal host:1000 0660, root-owned marker 0640; main writer bind is writable and gateway bind is read-only. Lookups reject a missing, nonzero or changing journal header; host recovery is tracked by a separate protected intent in claims.",
+    "reservations": "app UID1000:1000 0700; main writer bind is writable and gateway bind is read-only; host-owned claims are never mounted"
+  },
+  "states": {
+    "queued": "Identity, request slot and reservation are durable before first response. Host claims the reservation into the existing protected record/index. Slots remain occupied until a terminal result exists.",
+    "running": "Host has update.lock. A job ID is attached to the same transition journal before service drain.",
+    "succeeded": "Host verified candidate, drain, overlays, activation, metadata smoke and preservation, marked journal committed, and saved the immutable result before cleanup. A same-commit request still fetches and smokes.",
+    "failed": "Terminal safe error code; no receipt. rollback_failed preserves journal/trees and a host-only halted marker, blocks jobs and timer until operator verification."
+  },
+  "retry": "Same operationId and fingerprint reads existing job before any CAS; different fingerprint is publication_conflict at app boundary, existing host record is never replaced. Reuse the identical entire payload for polling after reconnect/restart. Terminal results/records retained indefinitely for durable idempotency; queue capacity is 16, not a terminal-history retention limit. App clears only terminal request slots while enqueueing new work.",
+  "restart": "Under update.lock before any fetch, recover transition. Committed journal verifies actual active receipt/source, smokes and stores job success before cleanup. Uncommitted transition rolls back then job fails interrupted_update. Running without journal also fails interrupted_update rather than repeating an ambiguous activation. Failed committed result persistence leaves committed journal intact.",
+  "currentPublication": "Not stored in the job. Status reads metadata from the initialized main service within a one-second budget, otherwise reports unknown. A historical succeeded receipt does not claim its commit still serves after a timer update.",
+  "trigger": {
+    "unit": "helpra-design-publish.service",
+    "timerUnit": "helpra-design-update.service",
+    "pathUnit": "helpra-design-publish.path",
+    "commandOptions": [
+      "--publish-root",
+      "--requests-only"
+    ],
+    "environment": [
+      "DESIGN_PUBLISH_TOKEN_FILE",
+      "DESIGN_PUBLISH_REQUESTS_DIR",
+      "DESIGN_PUBLISH_RESULTS_DIR",
+      "DESIGN_PUBLISH_IDENTITY_DIR",
+      "DESIGN_PUBLISH_RESERVATIONS_DIR",
+      "DESIGN_STATUS_ORIGIN"
+    ],
+    "timer": "Five-minute fallback processes requests first, then automatic dev updates when no job was handled. Path wakeups use requests-only mode and never fetch/activate an unrequested branch head when no complete request is ready. Both fixed units run the same updater with the same lock and recovery journal. No commands/paths/URLs accepted in payload."
+  },
+  "requestSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "operationId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(?![\\s\\S])"
+      },
+      "repository": {
+        "type": "string",
+        "const": "example-org/design-assets"
+      },
+      "branch": {
+        "type": "string",
+        "const": "dev"
+      },
+      "sourceCommit": {
+        "type": "string",
+        "minLength": 40,
+        "maxLength": 40,
+        "pattern": "^[a-f0-9]{40}$"
+      },
+      "expected": {
+        "type": "object",
+        "properties": {
+          "sourceCommit": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 40,
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "storeTreeDigest": {
+            "type": "string",
+            "minLength": 71,
+            "maxLength": 71,
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "sourceCommit",
+          "storeTreeDigest"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "operationId",
+      "repository",
+      "branch",
+      "sourceCommit",
+      "expected"
+    ],
+    "additionalProperties": false
+  },
+  "jobSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(?![\\s\\S])"
+          },
+          "sourceCommit": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 40,
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "requestFingerprint": {
+            "type": "string",
+            "minLength": 71,
+            "maxLength": 71,
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "state": {
+            "type": "string",
+            "const": "queued"
+          }
+        },
+        "required": [
+          "operationId",
+          "sourceCommit",
+          "requestFingerprint",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(?![\\s\\S])"
+          },
+          "sourceCommit": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 40,
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "requestFingerprint": {
+            "type": "string",
+            "minLength": 71,
+            "maxLength": 71,
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "state": {
+            "type": "string",
+            "const": "running"
+          }
+        },
+        "required": [
+          "operationId",
+          "sourceCommit",
+          "requestFingerprint",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(?![\\s\\S])"
+          },
+          "sourceCommit": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 40,
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "requestFingerprint": {
+            "type": "string",
+            "minLength": 71,
+            "maxLength": 71,
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "state": {
+            "type": "string",
+            "const": "succeeded"
+          },
+          "receipt": {
+            "type": "object",
+            "properties": {
+              "sourceCommit": {
+                "type": "string",
+                "minLength": 40,
+                "maxLength": 40,
+                "pattern": "^[a-f0-9]{40}$"
+              },
+              "observedRevision": {
+                "type": "string",
+                "minLength": 40,
+                "maxLength": 40,
+                "pattern": "^[a-f0-9]{40}$"
+              },
+              "storeTreeDigest": {
+                "type": "string",
+                "minLength": 71,
+                "maxLength": 71,
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              },
+              "guide": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "pattern": "^(?:git:[a-f0-9]{40}|content:[a-f0-9]{64})$"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "minLength": 71,
+                    "maxLength": 71,
+                    "pattern": "^sha256:[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "version",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              },
+              "catalogs": {
+                "type": "object",
+                "properties": {
+                  "business": {
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "type": "string",
+                        "const": "project-example-business"
+                      },
+                      "contentRevision": {
+                        "type": "string",
+                        "minLength": 71,
+                        "maxLength": 71,
+                        "pattern": "^sha256:[a-f0-9]{64}$"
+                      },
+                      "sourceTreeDigest": {
+                        "type": "string",
+                        "minLength": 71,
+                        "maxLength": 71,
+                        "pattern": "^sha256:[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "contentRevision",
+                      "sourceTreeDigest"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "works": {
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "type": "string",
+                        "const": "project-example-workspace"
+                      },
+                      "contentRevision": {
+                        "type": "string",
+                        "minLength": 71,
+                        "maxLength": 71,
+                        "pattern": "^sha256:[a-f0-9]{64}$"
+                      },
+                      "sourceTreeDigest": {
+                        "type": "string",
+                        "minLength": 71,
+                        "maxLength": 71,
+                        "pattern": "^sha256:[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "contentRevision",
+                      "sourceTreeDigest"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "business",
+                  "works"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "sourceCommit",
+              "observedRevision",
+              "storeTreeDigest",
+              "guide",
+              "catalogs"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "operationId",
+          "sourceCommit",
+          "requestFingerprint",
+          "state",
+          "receipt"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(?![\\s\\S])"
+          },
+          "sourceCommit": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 40,
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "requestFingerprint": {
+            "type": "string",
+            "minLength": 71,
+            "maxLength": 71,
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "state": {
+            "type": "string",
+            "const": "failed"
+          },
+          "errorCode": {
+            "type": "string",
+            "enum": [
+              "expected_conflict",
+              "ref_conflict",
+              "candidate_invalid",
+              "git_failed",
+              "active_drift",
+              "stop_failed",
+              "stop_timeout",
+              "start_failed",
+              "smoke_failed",
+              "rollback_failed",
+              "interrupted_update",
+              "system_pin_drift",
+              "overlay_collision",
+              "update_failed"
+            ]
+          }
+        },
+        "required": [
+          "operationId",
+          "sourceCommit",
+          "requestFingerprint",
+          "state",
+          "errorCode"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "temporaryNames": [
+    "requests/.slot-00.json.tmp",
+    "requests/.slot-01.json.tmp",
+    "requests/.slot-02.json.tmp",
+    "requests/.slot-03.json.tmp",
+    "requests/.slot-04.json.tmp",
+    "requests/.slot-05.json.tmp",
+    "requests/.slot-06.json.tmp",
+    "requests/.slot-07.json.tmp",
+    "requests/.slot-08.json.tmp",
+    "requests/.slot-09.json.tmp",
+    "requests/.slot-10.json.tmp",
+    "requests/.slot-11.json.tmp",
+    "requests/.slot-12.json.tmp",
+    "requests/.slot-13.json.tmp",
+    "requests/.slot-14.json.tmp",
+    "requests/.slot-15.json.tmp"
+  ]
+}

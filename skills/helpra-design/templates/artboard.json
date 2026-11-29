@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "artboard-example-desktop",
+  "pageId": "page-example-main",
+  "name": "Desktop",
+  "order": 0,
+  "position": {
+    "x": 0,
+    "y": 0
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "theme": "light",
+  "entrypoint": {
+    "kind": "html",
+    "path": "src/example.html"
+  },
+  "scenario": {
+    "id": "default"
+  }
+}

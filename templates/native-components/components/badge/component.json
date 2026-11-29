@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "id": "component-badge",
+  "name": "Badge",
+  "source": {
+    "kind": "react",
+    "path": "components/badge/Badge.tsx",
+    "exportName": "Badge"
+  },
+  "variants": {
+    "neutral": {
+      "props": {
+        "tone": "neutral"
+      }
+    },
+    "accent": {
+      "props": {
+        "tone": "accent"
+      }
+    },
+    "success": {
+      "props": {
+        "tone": "success"
+      }
+    },
+    "warning": {
+      "props": {
+        "tone": "warning"
+      }
+    },
+    "danger": {
+      "props": {
+        "tone": "danger"
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-badge-neutral",
+      "name": "neutral",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/badge/examples/neutral.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-badge-accent",
+      "name": "accent",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/badge/examples/accent.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-badge-success",
+      "name": "success",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/badge/examples/success.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-badge-warning",
+      "name": "warning",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/badge/examples/warning.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-badge-danger",
+      "name": "danger",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/badge/examples/danger.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/badge/README.md"
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "artboard-app-empty",
+  "pageId": "page-app",
+  "name": "app empty",
+  "order": 2,
+  "position": {
+    "x": 2440,
+    "y": 0
+  },
+  "viewport": {
+    "width": 1120,
+    "height": 800
+  },
+  "theme": "light",
+  "entrypoint": {
+    "kind": "react",
+    "path": "src/client.tsx",
+    "exportName": "default"
+  },
+  "scenario": {
+    "id": "empty",
+    "fixturePath": "fixtures/empty.json"
+  }
+}

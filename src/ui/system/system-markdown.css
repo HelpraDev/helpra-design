@@ -1,0 +1,99 @@
+.system-markdown {
+  color: var(--text-muted);
+  line-height: 1.7;
+  font-size: 15px;
+  font-weight: 400;
+}
+.system-markdown > :first-child {
+  margin-top: 0;
+}
+.system-markdown :where(p, ul, ol, pre) {
+  margin-block: 0 20px;
+}
+.system-markdown :where(ul, ol) {
+  padding-left: 24px;
+}
+.system-markdown li + li {
+  margin-top: 8px;
+}
+.system-markdown :where(h3, h4, h5, h6) {
+  margin: 32px 0 14px;
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.system-markdown h4 {
+  font-size: 16px;
+}
+.system-markdown code {
+  font-size: 0.9em;
+  color: var(--ink);
+  background: var(--card-bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.system-markdown pre {
+  padding: 16px;
+  background: var(--card-bg);
+  border-radius: var(--radius-control);
+  white-space: pre-wrap;
+}
+.system-markdown pre code {
+  padding: 0;
+}
+.system-markdown strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.system-inline-link {
+  color: var(--text-copper);
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.system-markdown-table {
+  overflow-x: auto;
+  max-width: 100%;
+  margin-block: 24px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+}
+
+.system-markdown-table table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-size: 13px;
+  text-align: left;
+}
+
+.system-markdown-table thead {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.system-markdown-table th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted, var(--text-muted));
+  white-space: nowrap;
+}
+
+.system-markdown-table :where(td, th) {
+  padding: 10px 14px;
+  vertical-align: top;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.system-markdown-table code {
+  white-space: nowrap;
+}
+
+.system-markdown-table tbody tr + tr {
+  border-top: 1px solid var(--hairline);
+}
+
+.system-markdown-table tbody tr:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}

@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "id": "system-example",
+  "name": "Example system",
+  "tokenProfile": "dtcg-2025.10-core-v1",
+  "tokens": {
+    "foundation": "design-system/tokens/foundation.tokens.json",
+    "light": "design-system/tokens/semantic.light.tokens.json",
+    "dark": "design-system/tokens/semantic.dark.tokens.json"
+  },
+  "requiredRoles": [
+    "color.background",
+    "color.text",
+    "color.primary"
+  ],
+  "rules": {
+    "principles": {
+      "path": "design-system/rules/principles.md",
+      "status": "draft"
+    },
+    "colors": {
+      "path": "design-system/rules/colors.md",
+      "status": "draft"
+    },
+    "typography": {
+      "path": "design-system/rules/typography.md",
+      "status": "draft"
+    },
+    "layout": {
+      "path": "design-system/rules/layout.md",
+      "status": "draft"
+    },
+    "surfaces": {
+      "path": "design-system/rules/surfaces.md",
+      "status": "draft"
+    },
+    "assets": {
+      "path": "design-system/rules/assets.md",
+      "status": "draft"
+    },
+    "interaction": {
+      "path": "design-system/rules/interaction.md",
+      "status": "draft"
+    },
+    "patterns": {
+      "path": "design-system/rules/patterns.md",
+      "status": "draft"
+    },
+    "components": {
+      "path": "design-system/rules/components.md",
+      "status": "draft"
+    },
+    "content": {
+      "path": "design-system/rules/content.md",
+      "status": "draft"
+    },
+    "accessibility": {
+      "path": "design-system/rules/accessibility.md",
+      "status": "draft"
+    },
+    "motion": {
+      "path": "design-system/rules/motion.md",
+      "status": "draft"
+    },
+    "themes": {
+      "path": "design-system/rules/themes.md",
+      "status": "draft"
+    }
+  }
+}

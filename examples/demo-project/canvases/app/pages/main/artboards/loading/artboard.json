@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "artboard-app-loading",
+  "pageId": "page-app",
+  "name": "app loading",
+  "order": 3,
+  "position": {
+    "x": 3660,
+    "y": 0
+  },
+  "viewport": {
+    "width": 1120,
+    "height": 800
+  },
+  "theme": "light",
+  "entrypoint": {
+    "kind": "react",
+    "path": "src/client.tsx",
+    "exportName": "default"
+  },
+  "scenario": {
+    "id": "loading",
+    "fixturePath": "fixtures/loading.json"
+  }
+}

@@ -1,0 +1,681 @@
+{
+  "manifestVersion": 3,
+  "name": "Helpra",
+  "namespace": "Helpra",
+  "files": [
+    "assets/Icons/README.md",
+    "assets/Logos/README.md",
+    "calm-style.md",
+    "components/AppShell/README.md",
+    "components/AppState/README.md",
+    "components/Badge/README.md",
+    "components/Button/README.md",
+    "components/Card/README.md",
+    "components/Composer/README.md",
+    "components/HelpraLogo/README.md",
+    "components/HelpraMascot/README.md",
+    "components/Input/README.md",
+    "components/MetricGrid/README.md",
+    "components/Modal/README.md",
+    "components/PanelResizeHandle/README.md",
+    "components/ProfileAvatar/README.md",
+    "components/RowCard/README.md",
+    "components/Select/README.md",
+    "components/ShellNavIconGraphic/README.md",
+    "components/Skeleton/README.md",
+    "components/StatusBadge/README.md",
+    "components/StepIndicator/README.md",
+    "components/Table/README.md",
+    "components/Tabs/README.md",
+    "components/Textarea/README.md",
+    "components/Window/README.md",
+    "components/bundle.css",
+    "components/bundle.js",
+    "components/index.d.ts",
+    "components/lib/react-dom.production.min.js",
+    "components/lib/react.production.min.js",
+    "fonts/inter-cyrillic-wght-normal.woff2",
+    "fonts/inter-latin-wght-normal.woff2",
+    "patterns.md",
+    "tokens.css",
+    "widget.md"
+  ],
+  "libraries": [
+    {
+      "name": "react",
+      "version": "18.3.1",
+      "global": "React",
+      "file": "components/lib/react.production.min.js"
+    },
+    {
+      "name": "react-dom",
+      "version": "18.3.1",
+      "global": "ReactDOM",
+      "file": "components/lib/react-dom.production.min.js"
+    }
+  ],
+  "components": [
+    {
+      "name": "Button",
+      "group": "Действия",
+      "summary": "Кнопка действия с заливкой: основная primary (глубокая медь primary-bg; в тёмной теме с 6.11.2026 — works-primary-bg, медь 42 % с белым текстом works-primary-i…"
+    },
+    {
+      "name": "Badge",
+      "group": "Статусы",
+      "summary": "Короткая метка в одно-два слова: категория, признак или статус рядом с записью."
+    },
+    {
+      "name": "StatusBadge",
+      "group": "Статусы",
+      "summary": "Статус записи — Badge без акцентного тона: нейтральный, успех, предупреждение, ошибка."
+    },
+    {
+      "name": "Card",
+      "group": "Поверхности",
+      "summary": "Карточка-поверхность: заливка card-bg на окне, радиус radius-card (13), без рамки, с едва заметной тенью shadow-lift (с 6.11.2026)."
+    },
+    {
+      "name": "Input",
+      "group": "Формы",
+      "summary": "Текстовое поле с подписью, пояснением и ошибкой, связанными через aria-describedby."
+    },
+    {
+      "name": "Select",
+      "group": "Формы",
+      "summary": "в оформлении поля: подпись, пояснение, ошибка, медный шеврон и список выбора Helpra."
+    },
+    {
+      "name": "Textarea",
+      "group": "Формы",
+      "summary": "Многострочный Input: та же подпись, пояснение и ошибка, связанные через aria-describedby."
+    },
+    {
+      "name": "Tabs",
+      "group": "Навигация",
+      "summary": "Варианты на тусклой дорожке выбора с семантикой tablist: разделы одной страницы или настроек."
+    },
+    {
+      "name": "Table",
+      "group": "Данные",
+      "summary": "Таблица данных с подписью, плотным режимом и мобильным представлением «карточками»."
+    },
+    {
+      "name": "MetricGrid",
+      "group": "Данные",
+      "summary": "Панель ключевых показателей: заголовок, пояснение и три плитки «подпись — значение — деталь»."
+    },
+    {
+      "name": "AppState",
+      "group": "Состояния",
+      "summary": "Системное состояние области: загрузка, пусто, ошибка, нет доступа — с иконкой, заголовком, пояснением и действием."
+    },
+    {
+      "name": "Modal",
+      "group": "Поверхности",
+      "summary": "Модальное окно для короткого решения: подтверждение, привязка внешнего аккаунта, включение функции."
+    },
+    {
+      "name": "ProfileAvatar",
+      "group": "Идентичность",
+      "summary": "Круглый аватар-монограмма: инициалы цветом logo-copper на медной заливке 15%."
+    },
+    {
+      "name": "HelpraLogo",
+      "group": "Бренд",
+      "summary": "Логотип Helpra: медный знак и слово «Helpra» шрифтом Georgia; HelpraLogoMark — только знак."
+    },
+    {
+      "name": "ShellNavIconGraphic",
+      "group": "Бренд",
+      "summary": "Иконка раздела навигации по ключу ShellNavIcon — единый словарь иконок для меню всех приложений."
+    },
+    {
+      "name": "PanelResizeHandle",
+      "group": "Раскладка",
+      "summary": "Разделитель между списком и содержимым (Чаты, Обращения, Заметки, дерево базы знаний) или по высоте панели. Не виден ни в покое, ни при наведении, ни при перет…"
+    },
+    {
+      "name": "AppShell",
+      "group": "Раскладка",
+      "summary": "Оболочка приложения: боковая панель с логотипом, навигацией и профилем, ресайзер, рабочая сцена с заголовком и меню Helpra по правой кнопке."
+    },
+    {
+      "name": "HelpraMascot",
+      "group": "Бренд",
+      "summary": "Маскот Helpra — терракотовая бабочка: круглая голова с двумя тёмными глазами-капсулами и четыре крыла. У маскота нет отдельного имени, это и есть Helpra; о себ…"
+    },
+    {
+      "name": "Composer",
+      "group": "Формы",
+      "summary": "Поле ввода сообщения: Главная, Чаты, Обращения, тест-чат базы знаний и виджет. Без рамки: заливка field-bg (в светлой теме почти белая #fcfbf9, светлее окна),…"
+    },
+    {
+      "name": "Skeleton",
+      "group": "Состояния",
+      "summary": "Плашки загрузки. Повторяют форму будущего экрана — строки, карточки, аватары и их радиусы, — поверх идёт мягкий медный блик. Готовые раскладки для каждого разд…"
+    },
+    {
+      "name": "Window",
+      "group": "Раскладка",
+      "summary": "Окно раздела справа от левой панели. Левая панель лежит на bg, окно — на window, со скруглением radius-window (17) со стороны панели и кромкой shadow-panel-edg…"
+    },
+    {
+      "name": "RowCard",
+      "group": "Поверхности",
+      "summary": "Строка-карточка: пункт настроек, участник, канал, обращение в списке. Заливка card-bg на окне, скругление radius-control (12), высота от 60, внутренние отступы…"
+    },
+    {
+      "name": "StepIndicator",
+      "group": "Поверхности",
+      "summary": "Индикатор шагов пошагового окна: подпись «Шаг N из M» и полоски прогресса над заголовком Modal."
+    }
+  ],
+  "assetGroups": [
+    {
+      "name": "Logos",
+      "tile": "l",
+      "order": [
+        "helpra-mark.svg",
+        "app-favicon.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Logos/helpra-mark.svg",
+          "id": "14b9848d1ca1da0933a7452c4dfdd12a"
+        },
+        {
+          "path": "assets/Logos/app-favicon.svg",
+          "id": "7a6f646200654d0a74cb5fd1c962ffcb"
+        }
+      ]
+    },
+    {
+      "name": "Icons",
+      "tile": "s",
+      "order": [
+        "home.svg",
+        "inbox.svg",
+        "messages-square.svg",
+        "message-square.svg",
+        "centered-ticket.svg",
+        "book-open.svg",
+        "bot.svg",
+        "bar-chart-3.svg",
+        "building-2.svg",
+        "cable.svg",
+        "rocket.svg",
+        "history.svg",
+        "layout-dashboard.svg",
+        "receipt-text.svg",
+        "shield-check.svg",
+        "user-round.svg",
+        "users-round.svg",
+        "chevron-down.svg",
+        "x.svg",
+        "arrow-left.svg",
+        "menu.svg",
+        "panel-left.svg",
+        "panel-left-open.svg",
+        "sun-moon.svg",
+        "copy.svg",
+        "link-2.svg",
+        "external-link.svg",
+        "image.svg",
+        "mail.svg",
+        "phone.svg",
+        "refresh-cw.svg",
+        "alert-triangle.svg",
+        "loader-circle.svg",
+        "lock-keyhole.svg",
+        "panels-top-left.svg",
+        "max-mark.svg",
+        "telegram-mark.svg",
+        "handshake.svg",
+        "webhook.svg",
+        "calendar-check.svg",
+        "server.svg",
+        "plug-zap.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Icons/home.svg",
+          "id": "016b623475bddc15c84ddbea68fff481"
+        },
+        {
+          "path": "assets/Icons/inbox.svg",
+          "id": "b8e47312229d14249cb511dcd4283eed"
+        },
+        {
+          "path": "assets/Icons/messages-square.svg",
+          "id": "3d9fb566a3a2dbf5754488e9bf5f2a22"
+        },
+        {
+          "path": "assets/Icons/message-square.svg",
+          "id": "06f9e0c79e08dfbee95d5e00117c2241"
+        },
+        {
+          "path": "assets/Icons/centered-ticket.svg",
+          "id": "31e3b11400487dd0a22f4694e9f2d184"
+        },
+        {
+          "path": "assets/Icons/book-open.svg",
+          "id": "1f233549f11b3d30bb03ef449c833d2f"
+        },
+        {
+          "path": "assets/Icons/bot.svg",
+          "id": "4491306747cfe9c2e2d3594fed26bcfb"
+        },
+        {
+          "path": "assets/Icons/bar-chart-3.svg",
+          "id": "7b9afbbbdf83ad0cfd8d2a916f804c1f"
+        },
+        {
+          "path": "assets/Icons/building-2.svg",
+          "id": "0b356ae7c72f707f47e8333cc64c656e"
+        },
+        {
+          "path": "assets/Icons/cable.svg",
+          "id": "2aa181fd97dcaf05bec191bc01e40c08"
+        },
+        {
+          "path": "assets/Icons/rocket.svg",
+          "id": "2500bf4187c651a91bc2347d4c261d10"
+        },
+        {
+          "path": "assets/Icons/history.svg",
+          "id": "f2d6f6956ed7c655477ee48917366663"
+        },
+        {
+          "path": "assets/Icons/layout-dashboard.svg",
+          "id": "4a381251185e40649a0fc72543c01608"
+        },
+        {
+          "path": "assets/Icons/receipt-text.svg",
+          "id": "826e9d2169697c63e6b9b3869bf140a6"
+        },
+        {
+          "path": "assets/Icons/shield-check.svg",
+          "id": "78826d50ff51c2a24e8f8cffb46ca817"
+        },
+        {
+          "path": "assets/Icons/user-round.svg",
+          "id": "4b79ddd7255c8d9d4b212aea8bdc37de"
+        },
+        {
+          "path": "assets/Icons/users-round.svg",
+          "id": "bb0556445ab10d2a24a01a96ff1c8157"
+        },
+        {
+          "path": "assets/Icons/chevron-down.svg",
+          "id": "d155ceb97d9064359a22c2fc6d8bbec0"
+        },
+        {
+          "path": "assets/Icons/x.svg",
+          "id": "fc0e3e9f4307f1702fe7b5023db926db"
+        },
+        {
+          "path": "assets/Icons/arrow-left.svg",
+          "id": "b200734f30314a25db173756d36e58a1"
+        },
+        {
+          "path": "assets/Icons/menu.svg",
+          "id": "93c3f2173b68d500606a491f77a676e5"
+        },
+        {
+          "path": "assets/Icons/panel-left.svg",
+          "id": "7d9740558fe02ba55ef3cca3161e79e7"
+        },
+        {
+          "path": "assets/Icons/panel-left-open.svg",
+          "id": "dc7a0d4d5aef9e9c4acddb9a4886d7a6"
+        },
+        {
+          "path": "assets/Icons/sun-moon.svg",
+          "id": "6df645fecbe61e10ba5df838f8f05280"
+        },
+        {
+          "path": "assets/Icons/copy.svg",
+          "id": "944f67d6211534b454737ec842fe9bc5"
+        },
+        {
+          "path": "assets/Icons/link-2.svg",
+          "id": "f92b5f2070a58e54abc5dc7284bd9430"
+        },
+        {
+          "path": "assets/Icons/external-link.svg",
+          "id": "9904ddafe335135eb74763d262f26d3b"
+        },
+        {
+          "path": "assets/Icons/image.svg",
+          "id": "5f3c5324954b03462a0c2ad220fb7486"
+        },
+        {
+          "path": "assets/Icons/mail.svg",
+          "id": "024878d4e761855d17ed0fd2ae3986c1"
+        },
+        {
+          "path": "assets/Icons/phone.svg",
+          "id": "7558d5ce67dbdb6391eb47d4c4588ce4"
+        },
+        {
+          "path": "assets/Icons/refresh-cw.svg",
+          "id": "02fa9ec5a24008e075e7df60dde066aa"
+        },
+        {
+          "path": "assets/Icons/alert-triangle.svg",
+          "id": "3cb7578db9b7d7dd46e51bb418315333"
+        },
+        {
+          "path": "assets/Icons/loader-circle.svg",
+          "id": "7d699714d5fa55d3ed359d5262a8fcb3"
+        },
+        {
+          "path": "assets/Icons/lock-keyhole.svg",
+          "id": "051a5dec1c96dfcd7fec3ca744773659"
+        },
+        {
+          "path": "assets/Icons/panels-top-left.svg",
+          "id": "9c64869882285d37fb3dac3d9603e73d"
+        },
+        {
+          "path": "assets/Icons/max-mark.svg",
+          "id": "44430c5cff4852db97aeee7282eeb2cd"
+        },
+        {
+          "path": "assets/Icons/telegram-mark.svg",
+          "id": "4802c9b101d705897318512f2e3ea526"
+        },
+        {
+          "path": "assets/Icons/handshake.svg",
+          "id": "e6bbd8027faaac1e26e6e1bd46b3b0b9"
+        },
+        {
+          "path": "assets/Icons/webhook.svg",
+          "id": "1fd75e9a02358e74bae5874c71adf3ee"
+        },
+        {
+          "path": "assets/Icons/calendar-check.svg",
+          "id": "da64582bf24a45ec6bc0ceda7d02ecb8"
+        },
+        {
+          "path": "assets/Icons/server.svg",
+          "id": "c0dbb674e029be5b8b357113d1fd2a29"
+        },
+        {
+          "path": "assets/Icons/plug-zap.svg",
+          "id": "07f2f41e495676c20a842ccbc3295069"
+        }
+      ]
+    }
+  ],
+  "storage": {
+    "files": {
+      "assets/Icons/alert-triangle.svg": {
+        "store": "blob",
+        "id": "3cb7578db9b7d7dd46e51bb418315333",
+        "bytes": 377,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/arrow-left.svg": {
+        "store": "blob",
+        "id": "b200734f30314a25db173756d36e58a1",
+        "bytes": 285,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/bar-chart-3.svg": {
+        "store": "blob",
+        "id": "7b9afbbbdf83ad0cfd8d2a916f804c1f",
+        "bytes": 354,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/book-open.svg": {
+        "store": "blob",
+        "id": "1f233549f11b3d30bb03ef449c833d2f",
+        "bytes": 400,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/bot.svg": {
+        "store": "blob",
+        "id": "4491306747cfe9c2e2d3594fed26bcfb",
+        "bytes": 416,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/building-2.svg": {
+        "store": "blob",
+        "id": "0b356ae7c72f707f47e8333cc64c656e",
+        "bytes": 479,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/cable.svg": {
+        "store": "blob",
+        "id": "2aa181fd97dcaf05bec191bc01e40c08",
+        "bytes": 575,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/calendar-check.svg": {
+        "store": "blob",
+        "id": "da64582bf24a45ec6bc0ceda7d02ecb8",
+        "bytes": 401,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/centered-ticket.svg": {
+        "store": "blob",
+        "id": "31e3b11400487dd0a22f4694e9f2d184",
+        "bytes": 434,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/chevron-down.svg": {
+        "store": "blob",
+        "id": "d155ceb97d9064359a22c2fc6d8bbec0",
+        "bytes": 256,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/copy.svg": {
+        "store": "blob",
+        "id": "944f67d6211534b454737ec842fe9bc5",
+        "bytes": 356,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/external-link.svg": {
+        "store": "blob",
+        "id": "9904ddafe335135eb74763d262f26d3b",
+        "bytes": 363,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/handshake.svg": {
+        "store": "blob",
+        "id": "e6bbd8027faaac1e26e6e1bd46b3b0b9",
+        "bytes": 542,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/history.svg": {
+        "store": "blob",
+        "id": "f2d6f6956ed7c655477ee48917366663",
+        "bytes": 349,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/home.svg": {
+        "store": "blob",
+        "id": "016b623475bddc15c84ddbea68fff481",
+        "bytes": 400,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/image.svg": {
+        "store": "blob",
+        "id": "5f3c5324954b03462a0c2ad220fb7486",
+        "bytes": 383,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/inbox.svg": {
+        "store": "blob",
+        "id": "b8e47312229d14249cb511dcd4283eed",
+        "bytes": 410,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/layout-dashboard.svg": {
+        "store": "blob",
+        "id": "4a381251185e40649a0fc72543c01608",
+        "bytes": 455,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/link-2.svg": {
+        "store": "blob",
+        "id": "f92b5f2070a58e54abc5dc7284bd9430",
+        "bytes": 354,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/loader-circle.svg": {
+        "store": "blob",
+        "id": "7d699714d5fa55d3ed359d5262a8fcb3",
+        "bytes": 272,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/lock-keyhole.svg": {
+        "store": "blob",
+        "id": "051a5dec1c96dfcd7fec3ca744773659",
+        "bytes": 369,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/mail.svg": {
+        "store": "blob",
+        "id": "024878d4e761855d17ed0fd2ae3986c1",
+        "bytes": 333,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/max-mark.svg": {
+        "store": "blob",
+        "id": "44430c5cff4852db97aeee7282eeb2cd",
+        "bytes": 750,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/menu.svg": {
+        "store": "blob",
+        "id": "93c3f2173b68d500606a491f77a676e5",
+        "bytes": 301,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/message-square.svg": {
+        "store": "blob",
+        "id": "06f9e0c79e08dfbee95d5e00117c2241",
+        "bytes": 361,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/messages-square.svg": {
+        "store": "blob",
+        "id": "3d9fb566a3a2dbf5754488e9bf5f2a22",
+        "bytes": 485,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/panel-left-open.svg": {
+        "store": "blob",
+        "id": "dc7a0d4d5aef9e9c4acddb9a4886d7a6",
+        "bytes": 346,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/panel-left.svg": {
+        "store": "blob",
+        "id": "7d9740558fe02ba55ef3cca3161e79e7",
+        "bytes": 307,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/panels-top-left.svg": {
+        "store": "blob",
+        "id": "9c64869882285d37fb3dac3d9603e73d",
+        "bytes": 340,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/phone.svg": {
+        "store": "blob",
+        "id": "7558d5ce67dbdb6391eb47d4c4588ce4",
+        "bytes": 450,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/plug-zap.svg": {
+        "store": "blob",
+        "id": "07f2f41e495676c20a842ccbc3295069",
+        "bytes": 449,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/receipt-text.svg": {
+        "store": "blob",
+        "id": "826e9d2169697c63e6b9b3869bf140a6",
+        "bytes": 767,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/refresh-cw.svg": {
+        "store": "blob",
+        "id": "02fa9ec5a24008e075e7df60dde066aa",
+        "bytes": 425,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/rocket.svg": {
+        "store": "blob",
+        "id": "2500bf4187c651a91bc2347d4c261d10",
+        "bytes": 562,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/server.svg": {
+        "store": "blob",
+        "id": "c0dbb674e029be5b8b357113d1fd2a29",
+        "bytes": 442,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/shield-check.svg": {
+        "store": "blob",
+        "id": "78826d50ff51c2a24e8f8cffb46ca817",
+        "bytes": 440,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/sun-moon.svg": {
+        "store": "blob",
+        "id": "6df645fecbe61e10ba5df838f8f05280",
+        "bytes": 488,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/telegram-mark.svg": {
+        "store": "blob",
+        "id": "4802c9b101d705897318512f2e3ea526",
+        "bytes": 729,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/user-round.svg": {
+        "store": "blob",
+        "id": "4b79ddd7255c8d9d4b212aea8bdc37de",
+        "bytes": 304,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/users-round.svg": {
+        "store": "blob",
+        "id": "bb0556445ab10d2a24a01a96ff1c8157",
+        "bytes": 367,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/webhook.svg": {
+        "store": "blob",
+        "id": "1fd75e9a02358e74bae5874c71adf3ee",
+        "bytes": 464,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/x.svg": {
+        "store": "blob",
+        "id": "fc0e3e9f4307f1702fe7b5023db926db",
+        "bytes": 274,
+        "type": "image/svg+xml"
+      },
+      "assets/Logos/app-favicon.svg": {
+        "store": "blob",
+        "id": "7a6f646200654d0a74cb5fd1c962ffcb",
+        "bytes": 203,
+        "type": "image/svg+xml"
+      },
+      "assets/Logos/helpra-mark.svg": {
+        "store": "blob",
+        "id": "14b9848d1ca1da0933a7452c4dfdd12a",
+        "bytes": 3577,
+        "type": "image/svg+xml"
+      }
+    },
+    "blobBytesUsed": 21394
+  }
+}

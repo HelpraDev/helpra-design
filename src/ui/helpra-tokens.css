@@ -1,0 +1,361 @@
+/* Canonical system-helpra tokens (Dark «Графит» + Light «Гибрид»). */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --font-ui: Inter, "Inter Cyrillic", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: var(--font-ui);
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --font-size-caption: 11px;
+  --font-size-label: 12px;
+  --font-size-body: 13px;
+  --font-size-body-large: 15px;
+  --font-size-title: 18px;
+  --font-weight-body: 650;
+  --font-weight-label: 700;
+  --font-weight-action: 750;
+  --font-weight-strong: 850;
+  --line-height-tight: 1.05;
+  --line-height-compact: 1.2;
+  --line-height-body: 1.45;
+  --line-height-relaxed: 1.5;
+
+  --space-0: 0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --gap-row: 8px;
+  --gap-card: 12px;
+  --gap-section: 32px;
+  --window-pad-x: 40px;
+  --works-window-header-height: 49px;
+
+  --motion-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-base: 200ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-slow: 300ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-shimmer: 1800ms linear infinite;
+  --motion-skeleton-delay: 300ms;
+  --motion-skeleton-hold: 400ms;
+
+  --bg: #1d1d1d;
+  --panel: #2a2a2a;
+  --window: #2a2a2a;
+  --panel-strong: #363636;
+  --field-bg: #383838;
+  --surface-panel-strong: #363636;
+  --card-bg: #3a3a3a;
+  --card-in: #454545;
+  --input: #414141;
+  --header-bg: #2a2a2a;
+  --float-bg: #2a2a2a;
+  --overlay-bg: #3a3a3a;
+  --segmented-track-bg: #232323;
+  --segmented-selected-bg: #454545;
+  --line: #434343;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-subtle: rgba(255, 255, 255, 0.05);
+  --paper: #fcfbf9;
+
+  --ink: #e7e4de;
+  --muted: #aaa5a0;
+  --text-muted: #b9b5b1;
+  --placeholder: color-mix(in srgb, var(--ink) 30%, var(--muted));
+  --text-copper: #d98261;
+  --text-copper-card: #e6a890;
+  --logo-copper: #d37451;
+  --mascot: #bf7958;
+  --accent: #d36d57;
+  --focus-ring: #d98261;
+  --accent-soft: color-mix(in srgb, var(--logo-copper) 16%, transparent);
+
+  --works-primary-bg: rgba(211, 116, 81, 0.42);
+  --works-primary-ink: #ffffff;
+  --button-secondary-bg: #363636;
+  --button-hover-overlay: rgba(255, 255, 255, 0.06);
+  --button-primary-hover-overlay: rgba(255, 255, 255, 0.06);
+  --button-active-overlay: rgba(255, 255, 255, 0.12);
+  --danger-button-bg: rgba(238, 115, 95, 0.16);
+  --danger-button-ink: #f5a092;
+  --disabled-bg: #3a3a3a;
+  --disabled-ink: #9c9791;
+
+  --green: #79bd85;
+  --hw-green: #8fce98;
+  --amber: #e0a23a;
+  --red: #ee735f;
+  --text-error-card: #f5a092;
+  --bubble-out-bg: #5a4035;
+
+  --note-label-copper-bg: rgba(211, 116, 81, 0.3);
+  --note-label-copper-dot: #e08a66;
+  --note-label-amber-dot: #e0a23a;
+  --note-label-blue-dot: #7ba3e6;
+  --note-label-green-dot: #79bd85;
+  --note-label-violet-dot: #ad8ae0;
+
+  --badge-neutral-bg: rgba(231, 228, 222, 0.12);
+  --badge-neutral-ink: #e7e4de;
+  --badge-accent-bg: rgba(211, 116, 81, 0.22);
+  --badge-accent-ink: #e7e4de;
+  --badge-info-bg: rgba(120, 160, 210, 0.24);
+  --badge-info-ink: #e7e4de;
+  --badge-warning-bg: rgba(204, 144, 38, 0.28);
+  --badge-warning-ink: #e7e4de;
+  --badge-success-bg: rgba(83, 145, 87, 0.30);
+  --badge-success-ink: #e7e4de;
+  --badge-danger-bg: rgba(188, 61, 47, 0.22);
+  --badge-danger-ink: #e7e4de;
+
+  --selectable-hover-bg: #413c39;
+  --selectable-selected-bg: #48372f;
+  --selectable-row-hover-bg: color-mix(in srgb, var(--panel-strong) 54%, transparent);
+  --hover-veil: rgba(255, 255, 255, 0.06);
+
+  --shadow-tight: 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 18px -14px rgba(0, 0, 0, 0.72);
+  --shadow-lift: 0 0.25px 0.5px rgba(0, 0, 0, 0.22), 0 0.5px 1px rgba(0, 0, 0, 0.12);
+  --shadow-float: 0 1px 2px rgba(0, 0, 0, 0.32), 0 2px 6px rgba(0, 0, 0, 0.24);
+  --shadow-overlay: 0 4px 12px rgba(0, 0, 0, 0.3), 0 12px 28px rgba(0, 0, 0, 0.4);
+  --shadow-panel-edge: 0 0 1px rgba(0, 0, 0, 0.4), 0 0 3px rgba(0, 0, 0, 0.22);
+  --shadow-fab: 0 8px 22px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
+
+  --radius-window: 17px;
+  --radius-composer: 15px;
+  --radius-card: 13px;
+  --radius-live: 13px;
+  --radius-menu: 13px;
+  --radius-control: 8px;
+  --radius-block: 8px;
+  --radius-control-sm: 8px;
+  --radius-tab: 7px;
+  --radius-detail: 6px;
+  --radius-control-xs: 6px;
+  --radius-tail: 4px;
+  --radius-pill: 999px;
+  --gap-sm: 8px;
+  --gap-md: 12px;
+  --gap-lg: 32px;
+}
+
+:root[data-theme="light"],
+.sandbox-sketch[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e8e3da;
+  --panel: #edeae5;
+  --window: #edeae5;
+  --panel-strong: #fcfbf9;
+  --field-bg: var(--panel-strong);
+  --surface-panel-strong: #dad3c7;
+  --card-bg: #f7f5f1;
+  --card-in: #ffffff;
+  --input: #f7f5f1;
+  --header-bg: #fcfbf9;
+  --float-bg: #fcfbf9;
+  --overlay-bg: #fcfbf9;
+  --segmented-track-bg: #dcd7cf;
+  --segmented-selected-bg: #edeae5;
+  --line: #b0aba4;
+  --hairline: rgba(55, 50, 44, 0.12);
+  --hairline-subtle: rgba(55, 50, 44, 0.07);
+  --paper: #fcfbf9;
+
+  --ink: #3b3937;
+  --muted: #434341;
+  --text-muted: #434341;
+  --placeholder: #434341;
+  --text-copper: #9d452f;
+  --text-copper-card: #9d452f;
+  --logo-copper: #d37451;
+  --mascot: #bf7958;
+  --accent: #c97454;
+  --focus-ring: #9d452f;
+  --accent-soft: color-mix(in srgb, var(--logo-copper) 16%, transparent);
+
+  --works-primary-bg: #bf7958;
+  --works-primary-ink: #ffffff;
+  --button-secondary-bg: #dad3c7;
+  --button-hover-overlay: rgba(255, 255, 255, 0.18);
+  --button-primary-hover-overlay: rgba(55, 24, 13, 0.08);
+  --button-active-overlay: rgba(58, 51, 44, 0.1);
+  --danger-button-bg: rgba(177, 70, 57, 0.12);
+  --danger-button-ink: #b14639;
+  --disabled-bg: #ddd0bf;
+  --disabled-ink: #746b61;
+
+  --green: #5a9a64;
+  --hw-green: #39764d;
+  --amber: #9f651d;
+  --red: #b14639;
+  --text-error-card: #b14639;
+  --bubble-out-bg: #ecd5c7;
+
+  --note-label-copper-bg: #efd3bd;
+  --note-label-copper-dot: #d37451;
+  --note-label-amber-dot: #c98d22;
+  --note-label-blue-dot: #5584c9;
+  --note-label-green-dot: #5f9b69;
+  --note-label-violet-dot: #8b66c4;
+
+  --badge-neutral-bg: rgba(55, 50, 44, 0.08);
+  --badge-neutral-ink: #3b3937;
+  --badge-accent-bg: rgba(211, 116, 81, 0.20);
+  --badge-accent-ink: #3b3937;
+  --badge-info-bg: rgba(120, 160, 210, 0.22);
+  --badge-info-ink: #3b3937;
+  --badge-warning-bg: rgba(204, 144, 38, 0.22);
+  --badge-warning-ink: #3b3937;
+  --badge-success-bg: rgba(83, 145, 87, 0.20);
+  --badge-success-ink: #3b3937;
+  --badge-danger-bg: rgba(188, 61, 47, 0.16);
+  --badge-danger-ink: #3b3937;
+
+  --selectable-hover-bg: #f4ece5;
+  --selectable-selected-bg: #f2dfd3;
+  --selectable-row-hover-bg: color-mix(in srgb, var(--logo-copper) 10%, transparent);
+  --hover-veil: rgba(55, 50, 44, 0.06);
+
+  --shadow-tight: 0 1px 2px rgba(55, 50, 44, 0.06), 0 12px 22px -18px rgba(55, 50, 44, 0.2);
+  --shadow-lift: 0 0.5px 0.5px rgba(55, 50, 44, 0.1), 0 1px 1.5px -1px rgba(55, 50, 44, 0.12);
+  --shadow-float: 0 1px 2px rgba(55, 50, 44, 0.1), 0 2px 6px rgba(55, 50, 44, 0.08);
+  --shadow-overlay: 0 4px 12px rgba(55, 50, 44, 0.1), 0 12px 28px rgba(55, 50, 44, 0.12);
+  --shadow-panel-edge: 0 0 1px rgba(55, 50, 44, 0.2), 0 0 3px rgba(55, 50, 44, 0.1);
+  --shadow-fab: 0 8px 22px rgba(120, 60, 30, 0.2), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* Nested [data-theme] surfaces inside Open Design System and Home recent thumbnails */
+.ds-shell [data-theme="light"],
+.home-page [data-theme="light"] {
+  color-scheme: light;
+  --bg: #e8e3da;
+  --panel: #edeae5;
+  --window: #edeae5;
+  --panel-strong: #fcfbf9;
+  --field-bg: var(--panel-strong);
+  --surface-panel-strong: #dad3c7;
+  --card-bg: #f7f5f1;
+  --card-in: #ffffff;
+  --input: #f7f5f1;
+  --segmented-track-bg: #dcd7cf;
+  --line: #b0aba4;
+  --hairline: color-mix(in srgb, var(--line) 48%, transparent);
+  --hairline-subtle: color-mix(in srgb, var(--line) 32%, transparent);
+  --ink: #3b3937;
+  --muted: #434341;
+  --text-muted: #434341;
+  --placeholder: #434341;
+  --text-copper: #9d452f;
+  --text-copper-card: #9d452f;
+  --logo-copper: #d37451;
+  --mascot: #bf7958;
+  --accent: #c97454;
+  --focus-ring: #9d452f;
+  --works-primary-bg: #bf7958;
+  --works-primary-ink: #ffffff;
+  --button-secondary-bg: #dad3c7;
+  --button-hover-overlay: rgba(255, 255, 255, 0.18);
+  --button-primary-hover-overlay: rgba(55, 24, 13, 0.08);
+  --button-active-overlay: rgba(58, 51, 44, 0.1);
+  --danger-button-bg: #f0d9d0;
+  --danger-button-ink: #8f2d22;
+  --disabled-bg: #ddd0bf;
+  --disabled-ink: #746b61;
+  --green: #5a9a64;
+  --amber: #9f651d;
+  --red: #b14639;
+  --text-error-card: #b14639;
+  --bubble-out-bg: #ecd5c7;
+  --note-label-copper-bg: #efd3bd;
+  --note-label-copper-dot: #d37451;
+  --note-label-amber-dot: #c98d22;
+  --note-label-green-dot: #5f9b69;
+  --selectable-selected-bg: #f2dfd3;
+  --selectable-hover-bg: #f4ece5;
+  --selectable-row-hover-bg: color-mix(in srgb, var(--logo-copper) 10%, transparent);
+  --badge-neutral-bg: rgba(55, 50, 44, 0.08);
+  --badge-neutral-ink: #3b3937;
+  --badge-accent-bg: rgba(211, 116, 81, 0.20);
+  --badge-accent-ink: #3b3937;
+  --badge-info-bg: rgba(120, 160, 210, 0.22);
+  --badge-info-ink: #3b3937;
+  --badge-success-bg: rgba(83, 145, 87, 0.20);
+  --badge-success-ink: #3b3937;
+  --badge-warning-bg: rgba(204, 144, 38, 0.22);
+  --badge-warning-ink: #3b3937;
+  --badge-danger-bg: rgba(188, 61, 47, 0.16);
+  --badge-danger-ink: #3b3937;
+  --shadow-tight: 0 1px 2px rgba(55, 50, 44, 0.06), 0 12px 22px -18px rgba(55, 50, 44, 0.2);
+  --shadow-lift: 0 0.5px 0.5px rgba(55, 50, 44, 0.1), 0 1px 1.5px -1px rgba(55, 50, 44, 0.12);
+  --shadow-overlay: 0 4px 12px rgba(55, 50, 44, 0.1), 0 12px 28px rgba(55, 50, 44, 0.12);
+  --shadow-panel-edge: 0 0 1px rgba(55, 50, 44, 0.2), 0 0 3px rgba(55, 50, 44, 0.1);
+  --shadow-fab: 0 8px 22px rgba(120, 60, 30, 0.2), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.ds-shell :is([data-theme="dark"], [data-preview-theme]),
+.home-page [data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1d1d1d;
+  --panel: #2a2a2a;
+  --window: #2a2a2a;
+  --panel-strong: #363636;
+  --field-bg: #383838;
+  --surface-panel-strong: #363636;
+  --card-bg: #3a3a3a;
+  --card-in: #454545;
+  --input: #414141;
+  --segmented-track-bg: #232323;
+  --line: #434343;
+  --hairline: color-mix(in srgb, var(--ink) 14%, transparent);
+  --hairline-subtle: color-mix(in srgb, var(--ink) 9%, transparent);
+  --ink: #e7e4de;
+  --muted: #aaa5a0;
+  --text-muted: #b9b5b1;
+  --placeholder: color-mix(in srgb, var(--ink) 30%, var(--muted));
+  --text-copper: #d98261;
+  --text-copper-card: #e6a890;
+  --logo-copper: #d37451;
+  --mascot: #bf7958;
+  --accent: #d36d57;
+  --focus-ring: #d98261;
+  --works-primary-bg: rgba(211, 116, 81, 0.42);
+  --works-primary-ink: #ffffff;
+  --button-secondary-bg: #363636;
+  --button-hover-overlay: rgba(255, 255, 255, 0.06);
+  --button-primary-hover-overlay: rgba(255, 255, 255, 0.06);
+  --button-active-overlay: rgba(255, 255, 255, 0.12);
+  --danger-button-bg: #4a2f29;
+  --danger-button-ink: #f0a796;
+  --disabled-bg: #3a3a3a;
+  --disabled-ink: #9c9791;
+  --green: #79bd85;
+  --amber: #e0a23a;
+  --red: #ee735f;
+  --text-error-card: #f5a092;
+  --bubble-out-bg: #5a4035;
+  --note-label-copper-bg: rgba(211, 116, 81, 0.3);
+  --note-label-copper-dot: #e08a66;
+  --note-label-amber-dot: #e0a23a;
+  --note-label-green-dot: #79bd85;
+  --selectable-selected-bg: #48372f;
+  --selectable-hover-bg: #413c39;
+  --selectable-row-hover-bg: color-mix(in srgb, var(--panel-strong) 54%, transparent);
+  --badge-neutral-bg: rgba(231, 228, 222, 0.12);
+  --badge-neutral-ink: #e7e4de;
+  --badge-accent-bg: rgba(211, 116, 81, 0.22);
+  --badge-accent-ink: #e7e4de;
+  --badge-info-bg: rgba(120, 160, 210, 0.24);
+  --badge-info-ink: #e7e4de;
+  --badge-success-bg: rgba(83, 145, 87, 0.30);
+  --badge-success-ink: #e7e4de;
+  --badge-warning-bg: rgba(204, 144, 38, 0.28);
+  --badge-warning-ink: #e7e4de;
+  --badge-danger-bg: rgba(188, 61, 47, 0.22);
+  --badge-danger-ink: #e7e4de;
+  --shadow-tight: 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 18px -14px rgba(0, 0, 0, 0.72);
+  --shadow-lift: 0 0.25px 0.5px rgba(0, 0, 0, 0.22), 0 0.5px 1px rgba(0, 0, 0, 0.12);
+  --shadow-overlay: 0 4px 12px rgba(0, 0, 0, 0.3), 0 12px 28px rgba(0, 0, 0, 0.4);
+  --shadow-panel-edge: 0 0 1px rgba(0, 0, 0, 0.4), 0 0 3px rgba(0, 0, 0, 0.22);
+  --shadow-fab: 0 8px 22px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
+}

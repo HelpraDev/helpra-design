@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "component-button",
+  "name": "Button",
+  "source": {
+    "kind": "html",
+    "path": "components/button/button.js",
+    "exportName": "DesignButton"
+  },
+  "variants": {
+    "primary": {
+      "description": "Primary action",
+      "props": {
+        "variant": "primary"
+      }
+    },
+    "secondary": {
+      "description": "Secondary action",
+      "props": {
+        "variant": "secondary"
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-button",
+      "name": "Landing actions",
+      "artboardId": "artboard-landing-desktop"
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/button/README.md"
+}

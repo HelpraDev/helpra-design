@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "component-button",
+  "name": "Button",
+  "source": {
+    "kind": "react",
+    "path": "components/button/Button.tsx",
+    "exportName": "Button"
+  },
+  "variants": {
+    "primary": {
+      "props": {
+        "variant": "primary"
+      }
+    },
+    "secondary": {
+      "props": {
+        "variant": "secondary"
+      }
+    },
+    "ghost": {
+      "props": {
+        "variant": "ghost"
+      }
+    },
+    "add": {
+      "props": {
+        "variant": "add"
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-button-primary",
+      "name": "primary",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/button/examples/primary.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-button-secondary",
+      "name": "secondary",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/button/examples/secondary.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-button-ghost",
+      "name": "ghost",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/button/examples/ghost.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-button-add",
+      "name": "add",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/button/examples/add.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/button/README.md"
+}

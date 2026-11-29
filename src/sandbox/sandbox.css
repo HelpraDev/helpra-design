@@ -1,0 +1,100 @@
+.sandbox-preferences {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sandbox-github {
+  gap: 7px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ds-shell-header > .sandbox-preferences {
+  margin-inline-start: auto;
+}
+
+:root[data-sandbox-empty-artboard] {
+  background: transparent;
+}
+
+.sandbox-sketch {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 20px;
+  min-height: 100vh;
+  padding: 48px;
+  background: #fff;
+}
+
+.sandbox-sketch-strokes {
+  width: min(68vw, 770px);
+  fill: none;
+  stroke: #bd633f;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sandbox-sketch-comment {
+  width: min(80vw, 470px);
+  padding: 18px 20px;
+  border-radius: var(--radius-card);
+  background: #f7f3ef;
+  color: #37322c;
+  box-shadow: var(--shadow-lift);
+}
+
+.sandbox-sketch-comment h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 12px;
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.sandbox-sketch-comment h2 svg {
+  color: #a75131;
+}
+
+.sandbox-sketch-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.sandbox-sketch-add {
+  border: 0;
+  border-radius: var(--radius-control);
+  padding: 8px 16px;
+  background: #9c4f30;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+@media (max-width: 560px) {
+  .app-header:has(.sandbox-preferences) .project-switch {
+    flex: 1;
+  }
+  .app-header:has(.sandbox-preferences) > .spacer {
+    display: none;
+  }
+  .app-header:has(.sandbox-preferences) .header-actions {
+    gap: 4px;
+  }
+  .app-header .sandbox-preferences {
+    gap: 2px;
+  }
+  .app-header .sandbox-preferences .language-trigger {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  .app-header .sandbox-github {
+    padding-inline: 7px;
+  }
+}

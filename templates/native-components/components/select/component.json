@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "component-select",
+  "name": "Select",
+  "source": {
+    "kind": "react",
+    "path": "components/select/Select.tsx",
+    "exportName": "Select"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-select-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/select/examples/default.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/select/README.md"
+}

@@ -1,0 +1,83 @@
+.system-font-families {
+  display: grid;
+  gap: 12px;
+  margin-block: 0 32px;
+}
+.system-font-families > div {
+  display: flex;
+  align-items: start;
+  gap: 16px;
+}
+.system-font-families strong {
+  min-width: 56px;
+  padding-top: 8px;
+  font-weight: 500;
+}
+.system-type-group + .system-type-group {
+  margin-top: 32px;
+}
+.system-type-group h3 {
+  margin-bottom: 16px;
+  font-size: 16px;
+}
+.system-type-styles {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.system-type-styles > li {
+  display: grid;
+  grid-template-columns: minmax(120px, 24%) minmax(0, 1fr);
+  gap: 24px;
+  padding: 20px 16px;
+  background: var(--card-bg);
+  border-radius: var(--radius-control);
+}
+.system-type-styles > li > div {
+  min-width: 0;
+}
+.system-type-styles > li > div > code {
+  font-size: 13px;
+}
+.system-type-example > p {
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+.system-type-example dl {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.system-type-example dl > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.system-type-example dt {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.system-type-example dd {
+  margin: 0;
+}
+.system-type-example .system-copy-value {
+  padding: 4px 7px;
+  min-height: 28px;
+}
+.system-type-example .system-copy-value code {
+  font-size: 12px;
+}
+@media (max-width: 780px) {
+  .system-type-styles > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px;
+  }
+  .system-font-families > div {
+    flex-direction: column;
+    gap: 4px;
+  }
+}

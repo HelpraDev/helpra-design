@@ -1,0 +1,131 @@
+.helpra-select-wrap,
+.helpra-combobox-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.helpra-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--helpra-select-bg, var(--panel-strong));
+  color: var(--ink);
+  box-shadow: var(--shadow-lift);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-form-value);
+  line-height: 1.4;
+  text-align: left;
+  transition: background var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.helpra-select-trigger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--helpra-select-bg, var(--panel-strong)) 94%, var(--ink) 6%);
+}
+
+.helpra-select-trigger:focus-visible,
+.helpra-select-trigger.open {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+
+.helpra-select-trigger:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.helpra-select-trigger .placeholder {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.helpra-select-chevron {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--text-muted);
+  transform: rotate(90deg);
+  transition: transform var(--motion-fast);
+}
+
+.helpra-select-trigger.open .helpra-select-chevron {
+  transform: rotate(-90deg);
+  color: var(--text-copper);
+}
+
+.helpra-select-menu {
+  position: fixed;
+  z-index: 460;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: var(--radius-menu);
+  background: var(--float-bg);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+}
+
+.helpra-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-form-value);
+  text-align: left;
+}
+
+.helpra-select-option:hover:not(:disabled),
+.helpra-select-option.active:not(:disabled) {
+  background: var(--selectable-hover-bg);
+}
+
+.helpra-select-option.selected {
+  background: var(--selectable-selected-bg);
+  font-weight: 500;
+}
+
+.helpra-select-option.selected svg {
+  color: var(--text-copper);
+  flex: none;
+}
+
+.helpra-select-option-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.helpra-select-option-copy small {
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+}
+
+.helpra-select-wrap.compact .helpra-select-trigger {
+  min-height: 32px;
+  padding: 5px 8px;
+  font-size: 12px;
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "canvas-landing",
+  "name": "Landing",
+  "pagePaths": [
+    "canvases/landing/pages/main/page.json"
+  ],
+  "order": 0
+}

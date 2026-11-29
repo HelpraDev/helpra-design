@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "artboard-app-desktop",
+  "pageId": "page-app",
+  "name": "app desktop",
+  "order": 0,
+  "position": {
+    "x": 0,
+    "y": 0
+  },
+  "viewport": {
+    "width": 1120,
+    "height": 800
+  },
+  "theme": "light",
+  "entrypoint": {
+    "kind": "react",
+    "path": "src/client.tsx",
+    "exportName": "default"
+  },
+  "scenario": {
+    "id": "default",
+    "fixturePath": "fixtures/default.json"
+  }
+}

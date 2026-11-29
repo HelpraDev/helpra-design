@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "canvas-admin",
+  "name": "Administration",
+  "pagePaths": [
+    "canvases/admin/pages/main/page.json"
+  ],
+  "order": 2
+}

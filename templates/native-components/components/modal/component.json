@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "component-modal",
+  "name": "Modal",
+  "source": {
+    "kind": "react",
+    "path": "components/modal/Modal.tsx",
+    "exportName": "Modal"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    }
+  },
+  "baseComponentIds": [
+    "component-button"
+  ],
+  "examples": [
+    {
+      "id": "example-modal-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/modal/examples/default.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/modal/README.md"
+}

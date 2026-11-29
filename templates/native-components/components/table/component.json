@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "component-table",
+  "name": "Table",
+  "source": {
+    "kind": "react",
+    "path": "components/table/Table.tsx",
+    "exportName": "Table"
+  },
+  "variants": {
+    "scroll": {
+      "props": {
+        "responsive": "scroll"
+      }
+    },
+    "stack": {
+      "props": {
+        "responsive": "stack"
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-table-scroll",
+      "name": "scroll",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/table/examples/scroll.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-table-stack",
+      "name": "stack",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/table/examples/stack.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/table/README.md"
+}
