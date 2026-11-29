@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "component-metric-grid",
+  "name": "MetricGrid",
+  "source": {
+    "kind": "react",
+    "path": "components/metric-grid/MetricGrid.tsx",
+    "exportName": "MetricGrid"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-metric-grid-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/metric-grid/examples/default.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/metric-grid/README.md"
+}

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "component-panel-resize-handle",
+  "name": "PanelResizeHandle",
+  "source": {
+    "kind": "react",
+    "path": "components/panel-resize-handle/PanelResizeHandle.tsx",
+    "exportName": "PanelResizeHandle"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-panel-resize-handle-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/panel-resize-handle/examples/default.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/panel-resize-handle/README.md"
+}

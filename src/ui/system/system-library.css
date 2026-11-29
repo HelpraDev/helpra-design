@@ -1,0 +1,272 @@
+.system-preview-viewport {
+  position: relative;
+  min-width: 0;
+  overflow: auto;
+  background: var(--card-bg);
+}
+.system-preview-viewport iframe {
+  display: block;
+  border: 0;
+  max-width: none;
+}
+.system-cover {
+  overflow: clip;
+}
+.system-preview-placeholder {
+  min-height: 100%;
+  display: grid;
+  place-content: center;
+  padding: 16px;
+  color: var(--text-muted);
+}
+.system-component-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 24px;
+  margin-block: -4px 24px;
+}
+.system-component-toolbar > p {
+  max-width: 40ch;
+  font-size: 13px;
+}
+.system-component-toolbar select {
+  width: auto;
+  min-width: 150px;
+  font-size: 13px;
+}
+.system-component-group + .system-component-group {
+  margin-top: 32px;
+}
+.system-component-group h3 {
+  font-size: 16px;
+  font-weight: 650;
+  margin-bottom: 16px;
+}
+.system-component-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 24px;
+}
+.system-component-group li,
+.system-component-group li > header > div {
+  min-width: 0;
+}
+.system-component-group li > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 12px;
+}
+.system-component-group h4 {
+  font-size: 15px;
+  font-weight: 650;
+  margin: 0 0 4px;
+}
+.system-component-group li header p {
+  color: var(--text-muted);
+  max-width: 65ch;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.system-component-group li header .button {
+  font-size: 12px;
+  flex: none;
+}
+.system-component-frame {
+  border-radius: var(--radius-control);
+}
+.system-assets {
+  display: grid;
+  gap: 32px;
+}
+.system-asset-group h3 {
+  margin-bottom: 16px;
+  font-size: 16px;
+}
+.system-asset-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+.system-asset-group .button {
+  width: 100%;
+  min-height: 80px;
+  justify-content: start;
+  gap: 16px;
+  padding: 12px;
+  background: var(--card-bg);
+  border-radius: var(--radius-control);
+  text-align: left;
+}
+.system-asset-group .button > span:last-child {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.system-asset-group code {
+  font-size: 13px;
+}
+.system-asset-group small {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.system-asset-thumbnail {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-control);
+  background: var(--card-in);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.system-asset-thumbnail img {
+  display: block;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+.system-file-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.system-file-list button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 12px;
+  border-radius: var(--radius-control);
+  text-align: left;
+}
+.system-file-list button:hover {
+  background: var(--hover-veil);
+}
+.system-file-list code {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.system-file-list span {
+  font-size: 12px;
+  color: var(--text-muted);
+  flex: none;
+}
+.system-file-list svg {
+  color: var(--text-muted);
+}
+.system-file-dialog {
+  padding: 24px;
+  overflow: auto;
+  font-weight: 400;
+}
+.system-file-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 12px;
+}
+.system-file-dialog > header > code {
+  font-size: 13px;
+}
+.system-file-dialog > header .button {
+  flex: none;
+}
+.system-file-dialog > p {
+  margin-bottom: 24px;
+  font-size: 13px;
+}
+.system-file-image {
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  min-height: 220px;
+  background: var(--card-bg);
+  border-radius: var(--radius-card);
+}
+.system-file-image img {
+  max-width: 100%;
+  max-height: 50dvh;
+}
+.system-file-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.7;
+}
+@media (max-width: 780px) {
+  .system-component-toolbar {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .system-component-group li > header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .system-component-group li header p {
+    font-size: 15px;
+  }
+  .system-file-list code,
+  .system-asset-group code {
+    font-size: 14px;
+  }
+  .system-file-dialog {
+    padding: 20px;
+  }
+  .system-file-dialog > header {
+    align-items: start;
+    flex-direction: column;
+    gap: 16px;
+  }
+}
+.system-native-library ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.system-native-library button {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  width: 100%;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  color: var(--ink);
+  text-align: left;
+}
+.system-native-library button:hover:not(:disabled) {
+  background: var(--card-in);
+}
+.system-native-library button > svg {
+  color: var(--text-copper);
+  flex: none;
+}
+.system-native-library button > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.system-native-library small {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+}

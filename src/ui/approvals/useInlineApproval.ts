@@ -1,0 +1,22 @@
+import { useCallback, useId, useLayoutEffect, useState } from "react";
+import type { Camera } from "../models.js";
+import type { useApprovalsPanel } from "./useApprovalsPanel.js";
+
+export type ApprovalControls = Pick<ReturnType<typeof useApprovalsPanel>,
+  "client" | "workingCopyId" | "busy" | "error" | "clearError" | "setStatus" | "optimisticApprovals" | "canEdit">;
+
+export function useInlineApproval(camera: Camera, dragging: boolean, sceneKey: string, controls: ApprovalControls) {
+  const id = useId();
+  const [anchor, setAnchor] = useState<{ artboardId: string; button: HTMLButtonElement } | null>(null);
+  const dismiss = useCallback(() => setAnchor(null), []);
+  const toggle = useCallback((artboardId: string, button: HTMLButtonElement) => {
+    controls.clearError();
+    setAnchor((opened) => opened?.button === button ? null : { artboardId, button });
+  }, [controls.clearError]);
+
+  useLayoutEffect(dismiss, [camera, dragging, sceneKey, controls.canEdit, dismiss]);
+
+  return { id, anchor, toggle, dismiss, controls };
+}
+
+export type InlineApproval = ReturnType<typeof useInlineApproval>;

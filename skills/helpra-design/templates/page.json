@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "page-example-main",
+  "canvasId": "canvas-example",
+  "name": "Main page",
+  "artboardPaths": [
+    "canvases/example/pages/main/artboards/desktop/artboard.json"
+  ],
+  "order": 0,
+  "route": "/example"
+}

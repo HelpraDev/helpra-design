@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src/embed",
+    "outDir": "dist/embed",
+    "declaration": true,
+    "types": [],
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["src/embed/*.ts"],
+  "exclude": []
+}

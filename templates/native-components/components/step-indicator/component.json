@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "component-step-indicator",
+  "name": "StepIndicator",
+  "source": {
+    "kind": "react",
+    "path": "components/step-indicator/StepIndicator.tsx",
+    "exportName": "StepIndicator"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-step-indicator-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/step-indicator/examples/default.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/step-indicator/README.md"
+}

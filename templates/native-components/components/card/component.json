@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "component-card",
+  "name": "Card",
+  "source": {
+    "kind": "react",
+    "path": "components/card/Card.tsx",
+    "exportName": "Card"
+  },
+  "variants": {
+    "sm": {
+      "props": {
+        "padding": "sm"
+      }
+    },
+    "md": {
+      "props": {
+        "padding": "md"
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-card-sm",
+      "name": "sm",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/card/examples/sm.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-card-md",
+      "name": "md",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/card/examples/md.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/card/README.md"
+}

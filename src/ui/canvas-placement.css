@@ -1,0 +1,160 @@
+/* Canvas Dot Grid, Ghost Placement, Smart Guides X+Y & Artboard Reference Badge */
+.workspace.dot-grid {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 18%, transparent) 1px, transparent 1px);
+}
+:root[data-theme="light"] .workspace.dot-grid {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 20%, transparent) 1px, transparent 1px);
+}
+
+.zoom-control .canvas-grid-toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--text-copper-card);
+}
+
+.workspace.ghost-placing {
+  cursor: crosshair;
+}
+
+.ghost-placement-catcher {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  cursor: crosshair;
+}
+
+.ghost-artboard-frame {
+  position: absolute;
+  pointer-events: none;
+  z-index: 14;
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--logo-copper) 12%, var(--panel));
+  opacity: 0.82;
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ink);
+}
+
+.ghost-artboard-frame[data-ghost-kind="create"] {
+  background: #2a2a2a;
+}
+
+:root[data-theme="light"] .ghost-artboard-frame[data-ghost-kind="create"] {
+  background: #fff;
+}
+
+.ghost-artboard-label {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  padding-bottom: 6px;
+  color: var(--text-copper);
+  font-weight: 600;
+  white-space: nowrap;
+  transform-origin: bottom left;
+}
+
+.ghost-artboard-size {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--float-bg);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow-lift);
+}
+
+.smart-guides-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.smart-guide-line {
+  position: absolute;
+  background: var(--accent);
+}
+
+.smart-gap-measure {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.smart-gap-measure.horizontal {
+  transform: translateY(-50%);
+}
+
+.smart-gap-measure.vertical {
+  flex-direction: column;
+  transform: translateX(-50%);
+}
+
+.smart-gap-line {
+  position: absolute;
+  background: var(--accent);
+}
+
+.smart-gap-measure.horizontal .smart-gap-line {
+  left: 0;
+  right: 0;
+}
+
+.smart-gap-measure.vertical .smart-gap-line {
+  top: 0;
+  bottom: 0;
+}
+
+.smart-gap-badge {
+  position: relative;
+  z-index: 1;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.artboard-reference-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  height: 1.85em;
+  padding-inline: 0.55em;
+  border-radius: var(--radius-pill);
+  background: var(--badge-accent-bg);
+  color: var(--text-copper);
+  font-weight: 600;
+  flex: none;
+}
+
+.artboard-reference-badge svg {
+  width: 0.95em;
+  height: 0.95em;
+}
+
+.workspace.moving-artboards,
+.artboard-label.draggable {
+  cursor: move;
+}
+
+.artboard.dragging-artboard {
+  z-index: 13;
+}
+
+.artboard-move-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  cursor: move;
+  touch-action: none;
+}

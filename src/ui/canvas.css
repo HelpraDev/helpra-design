@@ -1,0 +1,463 @@
+.workspace-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.workspace {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background-color: var(--bg);
+  touch-action: none;
+}
+.workspace.panning {
+  cursor: grab;
+}
+.workspace.placing-annotation {
+  cursor: crosshair;
+}
+.workspace.dragging {
+  cursor: grabbing;
+}
+.canvas-space {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.artboard {
+  position: absolute;
+  top: 0;
+  left: 0;
+  isolation: isolate;
+}
+.artboard-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  /* The label's bottom padding keeps the gap hit-testable. */
+  bottom: 100%;
+  left: 0;
+  width: 100%;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-weight: 500;
+  line-height: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.artboard-label > .frame-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-weight: 500;
+  padding: 0;
+  font-size: inherit;
+  flex: 0 1 auto;
+  margin-right: auto;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+.artboard.active .artboard-label > .frame-title {
+  color: var(--ink);
+}
+.frame-action {
+  color: var(--text-muted);
+  min-height: 0;
+  opacity: 0;
+  flex: none;
+  border-radius: var(--radius-detail);
+}
+.frame-action:active,
+.frame-action[aria-expanded="true"] {
+  color: var(--text-copper-card);
+}
+.frame-action svg {
+  width: 100%;
+  height: 100%;
+}
+.artboard:hover .frame-action,
+.artboard:focus-within .frame-action,
+.artboard:has(.frame-action[aria-expanded="true"]) .frame-action {
+  opacity: 1;
+}
+.artboard[data-tiny="true"] .frame-action {
+  display: none;
+}
+.scene-group-label {
+  position: absolute;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-weight: 650;
+  line-height: 1;
+  pointer-events: none;
+}
+.workspace[data-overview="true"] .scene-group-label {
+  display: none;
+}
+.artboard-paper {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--hairline), var(--shadow-float);
+}
+.artboard.active .artboard-paper {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+.preview-host {
+  position: relative;
+  overflow: hidden;
+}
+.preview-host iframe {
+  display: block;
+  border: 0;
+  max-width: none;
+}
+.preview-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(29, 29, 29, 0.85);
+  color: var(--ink);
+  font-size: 20px;
+  pointer-events: none;
+}
+.artboard-placeholder {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: var(--panel);
+  color: var(--text-muted);
+  padding: 0;
+  overflow: hidden;
+}
+.frame-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-sm);
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+}
+.region-overlay {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+  z-index: 4;
+}
+.region-overlay:focus {
+  outline: none;
+}
+.region-overlay[data-comment-pick] {
+  cursor: inherit;
+}
+.region-rect {
+  position: absolute;
+  pointer-events: none;
+  background: rgba(211, 109, 87, 0.15);
+  outline: 2px solid var(--text-copper);
+  box-shadow: 0 0 0 99999px rgba(29, 29, 29, 0.16);
+}
+.pan-catcher {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+}
+.zoom-control {
+  position: absolute;
+  right: 16px;
+  top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  background: var(--float-bg);
+  border: 0;
+  border-radius: var(--radius-menu);
+  padding: 3px;
+  box-shadow: var(--shadow-lift);
+  z-index: 12;
+  transition: right 160ms ease;
+}
+.zoom-control .button {
+  min-height: 28px;
+  padding: 5px 9px;
+  font-weight: 500;
+}
+.zoom-readout > .button {
+  min-width: 72px;
+  font-size: 12px;
+  gap: 6px;
+}
+.zoom-menu {
+  top: 100px;
+  right: 16px;
+  width: 232px;
+  padding: 8px;
+  gap: 4px;
+}
+.zoom-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.zoom-stepper > span {
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.zoom-presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+}
+.zoom-presets .button {
+  justify-content: center;
+  padding: 6px 4px;
+  font-size: 12px;
+}
+.workspace-warning {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 16px;
+  background: var(--badge-warning-bg);
+  color: var(--amber);
+  border-bottom: 0;
+  font-size: 11px;
+  z-index: 8;
+}
+.workspace-warning.error {
+  background: var(--badge-danger-bg);
+  color: var(--red);
+}
+.render-diagnostics {
+  position: absolute;
+  bottom: 70px;
+  left: 20px;
+  right: 20px;
+  pointer-events: none;
+}
+
+.frame-export-popover {
+  position: fixed;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 196px;
+  max-width: min(260px, calc(100vw - 16px));
+  padding: 5px;
+  border-radius: var(--radius-menu);
+  background: var(--overlay-bg);
+  color: var(--ink);
+  box-shadow: var(--shadow-overlay);
+}
+
+.frame-export-popover .button {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.fullscreen-play-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-rows: 48px minmax(0, 1fr);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.fullscreen-play-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  background: var(--header-bg);
+  box-shadow: var(--shadow-panel-edge);
+}
+
+.fullscreen-play-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fullscreen-play-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 24px;
+}
+
+.fullscreen-play-frame {
+  position: relative;
+  flex: none;
+}
+
+.fullscreen-play-paper {
+  position: relative;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: var(--shadow-overlay);
+}
+.workspace > .empty-state {
+  height: 100%;
+}
+@media (max-width: 780px) {
+  .zoom-control {
+    top: 12px;
+    right: 12px;
+  }
+  .render-diagnostics {
+    left: 12px;
+    right: 12px;
+  }
+}
+/* A released frame keeps its exact logical size; no raster stands in for the document. */
+.artboard-placeholder.dormant {
+  cursor: default;
+}
+.spacing-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 7;
+}
+.spacing-box {
+  fill: none;
+  stroke: var(--text-copper);
+  stroke-width: 1;
+}
+.spacing-box.hovered {
+  stroke-dasharray: 4 3;
+}
+.spacing-guide line {
+  stroke: var(--text-copper);
+  stroke-width: 1;
+}
+.spacing-label {
+  fill: var(--logo-copper);
+}
+.spacing-guide text {
+  fill: var(--works-primary-ink);
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* C02 Freehand drawing overlay & saved strokes */
+.saved-drawing-overlay {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 8;
+}
+.saved-drawing-overlay path {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.saved-drawing-overlay.resolved {
+  opacity: 0.45;
+}
+.pencil-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  touch-action: none;
+  user-select: none;
+}
+.pencil-surface.drawing {
+  cursor: crosshair;
+}
+.pencil-surface.eraser {
+  cursor: cell;
+}
+.pencil-surface.composer-open {
+  pointer-events: none;
+}
+.pencil-draft-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.drawing-composer {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  background: var(--overlay-bg);
+  box-shadow: var(--shadow-overlay);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 25;
+}
+.drawing-composer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.drawing-composer-head h3 {
+  margin-inline-end: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+.drawing-composer-head button.button {
+  flex: none;
+  width: 28px;
+  min-height: 28px;
+  padding: 5px;
+}
+.drawing-composer-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.drawing-composer form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.drawing-snapshot {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  color: var(--ink);
+}
+
+.drawing-snapshot img {
+  display: block;
+  max-width: 100%;
+  max-height: 150px;
+  border-radius: var(--radius-detail);
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "page-admin",
+  "canvasId": "canvas-admin",
+  "name": "Overview",
+  "route": "/admin",
+  "artboardPaths": [
+    "canvases/admin/pages/main/artboards/desktop/artboard.json",
+    "canvases/admin/pages/main/artboards/mobile/artboard.json"
+  ],
+  "order": 0
+}

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "component-textarea",
+  "name": "Textarea",
+  "source": {
+    "kind": "react",
+    "path": "components/textarea/Textarea.tsx",
+    "exportName": "Textarea"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-textarea-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/textarea/examples/default.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/textarea/README.md"
+}

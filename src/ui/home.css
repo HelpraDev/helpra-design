@@ -1,0 +1,374 @@
+/* Home H01 / H02 — Shell, Topbar, Recents & Catalog Toolbar (Dark + Light) */
+.home-page {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+.home-picker {
+  width: min(100%, 1272px);
+  margin-inline: auto;
+  padding: var(--space-6) 36px;
+}
+
+/* Topbar */
+.home-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.home-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-copper);
+  font: 23px / 1 var(--font-display);
+  white-space: nowrap;
+}
+.home-brand img {
+  display: block;
+  width: 32px;
+  height: 26px;
+  object-fit: contain;
+}
+.home-topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 40px;
+  margin-inline-start: auto;
+}
+.home-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-control-sm);
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.home-icon-btn:hover {
+  background: var(--selectable-row-hover-bg);
+  color: var(--ink);
+}
+.service-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  flex: none;
+}
+:root[data-theme="light"] .service-dot {
+  background: var(--hw-green);
+}
+.home-signout-btn {
+  min-width: 7rem;
+  min-height: 40px;
+  padding: 0 14px;
+  font-weight: var(--font-weight-action);
+}
+
+/* Main container */
+.home-main {
+  margin-top: 36px;
+}
+
+/* Canonical calm pill badges on Home */
+.home-page .badge {
+  border: 0;
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+  height: 22px;
+  min-height: 22px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  gap: 5px;
+  background: var(--badge-neutral-bg);
+  color: var(--badge-neutral-ink);
+}
+.home-page .badge.warning {
+  background: var(--badge-warning-bg);
+  color: var(--badge-warning-ink);
+}
+.home-page .badge.accent {
+  background: var(--badge-accent-bg);
+  color: var(--badge-accent-ink);
+}
+.home-page .badge.success {
+  background: var(--badge-success-bg);
+  color: var(--badge-success-ink);
+}
+
+/* Recents */
+.home-recents {
+  margin-bottom: 36px;
+}
+.home-section-label {
+  margin: 0 0 var(--space-4);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 650;
+  line-height: var(--line-height-compact);
+  letter-spacing: -0.025em;
+}
+.recent-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recent-card {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  width: 100%;
+  height: 100%;
+  padding: 0 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-lift);
+  color: var(--ink);
+  text-align: left;
+  transition: box-shadow var(--motion-base), transform var(--motion-base);
+}
+.recent-card:hover {
+  box-shadow: var(--shadow-float);
+  transform: translateY(-2px);
+}
+.recent-card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+  box-shadow: var(--shadow-float);
+}
+.recent-card:hover .recent-card-title {
+  color: var(--text-copper-card);
+}
+.recent-card-title,
+.recent-card-meta {
+  margin-inline: var(--space-3);
+}
+.recent-card-title {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-body-large);
+  font-weight: 600;
+  line-height: var(--line-height-body);
+  color: var(--ink);
+}
+.recent-card-meta {
+  margin-top: 2px;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
+  color: var(--text-muted);
+}
+.recent-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+.recent-thumb svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.recent-thumb .mini-hairline {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 0.7;
+}
+.recent-thumb .mini-line,
+.recent-thumb .mini-title,
+.recent-thumb .mini-brand {
+  stroke-linecap: round;
+}
+.recent-thumb .mini-line {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.65;
+  opacity: 0.65;
+}
+.recent-thumb .mini-title {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.recent-thumb .mini-brand {
+  fill: var(--logo-copper);
+  stroke: var(--logo-copper);
+  stroke-width: 1.7;
+}
+.recent-thumb-ds {
+  background: var(--note-label-copper-bg);
+}
+.specimen-sheet {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: 1fr auto;
+  align-items: center;
+  gap: 5%;
+  width: 79%;
+  height: 78%;
+  padding: 4% 6%;
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+}
+.specimen-type {
+  color: var(--ink);
+  font: 400 clamp(38px, 3.6vw, 54px) / 1 var(--font-display);
+  letter-spacing: -0.07em;
+}
+.specimen-sample {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--selectable-selected-bg);
+}
+.specimen-sample i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-copper);
+}
+.specimen-sample b {
+  width: 12px;
+  height: 2px;
+  background: var(--text-copper);
+}
+.specimen-swatches {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 5px;
+  height: 24px;
+}
+.specimen-swatches i {
+  flex: 1;
+  border-radius: 3px;
+  background: var(--logo-copper);
+}
+.specimen-swatches i:nth-child(2) {
+  background: var(--bg);
+}
+.specimen-swatches i:nth-child(3) {
+  background: var(--surface-panel-strong);
+}
+
+/* Catalog heading & toolbar */
+.home-heading {
+  margin: 0 0 var(--space-4);
+  font-size: 28px;
+  line-height: var(--line-height-compact);
+  font-weight: 720;
+  letter-spacing: -0.035em;
+}
+.home-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+.home-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.home-toolbar-actions .button {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-action);
+  border-radius: var(--radius-control);
+}
+.home-toolbar-actions .button.default {
+  --button-bg: var(--card-in);
+  background: var(--card-in);
+  color: var(--ink);
+  box-shadow: var(--shadow-lift);
+}
+.home-toolbar-actions .button.default:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--logo-copper) 15%, var(--card-in));
+}
+.picker-tabs {
+  width: fit-content;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius-control);
+  background: var(--segmented-track-bg);
+}
+.picker-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-tab);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-muted);
+  box-shadow: none;
+}
+.picker-tabs button .tab-count {
+  font-variant-numeric: tabular-nums;
+}
+.picker-tabs button:hover:not(.active) {
+  color: var(--ink);
+}
+.picker-tabs button.active {
+  background: var(--segmented-selected-bg);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+@media (max-width: 1170px) {
+  .recent-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 800px) {
+  .home-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-toolbar > [role="tablist"] {
+    justify-self: end;
+  }
+  .home-toolbar-actions {
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 640px) {
+  .home-picker {
+    padding: var(--space-5) var(--space-4);
+  }
+  .home-main {
+    margin-top: var(--space-6);
+  }
+}
+@media (max-width: 620px) {
+  .recent-grid {
+    grid-template-columns: 1fr;
+    gap: var(--space-5);
+  }
+  .home-recents {
+    margin-bottom: var(--space-6);
+  }
+}

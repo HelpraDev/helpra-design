@@ -1,0 +1,348 @@
+/* ---- Canonical Live Helpra Design Product Window Preview ---- */
+.hd-window {
+  margin: 0;
+  border-radius: var(--radius-window);
+  overflow: hidden;
+  background: var(--hd-chrome);
+  box-shadow: var(--shadow-overlay);
+}
+
+.hd-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 42px;
+  padding: 0 12px;
+  background: var(--hd-chrome);
+  font-size: var(--font-size-label);
+}
+
+.hd-header-left,
+.hd-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hd-header-brand {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+.hd-project-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: var(--font-size-body);
+  white-space: nowrap;
+}
+
+.hd-project-trigger strong {
+  font-weight: 600;
+}
+
+.hd-approval-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  color: var(--ink);
+  font-size: var(--font-size-label);
+  font-weight: 520;
+  white-space: nowrap;
+}
+
+.hd-approval-count {
+  height: 20px;
+  padding: 0 7px;
+  font-size: var(--font-size-caption);
+  font-weight: 620;
+}
+
+.hd-split-control {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border-radius: var(--radius-control-sm);
+  background: var(--hd-ctrl-bg);
+  box-shadow: var(--shadow-lift);
+  color: var(--ink);
+}
+
+.hd-split-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+}
+
+.hd-split-chevron {
+  width: 22px;
+}
+
+.hd-export-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-control-sm);
+  background: var(--hd-ctrl-bg);
+  box-shadow: var(--shadow-lift);
+  color: var(--ink);
+  font-size: var(--font-size-label);
+  font-weight: 560;
+}
+
+.hd-canvas {
+  position: relative;
+  height: 468px;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, var(--hairline-subtle) 1px, transparent 1px);
+  background-size: 22px 22px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.hd-crumbs {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  background: var(--hd-chrome);
+  box-shadow: var(--shadow-lift);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  max-width: calc(100% - 140px);
+  overflow: hidden;
+}
+
+.hd-crumb-muted {
+  color: var(--text-muted);
+}
+
+.hd-crumb-active {
+  color: var(--ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hd-nav-panel {
+  position: absolute;
+  top: 50px;
+  left: 12px;
+  bottom: 12px;
+  z-index: 5;
+  width: 222px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-card);
+  background: var(--hd-chrome);
+  box-shadow: var(--shadow-lift);
+  overflow: hidden;
+  font-size: var(--font-size-caption);
+}
+
+.hd-nav-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 4px;
+}
+
+.hd-canvas-select {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-control-sm);
+  background: var(--hd-ctrl-bg);
+  box-shadow: var(--shadow-lift);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.hd-nav-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.hd-nav-group {
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+}
+
+.hd-nav-group--boards {
+  padding-top: 10px;
+}
+
+.hd-nav-heading {
+  padding: 2px 6px 4px;
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: 620;
+}
+
+.hd-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 25px;
+  padding: 0 7px;
+  border-radius: var(--radius-control-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.hd-nav-row.is-selected {
+  background: var(--selectable-selected-bg);
+  box-shadow: var(--shadow-lift);
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.hd-nav-add {
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.hd-nav-truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hd-board-row {
+  height: 24px;
+}
+
+.hd-status-ring {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.hd-zoom-pill {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 3px;
+  border-radius: var(--radius-card);
+  background: var(--hd-chrome);
+  box-shadow: var(--shadow-lift);
+  color: var(--ink);
+  font-size: var(--font-size-caption);
+}
+
+.hd-zoom-cell {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+}
+
+.hd-zoom-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px 0 6px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 540;
+}
+
+/* Copper Smart Guides */
+.hd-guide-h {
+  position: absolute;
+  top: 84px;
+  left: 242px;
+  right: 12px;
+  height: 1px;
+  background: var(--logo-copper);
+  opacity: 0.65;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hd-guide-v {
+  position: absolute;
+  top: 44px;
+  bottom: 58px;
+  left: 794px;
+  width: 1px;
+  background: var(--logo-copper);
+  opacity: 0.52;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hd-guide-measure {
+  position: absolute;
+  top: 84px;
+  left: 794px;
+  width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.hd-guide-line {
+  position: relative;
+  width: 100%;
+  height: 1px;
+  background: var(--logo-copper);
+}
+
+.hd-guide-line::before,
+.hd-guide-line::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  width: 1px;
+  height: 7px;
+  background: var(--logo-copper);
+}
+
+.hd-guide-line::before {
+  left: 0;
+}
+
+.hd-guide-line::after {
+  right: 0;
+}
+
+.hd-guide-badge {
+  height: 19px;
+  padding: 0 6px;
+  font-size: var(--font-size-caption);
+}

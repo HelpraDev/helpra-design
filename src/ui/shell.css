@@ -1,0 +1,294 @@
+.app-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 48px minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+}
+.app-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  background: var(--header-bg);
+  box-shadow: var(--shadow-panel-edge);
+  z-index: 30;
+  min-width: 0;
+}
+.brand-home {
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: var(--radius-control);
+}
+.brand-home:hover {
+  background: var(--hover-veil);
+}
+.brand-home .brand-mark {
+  width: 25px;
+  height: 23px;
+}
+.project-switch {
+  min-width: 0;
+  max-width: min(430px, 50vw);
+}
+.project-switch > :is(.project-name-button, .project-name-label, .inline-name-input) {
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.project-name-button,
+.project-name-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.app-shell .inline-name-input {
+  field-sizing: content;
+  min-width: 5ch;
+  color: var(--ink);
+  background: var(--input);
+  font-weight: 450;
+}
+.project-switch strong {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: inherit;
+}
+.chooser-chevron {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  transform: rotate(90deg);
+  color: var(--text-muted);
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.header-actions .button {
+  min-height: 30px;
+  padding: 6px 9px;
+  font-weight: 500;
+}
+.popover-panel {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  color: var(--ink);
+  background: var(--overlay-bg);
+  border: 0;
+  border-radius: var(--radius-menu);
+  box-shadow: var(--shadow-overlay);
+  padding: 6px;
+  overflow: auto;
+  max-height: calc(100dvh - 72px);
+  max-width: calc(100vw - 24px);
+  z-index: 40;
+}
+.popover-panel:popover-open,
+.popover-panel:not([popover]):not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.popover-panel[hidden] {
+  display: none;
+}
+.popover-panel .button {
+  justify-content: flex-start;
+  font-weight: 500;
+}
+.popover-panel hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  margin: 4px 0;
+}
+.project-menu {
+  top: 46px;
+  left: 51px;
+  width: 248px;
+  gap: 2px;
+}
+.export-menu {
+  top: 46px;
+  right: 12px;
+  width: 244px;
+  gap: 2px;
+}
+.editor-center {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  isolation: isolate;
+}
+.editor-toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px;
+  border: 0;
+  border-radius: var(--radius-menu);
+  background: var(--float-bg);
+  box-shadow: var(--shadow-lift);
+  z-index: 12;
+}
+.editor-toolbar .button {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 7px;
+  border-radius: var(--radius-control);
+}
+.editor-toolbar .button svg {
+  width: 17px;
+  height: 17px;
+}
+.pencil-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  margin: 0 2px;
+  border-radius: var(--radius-control);
+  background: var(--hover-veil);
+}
+.pencil-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+.pencil-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  padding: 0;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.pencil-swatch:hover {
+  transform: scale(1.12);
+}
+.pencil-swatch.active {
+  box-shadow: 0 0 0 2px var(--float-bg), 0 0 0 3.5px var(--ink);
+}
+.pencil-confirm-btn:not(:disabled) {
+  color: var(--hw-green);
+}
+.tool-active,
+.button.ghost.tool-active {
+  background: var(--accent-soft);
+  color: var(--text-copper-card);
+}
+.global-error,
+.global-notice {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(660px, calc(100% - 32px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--overlay-bg);
+  box-shadow: var(--shadow-float);
+  color: var(--red);
+  z-index: 25;
+}
+.global-notice {
+  color: var(--ink);
+}
+
+.header-split-control {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  background: var(--button-secondary-bg);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-lift);
+  overflow: hidden;
+}
+.header-actions .export-menu-control > .button:not(:disabled) {
+  box-shadow: var(--shadow-lift);
+}
+.header-split-control > .button {
+  border-radius: 0;
+}
+.header-comment-control .button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.header-split-control > .header-split-arrow {
+  flex: none;
+  min-height: 30px;
+  min-width: 24px;
+  padding-inline: 6px;
+  border-left: 1px solid var(--hairline);
+}
+
+:is(.header-split-control, .export-menu-control) > :is(.button, .project-name-button):hover:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--button-secondary-bg) 92%, var(--ink) 8%);
+}
+:is(.header-split-control, .export-menu-control) > :is(.button, .project-name-button):is(:active, [aria-pressed="true"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--button-secondary-bg) 84%, var(--ink) 16%);
+}
+
+@media (min-width: 781px) {
+  .properties-open .zoom-control {
+    right: 316px;
+  }
+  .discussions-open .zoom-control {
+    right: 356px;
+  }
+  .approvals-open .zoom-control {
+    right: 344px;
+  }
+}
+
+@media (max-width: 780px) {
+  .app-header {
+    gap: 5px;
+    padding: 0 8px;
+  }
+  .project-switch {
+    max-width: calc(100vw - 150px);
+  }
+  .header-actions .button {
+    padding: 6px 8px;
+  }
+  .header-actions > .button > span {
+    display: none;
+  }
+  .project-menu {
+    left: 12px;
+  }
+  .editor-toolbar {
+    bottom: 12px;
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+  }
+  .properties-open .inspector-panel,
+  .discussions-open .inspector-panel {
+    top: 108px;
+  }
+}

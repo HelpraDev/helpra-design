@@ -1,0 +1,17 @@
+{
+  "state": "default",
+  "rows": [
+    {
+      "id": "team-atlas",
+      "label": "Atlas workspace"
+    },
+    {
+      "id": "team-forest",
+      "label": "Forest workspace"
+    },
+    {
+      "id": "team-summit",
+      "label": "Summit workspace"
+    }
+  ]
+}

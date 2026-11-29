@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "component-input",
+  "name": "Input",
+  "source": {
+    "kind": "react",
+    "path": "components/input/Input.tsx",
+    "exportName": "Input"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    },
+    "invalid": {
+      "props": {
+        "error": "Введите название"
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-input-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/input/examples/default.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-input-invalid",
+      "name": "invalid",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/input/examples/invalid.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/input/README.md"
+}

@@ -1,0 +1,109 @@
+/* Scoped Canonical Component Showcase & Assets inside .ds-shell */
+.ds-comp-row { padding: 16px 0; }
+.ds-preview-stack { display: grid; gap: 10px; min-width: 0; }
+.ds-preview-stage {
+  padding: 16px 18px;
+  border-radius: var(--radius-control);
+  background: var(--window);
+  color: var(--ink);
+  min-width: 0;
+}
+.ds-preview-stage:not([data-theme="light"]) { background: var(--bg); }
+.ds-preview-flex { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ds-preview-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ds-preview-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.ds-preview-card-title { margin: 0; color: var(--ink); font-size: 14px; font-weight: 660; line-height: 1.3; }
+.ds-preview-card-desc { margin: 0; color: var(--text-muted); font-size: 12.5px; line-height: 1.45; }
+
+.ds-shell .helpra-icon-button {
+  align-items: center;
+  border: 0;
+  border-radius: var(--radius-detail);
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+.ds-shell .helpra-icon-button:hover { background: var(--selectable-row-hover-bg); color: var(--ink); }
+.ds-shell .helpra-icon-button__icon { display: inline-flex; align-items: center; justify-content: center; }
+
+.ds-shell .helpra-button {
+  align-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-ui);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-action);
+  gap: var(--space-2);
+  justify-content: center;
+  line-height: 1.2;
+  min-height: 34px;
+  padding: 0 10px;
+}
+.ds-shell .helpra-button--primary { background: var(--works-primary-bg); box-shadow: var(--shadow-lift); color: var(--works-primary-ink); }
+.ds-shell .helpra-button--secondary { background: var(--button-secondary-bg); box-shadow: var(--shadow-lift); color: var(--ink); }
+.ds-shell .helpra-button--danger { background: var(--danger-button-bg); box-shadow: var(--shadow-lift); color: var(--danger-button-ink); }
+.ds-shell .helpra-button--ghost { background: transparent; box-shadow: none; color: var(--ink); }
+.ds-shell .helpra-button:disabled { background: var(--disabled-bg); box-shadow: none; color: var(--disabled-ink); cursor: not-allowed; opacity: 1; }
+
+.ds-shell .helpra-badge {
+  align-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.ds-shell .helpra-badge--sm { font-size: 11.5px; height: 22px; padding: 0 8px; }
+.ds-shell .helpra-badge--neutral { background: var(--badge-neutral-bg); color: var(--badge-neutral-ink); }
+.ds-shell .helpra-badge--accent { background: var(--badge-accent-bg); color: var(--badge-accent-ink); }
+.ds-shell .helpra-badge--info { background: var(--badge-info-bg); color: var(--badge-info-ink); }
+.ds-shell .helpra-badge--success { background: var(--badge-success-bg); color: var(--badge-success-ink); }
+.ds-shell .helpra-badge--warning { background: var(--badge-warning-bg); color: var(--badge-warning-ink); }
+.ds-shell .helpra-badge--danger { background: var(--badge-danger-bg); color: var(--badge-danger-ink); }
+.ds-shell .helpra-badge__dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+.ds-shell .helpra-card { background: var(--card-bg); border: 0; border-radius: var(--radius-card); box-shadow: var(--shadow-lift); color: var(--ink); min-width: 0; }
+.ds-shell .helpra-card--sm { padding: var(--space-3); }
+.ds-shell .helpra-card--md { padding: var(--space-4); }
+
+.ds-shell .helpra-field { align-content: start; display: grid; gap: var(--space-1); min-width: 0; }
+.ds-shell .helpra-field__label { color: var(--ink); font-size: var(--font-size-label); font-weight: var(--font-weight-label); line-height: var(--line-height-compact); }
+.ds-shell .helpra-field__description { color: var(--text-muted); font-size: var(--font-size-label); font-weight: var(--font-weight-body); line-height: var(--line-height-body); }
+.ds-shell .helpra-field__error { color: var(--text-error-card); font-size: var(--font-size-label); font-weight: var(--font-weight-body); line-height: var(--line-height-body); }
+.ds-shell .helpra-input,
+.ds-shell .helpra-select__control { border: 0; border-radius: var(--radius-control); color: var(--ink); font-size: var(--font-size-body); font-weight: var(--font-weight-form-value); min-height: 38px; padding: 0 11px; width: 100%; }
+.ds-shell .helpra-input { background: var(--input); box-shadow: none; }
+.ds-shell .helpra-input.is-invalid { background: color-mix(in srgb, var(--red) 12%, var(--input)); }
+.ds-shell .helpra-input:disabled,
+.ds-shell .helpra-select__control:disabled { background: var(--disabled-bg); box-shadow: none; color: var(--disabled-ink); cursor: not-allowed; }
+.ds-shell .helpra-search-field { display: grid; align-items: center; position: relative; }
+.ds-shell .helpra-search-field__icon { position: absolute; left: 10px; color: var(--text-muted); pointer-events: none; }
+.ds-shell .helpra-search-field__input { padding-left: 32px; }
+.ds-shell .helpra-select { display: grid; position: relative; min-width: 0; }
+.ds-shell .helpra-select__control { appearance: none; background: var(--card-in); box-shadow: var(--shadow-lift); padding-right: 34px; cursor: pointer; }
+.ds-shell .helpra-select__icon { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: var(--logo-copper); pointer-events: none; }
+.ds-shell .helpra-select__control:disabled + .helpra-select__icon { color: var(--disabled-ink); }
+
+.ds-asset-tile { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--card-in); overflow: hidden; }
+.ds-asset-tile--logo { background: var(--panel); }
+.ds-asset-logo-svg { stroke: none; fill: none; }
+.ds-asset-icon-svg { color: var(--ink); stroke-width: 1.9; }
+.ds-asset-type { color: var(--text-muted); font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.ds-preview-stage .helpra-select-trigger:focus-visible {
+  box-shadow: var(--shadow-lift), 0 0 0 2px var(--focus-ring);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}

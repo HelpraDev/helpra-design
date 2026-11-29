@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "id": "component-skeleton",
+  "name": "Skeleton",
+  "source": {
+    "kind": "react",
+    "path": "components/skeleton/Skeleton.tsx",
+    "exportName": "Skeleton"
+  },
+  "variants": {
+    "text": {
+      "props": {
+        "variant": "text"
+      }
+    },
+    "title": {
+      "props": {
+        "variant": "title"
+      }
+    },
+    "block": {
+      "props": {
+        "variant": "block"
+      }
+    },
+    "circle": {
+      "props": {
+        "variant": "circle"
+      }
+    },
+    "card": {
+      "props": {
+        "variant": "card"
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-skeleton-text",
+      "name": "text",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/skeleton/examples/text.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-skeleton-title",
+      "name": "title",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/skeleton/examples/title.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-skeleton-block",
+      "name": "block",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/skeleton/examples/block.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-skeleton-circle",
+      "name": "circle",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/skeleton/examples/circle.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-skeleton-card",
+      "name": "card",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/skeleton/examples/card.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/skeleton/README.md"
+}

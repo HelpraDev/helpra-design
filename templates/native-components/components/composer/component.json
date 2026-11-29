@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "component-composer",
+  "name": "Composer",
+  "source": {
+    "kind": "react",
+    "path": "components/composer/Composer.tsx",
+    "exportName": "Composer"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    },
+    "compact": {
+      "props": {
+        "compact": true
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-composer-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/composer/examples/default.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-composer-compact",
+      "name": "compact",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/composer/examples/compact.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/composer/README.md"
+}
