@@ -1,0 +1,35 @@
+services:
+  design:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.oss
+    environment:
+      DESIGN_CONTROL_ORIGIN: https://${DESIGN_HOST:?Set DESIGN_HOST}
+      DESIGN_PREVIEW_ORIGIN: https://${DESIGN_PREVIEW_HOST:?Set DESIGN_PREVIEW_HOST}
+      DESIGN_HUMAN_TOKEN: ${DESIGN_HUMAN_TOKEN:?Set DESIGN_HUMAN_TOKEN}
+      DESIGN_AGENT_TOKEN: ${DESIGN_AGENT_TOKEN:?Set DESIGN_AGENT_TOKEN}
+      DESIGN_AGENT_WEBHOOK_URL: ${DESIGN_AGENT_WEBHOOK_URL:-}
+      DESIGN_AGENT_WEBHOOK_SECRET: ${DESIGN_AGENT_WEBHOOK_SECRET:-}
+    volumes:
+      - workspace:/var/lib/helpra-design
+    restart: unless-stopped
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      - design
+    environment:
+      DESIGN_HOST: ${DESIGN_HOST:?Set DESIGN_HOST}
+      DESIGN_PREVIEW_HOST: ${DESIGN_PREVIEW_HOST:?Set DESIGN_PREVIEW_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile.oss:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  workspace:
+  caddy_data:
+  caddy_config:

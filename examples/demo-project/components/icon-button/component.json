@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "component-icon-button",
+  "name": "Icon button",
+  "source": {
+    "kind": "react",
+    "path": "components/icon-button/IconButton.tsx",
+    "exportName": "IconButton"
+  },
+  "variants": {
+    "primary": {
+      "props": {
+        "variant": "primary"
+      }
+    }
+  },
+  "baseComponentIds": [
+    "component-react-button"
+  ],
+  "examples": [
+    {
+      "id": "example-icon-button",
+      "name": "Create with icon",
+      "artboardId": "artboard-app-desktop"
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/icon-button/README.md"
+}

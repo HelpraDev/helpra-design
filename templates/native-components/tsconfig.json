@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@helpra/ui": ["./components/index.ts"] }
+  },
+  "include": ["components"]
+}

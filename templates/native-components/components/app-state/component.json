@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "component-app-state",
+  "name": "AppState",
+  "source": {
+    "kind": "react",
+    "path": "components/app-state/AppState.tsx",
+    "exportName": "AppState"
+  },
+  "variants": {
+    "panel": {
+      "props": {
+        "variant": "panel"
+      }
+    },
+    "screen": {
+      "props": {
+        "variant": "screen"
+      }
+    },
+    "list": {
+      "props": {
+        "variant": "list"
+      }
+    },
+    "form": {
+      "props": {
+        "variant": "form"
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-app-state-panel",
+      "name": "panel",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/app-state/examples/panel.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-app-state-screen",
+      "name": "screen",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/app-state/examples/screen.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-app-state-list",
+      "name": "list",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/app-state/examples/list.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-app-state-form",
+      "name": "form",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/app-state/examples/form.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/app-state/README.md"
+}

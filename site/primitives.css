@@ -1,0 +1,445 @@
+/* ---- Base Reset ---- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+html {
+  background: var(--page-bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+body {
+  min-width: 320px;
+  display: grid;
+  grid-template-rows: 52px minmax(0, 1fr);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--logo-copper) 28%, transparent);
+}
+
+.helpra-visually-hidden {
+  border: 0;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* ---- Canonical @helpra/ui Primitives (scoped to components used in L01) ---- */
+.helpra-badge {
+  align-items: center;
+  background: var(--badge-neutral-bg);
+  border: 0;
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+  color: var(--badge-neutral-ink);
+  display: inline-flex;
+  flex: none;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  gap: 5px;
+  height: 22px;
+  justify-content: center;
+  line-height: 1;
+  padding: 0 8px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.helpra-badge[data-size="md"] {
+  font-size: 12.5px;
+  height: 24px;
+  padding: 0 10px;
+}
+
+.helpra-badge[data-tone="neutral"] {
+  background: var(--badge-neutral-bg);
+  color: var(--badge-neutral-ink);
+}
+
+.helpra-badge[data-tone="accent"] {
+  background: var(--badge-accent-bg);
+  color: var(--badge-accent-ink);
+}
+
+.helpra-badge[data-tone="info"] {
+  background: var(--badge-info-bg);
+  color: var(--badge-info-ink);
+}
+
+.helpra-badge[data-tone="success"] {
+  background: var(--badge-success-bg);
+  color: var(--badge-success-ink);
+}
+
+.helpra-badge[data-tone="warning"] {
+  background: var(--badge-warning-bg);
+  color: var(--badge-warning-ink);
+}
+
+.helpra-button {
+  align-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-ui);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-action);
+  gap: var(--space-2);
+  justify-content: center;
+  line-height: 1.2;
+  min-height: 40px;
+  padding: 0 14px;
+  transition: background var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.helpra-button--sm {
+  border-radius: var(--radius-control-sm);
+  font-size: var(--font-size-label);
+  min-height: 34px;
+  padding: 0 10px;
+}
+
+.helpra-button--lg {
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-body-large);
+  min-height: 46px;
+  padding: 0 18px;
+}
+
+.helpra-button--primary {
+  background: var(--works-primary-bg);
+  box-shadow: var(--shadow-lift);
+  color: var(--works-primary-ink);
+}
+
+.helpra-button--secondary {
+  background-color: var(--helpra-button-bg, var(--card-in));
+  box-shadow: var(--shadow-lift);
+  color: var(--ink);
+}
+
+.helpra-button--ghost {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.helpra-button--primary:focus-visible,
+.helpra-button--secondary:focus-visible {
+  box-shadow: var(--shadow-lift), 0 0 0 2px var(--focus-ring);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+.helpra-button--ghost:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus-ring);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+.helpra-button--primary:not(:disabled):hover:not(:active) {
+  background-image: linear-gradient(var(--button-primary-hover-overlay), var(--button-primary-hover-overlay));
+}
+
+.helpra-button--secondary:not(:disabled):hover:not(:active) {
+  background-color: color-mix(in srgb, var(--logo-copper) 15%, var(--helpra-button-bg, var(--card-in)));
+  background-image: none;
+}
+
+.helpra-button:not(:disabled):active {
+  background-image: linear-gradient(var(--button-active-overlay), var(--button-active-overlay));
+}
+
+.helpra-button--ghost:not(:disabled):hover {
+  background-color: var(--selectable-row-hover-bg);
+  color: var(--ink);
+}
+
+.helpra-icon-button {
+  align-items: center;
+  border: 0;
+  border-radius: var(--radius-control-sm);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  padding: 0;
+  transition: background-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.helpra-icon-button--md {
+  height: 32px;
+  width: 32px;
+}
+
+.helpra-icon-button--ghost {
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+.helpra-icon-button--ghost:not(:disabled):hover {
+  background-color: var(--selectable-row-hover-bg);
+  color: var(--ink);
+}
+
+.helpra-icon-button--ghost:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus-ring);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+.helpra-checkbox {
+  align-items: flex-start;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 10px;
+  min-width: 0;
+  user-select: none;
+}
+
+.helpra-checkbox__control {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  height: 18px;
+  justify-content: center;
+  margin-top: 1px;
+  position: relative;
+  width: 18px;
+}
+
+.helpra-checkbox__input {
+  cursor: inherit;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
+  z-index: 1;
+}
+
+.helpra-checkbox__box {
+  align-items: center;
+  background: var(--switch-off-bg);
+  border: 1.5px solid var(--switch-off-border);
+  border-radius: var(--radius-detail);
+  color: var(--switch-knob-on);
+  display: inline-flex;
+  height: 18px;
+  justify-content: center;
+  pointer-events: none;
+  position: relative;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), box-shadow var(--motion-fast);
+  width: 18px;
+}
+
+.helpra-checkbox__check {
+  opacity: 0;
+  position: absolute;
+  transform: scale(0.75);
+  transition: opacity var(--motion-fast), transform var(--motion-fast);
+}
+
+.helpra-checkbox__input:hover:not(:disabled):not(:checked) + .helpra-checkbox__box {
+  border-color: var(--ink);
+}
+
+.helpra-checkbox__input:checked + .helpra-checkbox__box {
+  background: var(--switch-on-bg);
+  border: 0;
+  color: var(--switch-knob-on);
+}
+
+.helpra-checkbox__input:checked + .helpra-checkbox__box .helpra-checkbox__check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.helpra-checkbox__input:focus-visible + .helpra-checkbox__box {
+  box-shadow: 0 0 0 2px var(--focus-ring);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+.helpra-checkbox__label {
+  color: var(--ink);
+  cursor: pointer;
+  font-size: var(--font-size-body);
+  font-weight: 560;
+  line-height: 1.38;
+}
+
+.helpra-switch-field {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.helpra-switch-field__label {
+  color: var(--ink);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.helpra-switch {
+  background: var(--switch-off-bg);
+  border: 1.5px solid var(--switch-off-border);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  flex: none;
+  height: 22px;
+  padding: 1.5px;
+  position: relative;
+  transition: background var(--motion-fast), border-color var(--motion-fast);
+  width: 38px;
+}
+
+.helpra-switch::after {
+  background: var(--switch-knob);
+  border-radius: 50%;
+  content: "";
+  display: block;
+  height: 16px;
+  transform: translateX(0);
+  transition: transform var(--motion-fast), background var(--motion-fast);
+  width: 16px;
+}
+
+.helpra-switch[aria-checked="true"] {
+  background: var(--switch-on-bg);
+  border-color: var(--switch-on-bg);
+}
+
+.helpra-switch[aria-checked="true"]::after {
+  background: var(--switch-knob-on);
+  transform: translateX(16px);
+}
+
+.helpra-switch:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.helpra-tabs__list {
+  align-items: center;
+  background: var(--segmented-track-bg);
+  border: 0;
+  border-radius: var(--radius-control);
+  display: inline-flex;
+  gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 3px;
+  width: fit-content;
+}
+
+.helpra-tabs__tab {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-tab);
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  gap: 6px;
+  isolation: isolate;
+  min-height: 30px;
+  padding: 0 11px;
+  position: relative;
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+  white-space: nowrap;
+}
+
+.helpra-tabs__tab:hover:not(:disabled):not(.is-active) {
+  color: var(--ink);
+}
+
+.helpra-tabs__tab.is-active {
+  background: var(--segmented-selected-bg);
+  box-shadow: var(--segmented-selected-shadow);
+  color: var(--ink);
+}
+
+.helpra-tabs__tab:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.helpra-toast-region {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: min(420px, calc(100vw - 24px));
+  pointer-events: none;
+  position: fixed;
+  z-index: 1400;
+}
+
+.helpra-toast-region--bottom-end {
+  bottom: var(--space-4);
+  right: var(--space-4);
+}
+
+.helpra-toast {
+  align-items: flex-start;
+  background: var(--toast-bg);
+  border: 0;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-overlay);
+  color: var(--toast-ink);
+  display: flex;
+  gap: 10px;
+  max-width: min(420px, 100%);
+  min-width: 220px;
+  padding: 12px 14px;
+  pointer-events: auto;
+}
+
+.helpra-toast__title {
+  color: var(--toast-ink);
+  font-size: var(--font-size-body);
+  font-weight: 660;
+  line-height: 1.35;
+}

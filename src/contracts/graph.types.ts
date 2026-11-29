@@ -1,0 +1,11 @@
+import type { z } from 'zod';
+import type { graphCoverageSchema, graphEvidenceSchema, graphNodeSchema, graphQueryInputSchema, graphQueryResultSchema, graphReferenceSchema, graphRelationSchema, graphSidecarSchema } from './graph.schemas.js';
+export type GraphQueryInput = z.infer<typeof graphQueryInputSchema>;
+export type GraphQueryResult = z.infer<typeof graphQueryResultSchema>;
+export type GraphNode = z.infer<typeof graphNodeSchema>;
+export type GraphRow = GraphQueryResult['items'][number];
+export type GraphCoverage = z.infer<typeof graphCoverageSchema>;
+export type GraphEvidence = z.infer<typeof graphEvidenceSchema>;
+export type GraphRelation = z.infer<typeof graphRelationSchema>;
+export type GraphReference = z.infer<typeof graphReferenceSchema>;
+export type GraphSidecar = z.infer<typeof graphSidecarSchema>;

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "component-app-shell",
+  "name": "AppShell",
+  "source": {
+    "kind": "react",
+    "path": "components/app-shell/AppShell.tsx",
+    "exportName": "AppShell"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    }
+  },
+  "baseComponentIds": [
+    "component-helpra-logo",
+    "component-profile-avatar",
+    "component-panel-resize-handle",
+    "component-shell-nav-icon-graphic"
+  ],
+  "examples": [
+    {
+      "id": "example-app-shell-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/app-shell/examples/default.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/app-shell/README.md"
+}

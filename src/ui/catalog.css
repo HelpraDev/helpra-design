@@ -1,0 +1,119 @@
+.component-browser {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: var(--gap-lg);
+}
+.component-list > button {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  width: 100%;
+  padding: 16px 12px;
+  text-align: left;
+  border-radius: var(--radius-detail);
+}
+.component-list > button.selected {
+  background: var(--panel-strong);
+}
+.component-list > button > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.component-list small {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+.component-symbol {
+  display: grid;
+  place-items: center;
+  color: var(--text-copper);
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.component-detail {
+  padding: 0 0 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.variant-list > div {
+  padding: 12px 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 400;
+  flex-wrap: wrap;
+}
+.variant-list code {
+  display: block;
+  width: 100%;
+  color: var(--text-muted);
+}
+.component-examples {
+  display: flex;
+  gap: var(--gap-sm);
+  flex-wrap: wrap;
+}
+.component-example {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.component-example code {
+  color: var(--text-muted);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.variant-list small {
+  font-size: 11px;
+}
+.component-detail > .usage-list {
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+}
+.readme-content {
+  font-family: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-top: 16px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.65;
+}
+@media (max-width: 1100px) {
+  .component-browser {
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+@media (max-width: 780px) {
+  .component-browser {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .component-list {
+    display: flex;
+    overflow-x: auto;
+    border-top: 0;
+    gap: 6px;
+  }
+  .component-list > button {
+    min-width: 200px;
+    background: var(--card-bg);
+    border-radius: var(--radius-control);
+    padding: 10px;
+  }
+  .component-list .badge {
+    display: none;
+  }
+  .component-detail {
+    gap: 16px;
+  }
+}

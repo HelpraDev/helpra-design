@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "component-shell-nav-icon-graphic",
+  "name": "ShellNavIconGraphic",
+  "source": {
+    "kind": "react",
+    "path": "components/shell-nav-icon-graphic/ShellNavIconGraphic.tsx",
+    "exportName": "ShellNavIconGraphic"
+  },
+  "variants": {
+    "home": {
+      "props": {
+        "icon": "home"
+      }
+    },
+    "settings": {
+      "props": {
+        "icon": "settings"
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-shell-nav-icon-graphic-home",
+      "name": "home",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/shell-nav-icon-graphic/examples/home.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-shell-nav-icon-graphic-settings",
+      "name": "settings",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/shell-nav-icon-graphic/examples/settings.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/shell-nav-icon-graphic/README.md"
+}

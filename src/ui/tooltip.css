@@ -1,0 +1,36 @@
+.helpra-tooltip {
+  position: fixed;
+  z-index: 1000;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--float-bg);
+  box-shadow: var(--shadow-lift);
+  color: var(--ink);
+  font: 12px/1.35 var(--font-ui);
+}
+
+.helpra-tooltip:not([data-visible]) {
+  visibility: hidden;
+}
+
+.helpra-tooltip[data-visible] {
+  animation: helpra-tooltip-appear var(--motion-fast) ease-out both;
+}
+
+@keyframes helpra-tooltip-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .helpra-tooltip[data-visible] { animation: none; }
+}

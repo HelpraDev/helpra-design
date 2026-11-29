@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "component-helpra-logo",
+  "name": "HelpraLogo",
+  "source": {
+    "kind": "react",
+    "path": "components/helpra-logo/HelpraLogo.tsx",
+    "exportName": "HelpraLogo"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    },
+    "compact": {
+      "props": {
+        "compact": true
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-helpra-logo-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/helpra-logo/examples/default.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-helpra-logo-compact",
+      "name": "compact",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/helpra-logo/examples/compact.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/helpra-logo/README.md"
+}

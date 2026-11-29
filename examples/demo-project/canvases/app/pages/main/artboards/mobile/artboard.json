@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "artboard-app-mobile",
+  "pageId": "page-app",
+  "name": "app mobile",
+  "order": 1,
+  "position": {
+    "x": 1220,
+    "y": 0
+  },
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "theme": "light",
+  "entrypoint": {
+    "kind": "react",
+    "path": "src/client.tsx",
+    "exportName": "default"
+  },
+  "scenario": {
+    "id": "default",
+    "fixturePath": "fixtures/default.json"
+  }
+}

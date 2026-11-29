@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "component-example-button",
+  "name": "Example Button",
+  "source": {
+    "kind": "html",
+    "path": "components/ExampleButton/button.js",
+    "exportName": "ExampleButton"
+  },
+  "variants": {
+    "primary": {
+      "description": "Default action",
+      "props": {
+        "variant": "primary"
+      }
+    },
+    "secondary": {
+      "description": "Secondary action",
+      "props": {
+        "variant": "secondary"
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-button-default",
+      "name": "Default Button",
+      "entrypoint": {
+        "kind": "html",
+        "path": "components/ExampleButton/example.html"
+      },
+      "scenario": "default"
+    }
+  ],
+  "mappingStatus": "mock",
+  "readme": "components/ExampleButton/README.md"
+}

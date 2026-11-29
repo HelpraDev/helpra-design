@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "canvas-example",
+  "name": "Example canvas",
+  "pagePaths": [
+    "canvases/example/pages/main/page.json"
+  ],
+  "order": 0
+}

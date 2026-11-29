@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "canvas-app",
+  "name": "Client app",
+  "pagePaths": [
+    "canvases/app/pages/main/page.json"
+  ],
+  "order": 1
+}

@@ -1,0 +1,191 @@
+/* Mobile reading sizes from the supplied Helpra Input, Table and calm style. */
+@media (max-width: 780px) {
+  body {
+    font-size: 15px;
+  }
+
+  .app-shell label,
+  .dialog label,
+  .entry-form label,
+  .app-shell p,
+  .dialog p,
+  .entry-form > p,
+  .app-shell .muted,
+  .empty-state p,
+  .notice,
+  .comment-target,
+  .thread-preview strong,
+  .thread-detail-heading h3,
+  .source-comparison h3,
+  .readme-content,
+  .variant-list > div,
+  .usage-list > button,
+  .shared-nav > button,
+  .tree-row > button[role="treeitem"],
+  .dom-tree > button[role="treeitem"],
+  .subtabs > button,
+  .inspector-tabs > button:not(.button),
+  .project-switch strong,
+  .token-table th,
+  .token-table td,
+  .token-table td strong {
+    font-size: 15px;
+  }
+
+  .app-shell input,
+  .app-shell select,
+  .app-shell textarea,
+  .dialog input,
+  .dialog select,
+  .dialog textarea,
+  .entry-form input,
+  .entry-form select,
+  .entry-form textarea,
+  .thread-detail form textarea {
+    font-size: 16px;
+  }
+
+  .app-shell input:not([type="checkbox"]),
+  .app-shell select,
+  .dialog input:not([type="checkbox"]),
+  .dialog select,
+  .entry-form input:not([type="checkbox"]),
+  .entry-form select {
+    min-height: 40px;
+  }
+
+  .app-shell .button,
+  .dialog .button,
+  .entry-form .button,
+  .project-picker .button,
+  .app-shell .segmented button,
+  .dialog .segmented button,
+  .thread-detail > .button:first-child {
+    min-height: 36px;
+    font-size: 15px;
+    white-space: normal;
+  }
+
+  .app-shell small,
+  .app-shell code,
+  .app-shell .mono,
+  .app-shell .badge,
+  .dialog small,
+  .dialog code,
+  .dialog .mono,
+  .dialog .badge,
+  .entry-form .local-note,
+  .recent-list small,
+  .eyebrow,
+  .section-heading,
+  .data-summary,
+  .sidebar-heading,
+  .scope-summary,
+  .property-list,
+  .dimensions,
+  .source-reference,
+  .ancestor-chain,
+  .ancestor-chain > button,
+  .ancestor-chain strong,
+  .token-chips > button,
+  .message > div,
+  .message time,
+  .thread-preview > div small,
+  .tree-row > button[role="treeitem"] small,
+  .dom-tree > button small,
+  .review-evidence summary,
+  .review-evidence pre,
+  .review-evidence .validation-checks strong,
+  .review-evidence .validation-totals,
+  .source-comparison pre,
+  .diff-revisions,
+  .validation-totals,
+  .download-result > span:not(.badge),
+  .dialog-body footer > span,
+  .token-table td small,
+  .zoom-control > span:not(.divider) {
+    font-size: 13px;
+  }
+
+  .comment-composer > .muted,
+  .thread-detail form > small,
+  .entry-form form > small,
+  .capture-provenance small,
+  .scope-editor > small,
+  .handoff-actions > small {
+    font-size: 15px;
+  }
+
+  .token-value code {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  .shared-nav > button,
+  .tree-row,
+  .tree-row > button[role="treeitem"],
+  .dom-tree > button[role="treeitem"] {
+    min-height: 40px;
+  }
+
+  .sidebar > .section-heading .button,
+  .token-chips > button,
+  .ancestor-chain > button {
+    min-height: 36px;
+  }
+
+  .tree-row .truncate,
+  .thread-preview strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .thread-preview > div,
+  .message > div,
+  .thread-detail-heading,
+  .selection-title,
+  .scope-summary,
+  .validation-checks > div > div {
+    flex-wrap: wrap;
+  }
+
+  .inspector-tabs {
+    gap: var(--gap-sm);
+  }
+
+  .capture-pair,
+  .thread-status-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .capture-pair > .button,
+  .thread-status-actions .button {
+    flex: none;
+    width: 100%;
+  }
+
+  .capture-pair svg {
+    width: 16px;
+  }
+
+  .app-shell .badge {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .global-error,
+  .global-notice,
+  .workspace-warning {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+
+  .source-reference code,
+  .source-diff-list code,
+  .thread-detail-heading h3 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}

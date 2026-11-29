@@ -1,0 +1,4 @@
+interface:
+  display_name: "Helpra Design"
+  short_description: "Edit canvases and address design feedback"
+  default_prompt: "Use $helpra-design to address a comment and deliver checked versioned exports."

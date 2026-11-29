@@ -1,0 +1,21 @@
+<!-- @dsCard group="Поверхности" height=136 width=880 -->
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Card — превью</title>
+<style>:root{background:var(--window);} body{padding:16px;} .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;} .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;} </style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var H = window.Helpra, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'grid2'},
+  h(H.Card,{'aria-label':'Тариф'},
+    h('div',{className:'helpra-section-heading'},
+      h('div',null,h('h2',null,'Тариф «Команда»'),h('p',null,'До 5 сотрудников и 3 каналов поддержки.')),
+      h(H.StatusBadge,{tone:'success'},'Оплачен'))),
+  h(H.Card,{padding:'sm',as:'article'},
+    h('strong',null,'Компактная карточка'),
+    h('p',{style:{margin:0,color:'var(--text-muted)',fontSize:'var(--font-size-body)',fontWeight:'var(--font-weight-body)'}},'padding="sm" — для списков и превью.'))));
+</script>
+</body>
+</html>

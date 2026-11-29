@@ -1,0 +1,220 @@
+.system-table-region {
+  container-type: inline-size;
+  max-width: 100%;
+  overflow: auto;
+}
+.system-data-table {
+  border-collapse: separate;
+  border-spacing: 0 8px;
+  width: 100%;
+  table-layout: fixed;
+  text-align: left;
+}
+.system-data-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+.system-data-table th {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+  vertical-align: top;
+  padding: 8px 12px;
+}
+.system-data-table td {
+  padding: 14px 12px;
+  vertical-align: top;
+  min-width: 0;
+  background: var(--card-bg);
+}
+.system-data-table tbody th {
+  background: var(--card-bg);
+  color: var(--ink);
+  padding-block: 18px;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+  width: 28%;
+}
+.system-data-table tbody td:last-child {
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+.system-data-table thead th:first-child {
+  width: 28%;
+}
+.system-data-table code {
+  font-size: 13px;
+}
+.system-token-value {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.system-copy-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding: 6px 8px;
+  max-width: 100%;
+  border-radius: var(--radius-detail);
+  text-align: left;
+  background: var(--card-in);
+  color: var(--ink);
+}
+.system-copy-value code {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 400;
+}
+.system-copy-value svg {
+  color: var(--text-muted);
+  opacity: 0.65;
+}
+.system-copy-value:hover svg {
+  color: var(--text-copper);
+  opacity: 1;
+}
+.system-resolved-value {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.system-token-usage {
+  margin-top: 6px;
+  font-weight: 400;
+}
+.system-token-usage summary {
+  color: var(--text-muted);
+  font-size: 12px;
+  padding-block: 4px;
+  min-height: 24px;
+  cursor: pointer;
+}
+.system-token-usage p {
+  font-size: 13px;
+  line-height: 1.6;
+  font-weight: 400;
+  margin-top: 6px;
+}
+.system-token-sample {
+  flex: none;
+  display: block;
+  background: var(--text-copper);
+  border-radius: var(--radius-detail);
+}
+.sample-color {
+  width: 28px;
+  height: 28px;
+}
+.sample-spacing {
+  min-width: 0;
+  max-width: 100%;
+  height: 12px;
+}
+.sample-radius {
+  width: 48px;
+  height: 48px;
+  background: var(--card-in);
+}
+.sample-shadow {
+  width: 100%;
+  height: 90px;
+  margin: 8px 0 12px;
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.sample-shadow > span {
+  width: 60%;
+  height: 48px;
+  border-radius: var(--radius-card);
+}
+.sample-fontSize,
+.sample-fontWeight,
+.sample-lineHeight {
+  background: none;
+  white-space: pre-line;
+}
+.sample-lineHeight {
+  padding-inline: 10px;
+}
+.sample-transition {
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 20px;
+}
+.system-token-value:hover .sample-transition {
+  transform: translateX(12px);
+}
+.system-compound-value {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.system-compound-value > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px;
+}
+.system-compound-value dt {
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.system-compound-value dd {
+  margin: 0;
+  min-width: 0;
+}
+@container (width < 580px) {
+  .system-data-table,
+  .system-data-table tbody,
+  .system-data-table tr,
+  .system-data-table th,
+  .system-data-table td {
+    display: block;
+    width: 100%;
+  }
+  .system-data-table thead {
+    display: none;
+  }
+  .system-data-table tr {
+    margin-bottom: 12px;
+    padding: 4px;
+    border-radius: var(--radius-control);
+    background: var(--card-bg);
+  }
+  .system-data-table tbody th {
+    width: 100%;
+    padding: 12px 10px;
+    border-radius: var(--radius-control);
+  }
+  .system-data-table td {
+    padding: 8px 10px 12px;
+  }
+  .system-data-table td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--text-muted);
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+}
+@media (max-width: 780px) {
+  .system-data-table code,
+  .system-copy-value code,
+  .system-token-usage summary {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .system-token-sample {
+    transition: none !important;
+  }
+}

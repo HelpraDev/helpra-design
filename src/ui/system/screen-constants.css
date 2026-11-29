@@ -1,0 +1,143 @@
+.screen-constant-toolbar,
+.screen-constant-filters,
+.screen-constant-scopes,
+.screen-constant-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+}
+
+.screen-constant-guidance {
+  margin: -8px 0 14px;
+}
+
+.screen-constant-scopes {
+  justify-content: start;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--segmented-track-bg);
+}
+
+.screen-constant-scopes .button[aria-pressed="true"] {
+  background: var(--panel-strong);
+  color: var(--text-copper-card);
+}
+
+.screen-constant-toolbar select {
+  width: auto;
+  min-width: 152px;
+}
+
+.screen-constant-source {
+  margin-block: 12px 18px;
+  color: var(--text-muted);
+}
+
+.screen-constant-source summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.screen-constant-source p {
+  margin-block: 8px;
+  line-height: 1.6;
+}
+
+.screen-constant-source h3 {
+  color: var(--ink);
+  font-size: 14px;
+  margin-block: 12px 0;
+}
+
+.screen-constant-table th:last-child,
+.screen-constant-table th:nth-last-child(2) {
+  width: 20%;
+}
+
+.screen-constant-table tbody th,
+.screen-constant-table tbody td {
+  vertical-align: middle;
+}
+
+.screen-constant-pages {
+  justify-content: end;
+  margin-top: 12px;
+  color: var(--text-muted);
+}
+
+.screen-constant-sample {
+  color-scheme: light;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  max-height: 120px;
+  overflow: hidden;
+  padding: 8px;
+  border-radius: var(--radius-detail);
+  background: #e8e3da;
+  color: #3b3937;
+  --constant-tile: #faf8f4;
+  --constant-measure: #9a543b;
+}
+
+.screen-constant-sample.theme-dark {
+  color-scheme: dark;
+  background: #202020;
+  color: #e7e4de;
+  --constant-tile: #3c3c3c;
+  --constant-measure: #d98261;
+}
+
+.constant-swatch {
+  width: 44px;
+  height: 28px;
+  border-radius: var(--radius-detail);
+  outline: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+}
+
+.constant-tile {
+  width: 56px;
+  height: 30px;
+  border-radius: var(--radius-detail);
+  background: var(--constant-tile);
+}
+
+.constant-size {
+  height: 8px;
+  max-inline-size: 100%;
+  max-block-size: 104px;
+  background: var(--constant-measure);
+}
+
+.constant-size.vertical {
+  width: 18px;
+}
+
+.constant-spacing,
+.constant-gap {
+  display: flex;
+  align-items: center;
+  max-inline-size: 100%;
+}
+
+.constant-spacing {
+  background: color-mix(in srgb, var(--constant-measure) 24%, transparent);
+}
+
+.constant-spacing > span,
+.constant-gap > span {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--constant-measure);
+}
+
+.constant-type {
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 400;
+}

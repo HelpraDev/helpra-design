@@ -1,0 +1,22 @@
+<!-- @dsCard group="Раскладка" height=176 width=880 -->
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>PanelResizeHandle — превью</title>
+<style>body{padding:16px;} .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;} .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;} </style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var H = window.Helpra, h = React.createElement;
+function Demo(){
+  var ref=React.useRef(null);
+  var r=H.useHorizontalResizer({containerRef:ref,defaultSize:220,fallbackMaxSize:360,minSize:160,maxSizeForContainer:function(w){return Math.max(160,w-220);}});
+  return h('div',{ref:ref,style:{display:'grid',gridTemplateColumns:r.size+'px '+H.panelResizeTrackSize+'px minmax(0,1fr)',height:'140px',background:'var(--window)',borderRadius:'var(--radius-window)',overflow:'hidden'}},
+    h('div',{style:{padding:'14px 16px',display:'grid',gap:'6px',alignContent:'start',background:'var(--card-bg)'}},h('strong',null,'Список'),h('span',{style:{color:'var(--text-muted)',fontSize:'var(--font-size-label)',fontWeight:'var(--font-weight-label)'}},r.size+' px · стрелки, Home, End')),
+    h(H.PanelResizeHandle,{label:'Изменить ширину списка',orientation:'vertical',min:r.minSize,max:r.maxSize,value:r.size,isResizing:r.isResizing,resizeProps:r.separatorProps}),
+    h('div',{style:{padding:'14px 20px',color:'var(--text-muted)',fontWeight:'var(--font-weight-body)'}},'Содержимое. Наведите на границу: меняется только курсор, линии нет.'));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

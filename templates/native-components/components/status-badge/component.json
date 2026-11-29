@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "id": "component-status-badge",
+  "name": "StatusBadge",
+  "source": {
+    "kind": "react",
+    "path": "components/status-badge/StatusBadge.tsx",
+    "exportName": "StatusBadge"
+  },
+  "variants": {
+    "neutral": {
+      "props": {
+        "tone": "neutral"
+      }
+    },
+    "success": {
+      "props": {
+        "tone": "success"
+      }
+    },
+    "warning": {
+      "props": {
+        "tone": "warning"
+      }
+    },
+    "danger": {
+      "props": {
+        "tone": "danger"
+      }
+    }
+  },
+  "baseComponentIds": [
+    "component-badge"
+  ],
+  "examples": [
+    {
+      "id": "example-status-badge-neutral",
+      "name": "neutral",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/status-badge/examples/neutral.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-status-badge-success",
+      "name": "success",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/status-badge/examples/success.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-status-badge-warning",
+      "name": "warning",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/status-badge/examples/warning.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-status-badge-danger",
+      "name": "danger",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/status-badge/examples/danger.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/status-badge/README.md"
+}
