@@ -1,0 +1,176 @@
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { Topology } from "../models.js";
+import { Icon } from "../primitives.js";
+import { groupTargetArtboards } from "./transitionUtils.js";
+import { useWorkbenchLanguage } from "../workbenchI18n.js";
+import "./transitions.css";
+
+const VIEWPORT_MARGIN = 8;
+const ANCHOR_GAP = 6;
+
+function placePopover(trigger: HTMLElement, popover: HTMLElement) {
+  const anchor = trigger.getBoundingClientRect();
+  const { width, height } = popover.getBoundingClientRect();
+  const { clientWidth, clientHeight } = document.documentElement;
+  const bottom = clientHeight - VIEWPORT_MARGIN;
+  const below = anchor.bottom + ANCHOR_GAP;
+  const above = anchor.top - ANCHOR_GAP - height;
+  const y = below + height > bottom && above >= VIEWPORT_MARGIN ? above : below;
+  const left = Math.max(
+    VIEWPORT_MARGIN,
+    Math.min(anchor.right - width, clientWidth - width - VIEWPORT_MARGIN),
+  );
+  popover.style.left = `${left}px`;
+  popover.style.top = `${Math.max(VIEWPORT_MARGIN, Math.min(y, bottom - height))}px`;
+}
+
+export function TransitionPickerPopover({
+  topology,
+  currentArtboardId,
+  selectedTargetId,
+  trigger,
+  busy,
+  onChoose,
+  onRemove,
+  onClose,
+}: {
+  topology: Topology;
+  currentArtboardId: string;
+  selectedTargetId?: string | null;
+  trigger: HTMLButtonElement;
+  busy?: boolean;
+  onChoose: (targetArtboardId: string) => void;
+  onRemove?: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useWorkbenchLanguage();
+  const [query, setQuery] = useState("");
+  const panelRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const groups = useMemo(
+    () => groupTargetArtboards(topology, currentArtboardId, query),
+    [topology, currentArtboardId, query],
+  );
+
+  useLayoutEffect(() => {
+    const element = panelRef.current;
+    if (!element) return;
+    const place = () => placePopover(trigger, element);
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    observer.observe(trigger);
+    place();
+    searchRef.current?.focus({ preventScroll: true });
+
+    function outside(event: Event) {
+      const target = event.target;
+      if (target instanceof Node && !element?.contains(target) && !trigger.contains(target)) {
+        onClose();
+      }
+    }
+
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+      if (trigger.isConnected) trigger.focus({ preventScroll: true });
+    }
+
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape, true);
+    window.addEventListener("resize", place);
+    window.addEventListener("blur", onClose);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape, true);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("blur", onClose);
+    };
+  }, [trigger, onClose]);
+
+  return createPortal(
+    <div
+      ref={panelRef}
+      className="transition-picker-popover"
+      role="dialog"
+      aria-label={t("chooseTargetScreen")}
+      aria-busy={busy || undefined}
+      data-canvas-overlay
+      tabIndex={-1}
+    >
+      <div className="transition-picker-search">
+        <Icon name="search" size={14} />
+        <input
+          ref={searchRef}
+          type="search"
+          aria-label={t("searchScreen")}
+          placeholder={t("searchScreen")}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+      <div className="transition-picker-list" role="listbox" aria-label={t("projectScreens")}>
+        {groups.length === 0 ? (
+          <p className="transition-picker-empty">
+            {t(query.trim() ? "noMatchingScreens" : "noOtherScreens")}
+          </p>
+        ) : (
+          groups.map((group) => (
+            <div key={group.key} className="transition-picker-group">
+              <div className="transition-picker-group-label">{group.label}</div>
+              {group.artboards.map((option) => {
+                const isSelected = option.artboardId === selectedTargetId;
+                return (
+                  <button
+                    key={option.artboardId}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    className="transition-picker-option"
+                    data-target-artboard-id={option.artboardId}
+                    onClick={() => {
+                      onChoose(option.artboardId);
+                      onClose();
+                      if (trigger.isConnected) trigger.focus({ preventScroll: true });
+                    }}
+                  >
+                    <span className="truncate">{option.artboardName}</span>
+                    <small className="transition-picker-size">
+                      {option.width} × {option.height}
+                    </small>
+                    {isSelected && (
+                      <span className="transition-picker-check">
+                        <Icon name="check" size={13} />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))
+        )}
+      </div>
+      {onRemove && (
+        <div className="transition-picker-footer">
+          <button
+            type="button"
+            className="transition-picker-remove"
+            onClick={() => {
+              onRemove();
+              onClose();
+              if (trigger.isConnected) trigger.focus({ preventScroll: true });
+            }}
+          >
+            <Icon name="trash" size={13} />
+            <span>{t("removeTransition")}</span>
+          </button>
+        </div>
+      )}
+    </div>,
+    document.body,
+  );
+}

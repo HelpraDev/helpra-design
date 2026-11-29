@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "component-tabs",
+  "name": "Tabs",
+  "source": {
+    "kind": "react",
+    "path": "components/tabs/Tabs.tsx",
+    "exportName": "Tabs"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-tabs-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/tabs/examples/default.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/tabs/README.md"
+}

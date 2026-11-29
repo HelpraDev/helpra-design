@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "component-row-card",
+  "name": "RowCard",
+  "source": {
+    "kind": "react",
+    "path": "components/row-card/RowCard.tsx",
+    "exportName": "RowCard"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    },
+    "current": {
+      "props": {
+        "current": true
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-row-card-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/row-card/examples/default.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-row-card-current",
+      "name": "current",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/row-card/examples/current.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/row-card/README.md"
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Helpra Design System"
+  short_description: "Edit one system and shared components"
+  default_prompt: "Use $helpra-design-system to update the shared Button variant and verify its consumers."

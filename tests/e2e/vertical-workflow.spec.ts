@@ -1,0 +1,191 @@
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import type { Page } from '@playwright/test';
+import { test, expect, fileChange } from './fixture.js';
+import { connectMcp, mcpOperation } from './mcp-client.js';
+import { applySchema, captureSchema, contextSchema, validationSchema, validationLimitations } from './schemas.js';
+import { commentsSchema, threadSchema } from './comments.js';
+import { pngDimensions } from './artifact-checks.js';
+import { saveEvidence } from './evidence.js';
+
+async function projectAction(page: Page, name: string) {
+  await page.locator('.project-menu-toggle').click();
+  await page.getByRole('button', { name, exact: true }).click();
+}
+
+async function selectArtboard(page: Page, name: RegExp) {
+  await projectAction(page, 'Открыть навигацию');
+  await page.getByRole('treeitem', { name }).click();
+}
+
+async function openProperties(page: Page): Promise<void> {
+  const toggle = page.locator('.zoom-control').getByRole('button', { name: 'Свойства', exact: true });
+  if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click();
+}
+
+const usagesSchema = z.object({ usages: z.array(z.object({ id: z.string(), artboardId: z.string(), componentId: z.string().optional(), variant: z.string().optional() }).passthrough()), contentRevision: z.string(), coverage: z.object({ complete: z.boolean(), known: z.number(), unknown: z.number() }).passthrough() }).passthrough();
+
+test('browser comment → MCP shared primary edit → all three canvases → visual validation → addressed → human resolve/reopen', async ({ design, page }, testInfo) => {
+  await page.goto(design.controlOrigin);
+  await page.getByLabel('Ключ доступа', { exact: true }).fill(design.token);
+  await page.getByRole('button', { name: 'Подключиться', exact: true }).click();
+  await page.getByRole('button', { name: new RegExp(design.projectId) }).click();
+  await selectArtboard(page, /landing desktop/);
+  const frame = page.frameLocator('article.artboard.active iframe');
+  const primary = frame.getByRole('button', { name: 'Start your workspace', exact: true });
+  await expect(primary).toBeVisible();
+  await page.getByRole('button', { name: 'Просмотр', exact: true }).click();
+  const primaryRadius = await primary.evaluate((element) => getComputedStyle(element).borderRadius);
+  const secondaryRadius = await frame.getByRole('button', { name: 'Explore the product', exact: true }).evaluate((element) => getComputedStyle(element).borderRadius);
+  await primary.click();
+  await expect(frame.locator('#notice')).toHaveText('Your workspace is ready to begin.');
+  const originalUrl = await page.locator('article.artboard.active iframe').getAttribute('src');
+  await page.getByRole('button', { name: 'Комментарии', exact: true }).click();
+  await expect(frame.locator('#notice')).toHaveText('Your workspace is ready to begin.');
+  expect(await page.locator('article.artboard.active iframe').getAttribute('src')).toBe(originalUrl);
+  const primaryBounds = await primary.boundingBox();
+  if (!primaryBounds) throw new Error('Missing comment target');
+  await page.mouse.click(primaryBounds.x + primaryBounds.width / 2, primaryBounds.y + primaryBounds.height / 2);
+  const body = 'Make every primary action use a 24px radius; keep secondary unchanged.';
+  const commentInput = page.getByRole('textbox', { name: 'Текст комментария', exact: true });
+  await commentInput.fill(body);
+  await commentInput.press('End');
+  await commentInput.press('Shift+Enter');
+  await expect(commentInput).toHaveValue(body + '\n');
+  const submitComment = page.getByRole('button', { name: 'Добавить комментарий', exact: true });
+  await expect(submitComment).toBeEnabled();
+  await commentInput.dispatchEvent('keydown', { key: 'Enter', isComposing: true, cancelable: true, bubbles: true });
+  await commentInput.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, cancelable: true, bubbles: true });
+  await expect(submitComment).toBeEnabled();
+  const commentSaved = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/operations/design_create_comment' && response.request().method() === 'POST');
+  await commentInput.press('Enter');
+  expect((await commentSaved).status()).toBe(200);
+  await expect(commentInput).toHaveCount(0);
+  await expect(page.locator('.canvas-thread-popup')).toHaveCount(0);
+  const listed = await design.client.operation('design_list_comments', { workingCopyId: design.workingCopyId }, commentsSchema);
+  const thread = listed.threads.find((item) => item.thread.messages.some((message) => message.body === body))?.thread;
+  if (!thread) throw new Error('Browser-created thread was absent from HTTP');
+  await page.locator(`.comment-pin[data-thread-id="${thread.id}"]`).click();
+  await expect(page.locator('.canvas-thread-popup')).toContainText(body);
+  expect(thread.target.artboardId).toBe('artboard-landing-desktop');
+  expect(['component', 'variant']).toContain(thread.changeScope.kind);
+  expect(thread.changeScope.componentId).toBe('component-button');
+  expect(thread.originalCapture?.mode).toBe('scenario-replay');
+  await page.getByText('Контекст и проверка', { exact: true }).click();
+  await expect(page.getByText('Сохранённый снимок сценария', { exact: true })).toBeVisible();
+  await expect(page.getByText('Интерактивное состояние вкладки не сохранено', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Все комментарии', exact: true }).click();
+  await page.getByText('Передать агенту', { exact: true }).click();
+  await page.getByRole('checkbox', { name: body, exact: true }).check();
+  await page.getByRole('button', { name: /^Передать выбранные/ }).click();
+  const handoff = z.object({ threads: z.array(z.object({ thread: z.object({ id: z.string(), threadVersion: z.number() }).passthrough() }).passthrough()) }).passthrough().parse(JSON.parse(await page.getByLabel('Контекст для агента', { exact: true }).inputValue()));
+  expect(handoff.threads.some((item) => item.thread.id === thread.id && item.thread.threadVersion === thread.threadVersion)).toBe(true);
+  await page.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Контекстная панель' });
+  await panel.getByRole('button', { name: 'Закрыть панель', exact: true }).click();
+  await page.getByRole('button', { name: 'Закрыть комментарий', exact: true }).click();
+  await page.getByRole('toolbar', { name: 'Инструменты редактора', exact: true }).getByRole('button', { name: 'Инспектор', exact: true }).click();
+  await primary.click();
+  await openProperties(page);
+  const usagesLoaded = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/operations/design_find_usages');
+  await page.getByRole('button', { name: 'Найти все использования', exact: true }).click();
+  expect((await usagesLoaded).status()).toBe(200);
+  await expect(panel.locator('.usage-list').getByText('artboard-app-desktop', { exact: true }).first()).toBeVisible();
+  const mcp = await connectMcp(design);
+  try {
+    const { tools } = await mcp.listTools();
+    expect(tools.some((tool) => tool.name === 'design_set_comment_status')).toBe(false);
+    const context = (await mcpOperation(mcp, 'design_get_context', { workingCopyId: design.workingCopyId }, contextSchema)).data;
+    expect(context.contentRevision).toBe(listed.contentRevision);
+    const usages = (await mcpOperation(mcp, 'design_find_usages', { workingCopyId: design.workingCopyId, componentId: 'component-button', limit: 200 }, usagesSchema)).data;
+    for (const id of ['artboard-landing-desktop', 'artboard-app-desktop', 'artboard-admin-desktop']) expect(usages.usages.some((usage) => usage.artboardId === id)).toBe(true);
+    const inspect = (await mcpOperation(mcp, 'design_inspect', { workingCopyId: design.workingCopyId, artboardId: thread.target.artboardId, renderId: thread.observed.renderId, nodeId: thread.target.nodeId, view: 'full' }, z.object({ mappingStatus: z.string(), source: z.object({ path: z.string() }).nullish(), component: z.object({ id: z.string(), source: z.object({ path: z.string() }).passthrough() }).nullish() }).passthrough())).data;
+    expect(inspect.source?.path).toBe('src/landing.html');
+    expect(inspect.component?.source.path).toContain('components/button/');
+    const change = await fileChange(design.projectRoot, 'components/button/button.css', (source) => source + '\n.hd-button[data-component-variant="primary"]{border-radius:24px}\n');
+    const applied = (await mcpOperation(mcp, 'design_apply_changes', { workingCopyId: design.workingCopyId, operationId: randomUUID(), expectedRevision: context.contentRevision, changes: [change], changeScope: { kind: 'variant', componentId: 'component-button', variant: 'primary' }, threadRefs: [{ threadId: thread.id, threadVersion: thread.threadVersion }] }, applySchema)).data;
+    for (const [name, label, secondaryLabel] of [['landing desktop', 'Start your workspace', 'Explore the product'], ['app desktop', 'Create project', 'Settings'], ['admin desktop', 'Invite a member', 'Manage roles']]) {
+      await selectArtboard(page, new RegExp(name ?? ''));
+      const preview = page.frameLocator('article.artboard.active iframe');
+      await expect(preview.getByRole('button', { name: label, exact: true })).toHaveCSS('border-radius', '24px', { timeout: 20_000 });
+      await expect(preview.getByRole('button', { name: secondaryLabel, exact: true })).toHaveCSS('border-radius', secondaryRadius);
+      if (name === 'app desktop') {
+        const specializationIcon = preview.getByRole('button', { name: label, exact: true }).locator('svg');
+        await expect(specializationIcon).toHaveAttribute('width', '16');
+        await expect(specializationIcon).toHaveAttribute('height', '16');
+      }
+    }
+    const validation = (await mcpOperation(mcp, 'design_validate', { workingCopyId: design.workingCopyId, contentRevision: applied.contentRevision, visual: true }, validationSchema)).data;
+    expect(validation.contentRevision).toBe(applied.contentRevision);
+    expect(validation.passed).toBe(true);
+    expect(validation.captureIds.length).toBeGreaterThanOrEqual(3);
+    expect(validation.usageCoverage.visualChecked.length).toBeGreaterThan(0);
+    const screenshot = await mcpOperation(mcp, 'design_screenshot_artboard', { workingCopyId: design.workingCopyId, artboardId: 'artboard-landing-desktop', contentRevision: applied.contentRevision }, captureSchema);
+    const image = screenshot.content.find((content) => content.type === 'image');
+    if (!image?.data) throw new Error('MCP screenshot omitted actual image bytes');
+    expect(pngDimensions(Buffer.from(image.data, 'base64')).width).toBe(1120);
+    await testInfo.attach('shared-button-after', { body: Buffer.from(image.data, 'base64'), contentType: 'image/png' });
+    await saveEvidence(testInfo, 'shared-button-after.png', Buffer.from(image.data, 'base64'), { capture: screenshot.data, validation, applied });
+    const addressed = (await mcpOperation(mcp, 'design_mark_addressed', { workingCopyId: design.workingCopyId, threadId: thread.id, expectedThreadVersion: thread.threadVersion, contentRevision: applied.contentRevision, validationId: validation.id, captureIds: validation.captureIds, summary: 'Shared primary radius changed; all three canvases checked; secondary preserved.', limitations: validationLimitations(validation) }, threadSchema)).data;
+    expect(addressed.status).toBe('addressed');
+    const evidenceSchema = z.object({ validation: validationSchema, diffStatus: z.literal('available'), diff: z.array(z.object({ path: z.string(), beforeHash: z.string().nullable(), afterHash: z.string().nullable(), beforeContent: z.string(), afterContent: z.string() })) }).passthrough();
+    const evidenceInput = { workingCopyId: design.workingCopyId, threadId: thread.id, paths: ['components/button/button.css'] };
+    const reviewEvidence = (await mcpOperation(mcp, 'design_get_comment_evidence', evidenceInput, evidenceSchema)).data;
+    expect(reviewEvidence.validation.id).toBe(validation.id);
+    expect(reviewEvidence.validation.checks.some((check) => check.name === 'schemas' && check.status === 'passed')).toBe(true);
+    expect(reviewEvidence.diff[0]?.beforeHash).toBe(change.expectedHash);
+    expect(reviewEvidence.diff[0]?.afterContent).toBe(change.content);
+    expect(reviewEvidence.diff[0]?.beforeContent).not.toContain('border-radius:24px');
+    expect(await design.client.operation('design_get_comment_evidence', evidenceInput, evidenceSchema)).toEqual(reviewEvidence);
+    await saveEvidence(testInfo, 'review-evidence.json', Buffer.from(JSON.stringify(reviewEvidence, null, 2)), { contentRevision: applied.contentRevision, validationId: validation.id, threadId: thread.id });
+    await projectAction(page, 'Обновить проект');
+    await selectArtboard(page, /landing desktop/);
+    await page.getByRole('button', { name: 'Все комментарии', exact: true }).click();
+    await page.getByRole('button', { name: new RegExp(body.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click();
+    await page.getByRole('button', { name: 'Закрыть панель', exact: true }).click();
+    await page.getByText('Контекст и проверка', { exact: true }).click();
+    await expect(page.getByText(/^Проверка и изменения$/i)).toBeVisible();
+    await expect(page.getByText('schemas', { exact: true })).toBeVisible();
+    await saveEvidence(testInfo, 'addressed-review.png', await page.screenshot(), { contentRevision: applied.contentRevision, validationId: validation.id, threadId: thread.id });
+    await page.getByRole('button', { name: /components\/button\/button\.css/ }).click();
+    const diffDialog = page.getByRole('dialog', { name: 'Изменения · components/button/button.css', exact: true });
+    await expect(diffDialog.getByText('До замечания', { exact: true })).toBeVisible();
+    await expect(diffDialog.getByText('После исправления', { exact: true })).toBeVisible();
+    await expect(diffDialog.locator('pre').last()).toContainText('border-radius:24px');
+    await diffDialog.locator('pre').evaluateAll((elements) => { for (const element of elements) element.scrollLeft = 180; });
+    await saveEvidence(testInfo, 'source-diff.png', await page.screenshot(), { contentRevision: applied.contentRevision, validationId: validation.id, threadId: thread.id, path: 'components/button/button.css', codeScrolledLeft: 180 });
+    await diffDialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Принять исправление', exact: true })).toBeVisible({ timeout: 20_000 });
+    const resolvedResponse = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/operations/design_set_comment_status');
+    await page.getByRole('button', { name: 'Принять исправление', exact: true }).click();
+    expect((await resolvedResponse).status()).toBe(200);
+    await expect(page.getByRole('button', { name: 'Открыть снова', exact: true })).toBeVisible();
+    const reopenedResponse = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/operations/design_set_comment_status');
+    await page.getByRole('button', { name: 'Открыть снова', exact: true }).click();
+    expect((await reopenedResponse).status()).toBe(200);
+    const reopened = await design.client.operation('design_list_comments', { workingCopyId: design.workingCopyId }, commentsSchema);
+    expect(reopened.threads.find((item) => item.thread.id === thread.id)?.thread.status).toBe('open');
+    const reply = page.getByRole('textbox', { name: 'Ответ в обсуждении', exact: true });
+    await reply.fill('Confirmed in the editor.');
+    await reply.press('Enter');
+    await expect(page.getByText('Confirmed in the editor.', { exact: true })).toBeVisible();
+    const browserImage = await page.screenshot();
+    await testInfo.attach('browser-workflow', { body: browserImage, contentType: 'image/png' });
+    await saveEvidence(testInfo, 'browser-workflow.png', browserImage, { threadId: thread.id, contentRevision: applied.contentRevision, validationId: validation.id, captureIds: validation.captureIds, addressed, finalHumanStatus: 'open' });
+    await projectAction(page, 'История ревизий');
+    await expect(page.getByRole('heading', { name: 'История ревизий', exact: true })).toBeVisible();
+    await page.getByLabel('Ревизия для сравнения', { exact: true }).fill(context.contentRevision);
+    await page.getByRole('button', { name: 'Сравнить', exact: true }).first().click();
+    const previous = page.frameLocator('iframe[aria-label="Предыдущая ревизия"]');
+    await expect(previous.getByRole('button', { name: 'Start your workspace', exact: true })).toHaveCSS('border-radius', primaryRadius);
+    await expect(page.frameLocator('article.artboard.active iframe').getByRole('button', { name: 'Start your workspace', exact: true })).toHaveCSS('border-radius', '24px');
+    await expect(page.locator('[data-canvas-id] article.artboard:not(.comparison)')).toHaveCount(2);
+    await expect(page.locator('[data-canvas-id] article.artboard.active iframe')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Масштаб', exact: true }).click();
+    await page.getByRole('button', { name: 'Весь холст', exact: true }).click();
+    await expect(page.locator('[data-canvas-id] article.artboard:not(.comparison) iframe')).toHaveCount(2);
+    await expect(page.locator('iframe')).toHaveCount(3);
+    await projectAction(page, 'Закрыть сравнение');
+    await expect(page.locator('iframe[aria-label="Предыдущая ревизия"]')).toHaveCount(0);
+  } finally { await mcp.close(); }
+});

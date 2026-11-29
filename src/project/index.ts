@@ -1,0 +1,12 @@
+export { createWorkspaceService, ProjectWorkspace, type WorkspaceOptions } from './workspace.js';
+export { DesignSystemsRegistry, validateDesignSystemRoot, computeDesignSystemPin, describeDesignSystem } from './design-systems.js';
+export { LocalRegistry, type UpsertRegistryResult } from './registry.js';
+export { createSkeleton, createDemoProject, type CreateSkeletonOptions } from './demo.js';
+export { getTopology, loadProject, parseDescriptor, parseFile } from './format.js';
+export { ProjectPathResolver, resolveProjectPath, readProjectBytes, atomicProjectWrite, hashBytes, jsonText, isForbiddenSourcePath, isDesignSystemPath, validateCanonicalDirectory } from './paths.js';
+export { mutateTopology } from './topology.js';
+export { listArtboardApprovals, setArtboardApproval, countArtboardApprovals, countTopologyApprovals, effectiveApprovalStatus } from './artboard-approvals.js';
+export { listScreenTransitions, setScreenTransitions, buildTransitionItems } from './screen-transitions.js';
+export { createImporter } from './imports.js';
+export { inspectGit, inspectGitRepository, cloneRepository } from './git.js';
+export type { WorkspaceService, ProjectContext, ProjectTopology, DesignSystemRef, DesignSystemRegistryEntry, DesignSystemCatalogItem, ExternalDesignSystemPin } from '../contracts/project.js';

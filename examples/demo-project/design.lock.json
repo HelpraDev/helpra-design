@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "renderer": {
+    "name": "helpra-web",
+    "version": "0.1.0"
+  },
+  "tokenProfile": "dtcg-2025.10-core-v1",
+  "dependencies": {}
+}

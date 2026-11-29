@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "id": "system-helpra",
+  "name": "Helpra",
+  "tokenProfile": "dtcg-2025.10-core-v1",
+  "tokens": {
+    "foundation": "design-system/tokens/foundation.tokens.json",
+    "light": "design-system/tokens/semantic.light.tokens.json",
+    "dark": "design-system/tokens/semantic.dark.tokens.json"
+  },
+  "extensions": {
+    "visualSource": "Supplied Helpra design-system artifacts: Ee59KdzRHvhhAjY3M2GA5E and 6MjvPPoPJZWyqx88typHp4; reviewed 2026-11-13"
+  },
+  "requiredRoles": [
+    "color.text",
+    "color.background",
+    "color.primary",
+    "color.primaryText",
+    "color.border"
+  ],
+  "rules": {
+    "principles": {
+      "path": "design-system/rules/principles.md",
+      "status": "draft"
+    },
+    "colors": {
+      "path": "design-system/rules/colors.md",
+      "status": "draft"
+    },
+    "typography": {
+      "path": "design-system/rules/typography.md",
+      "status": "draft"
+    },
+    "layout": {
+      "path": "design-system/rules/layout.md",
+      "status": "draft"
+    },
+    "surfaces": {
+      "path": "design-system/rules/surfaces.md",
+      "status": "draft"
+    },
+    "assets": {
+      "path": "design-system/rules/assets.md",
+      "status": "draft"
+    },
+    "interaction": {
+      "path": "design-system/rules/interaction.md",
+      "status": "draft"
+    },
+    "patterns": {
+      "path": "design-system/rules/patterns.md",
+      "status": "draft"
+    },
+    "components": {
+      "path": "design-system/rules/components.md",
+      "status": "draft"
+    },
+    "content": {
+      "path": "design-system/rules/content.md",
+      "status": "draft"
+    },
+    "accessibility": {
+      "path": "design-system/rules/accessibility.md",
+      "status": "draft"
+    },
+    "motion": {
+      "path": "design-system/rules/motion.md",
+      "status": "draft"
+    },
+    "themes": {
+      "path": "design-system/rules/themes.md",
+      "status": "draft"
+    }
+  }
+}

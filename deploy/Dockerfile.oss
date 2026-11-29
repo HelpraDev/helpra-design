@@ -1,0 +1,26 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM node:24-bookworm-slim
+ENV HELPRA_DESIGN_HOME=/var/lib/helpra-design \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/helpra-playwright \
+    DESIGN_BIND_HOST=0.0.0.0
+WORKDIR /app
+COPY --from=build /app/package.json /app/package-lock.json ./
+RUN npm ci --omit=dev && npx playwright install --with-deps chromium \
+    && apt-get update && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -o node -g node /var/lib/helpra-design
+COPY --from=build /app/bin ./bin
+COPY --from=build /app/src ./src
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/skills/helpra-design ./skills/helpra-design
+COPY --from=build /app/design-system/helpra/tokens.json ./design-system/helpra/tokens.json
+COPY --from=build /app/templates/native-components ./templates/native-components
+USER node
+EXPOSE 4310 4311
+CMD ["node", "bin/helpra-design.mjs", "--mode", "remote"]

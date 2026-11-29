@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "component-window",
+  "name": "Window",
+  "source": {
+    "kind": "react",
+    "path": "components/window/Window.tsx",
+    "exportName": "Window"
+  },
+  "variants": {
+    "default": {
+      "props": {}
+    },
+    "detached": {
+      "props": {
+        "detached": true
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-window-default",
+      "name": "default",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/window/examples/default.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-window-detached",
+      "name": "detached",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/window/examples/detached.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/window/README.md"
+}

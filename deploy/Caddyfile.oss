@@ -1,0 +1,9 @@
+{$DESIGN_HOST} {
+	reverse_proxy design:4310 {
+		flush_interval -1
+	}
+}
+
+{$DESIGN_PREVIEW_HOST} {
+	reverse_proxy design:4311
+}

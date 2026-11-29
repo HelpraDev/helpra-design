@@ -1,0 +1,88 @@
+.agent-delivery-controls,
+.agent-delivery-check,
+.agent-delivery-picker > button,
+.comment-delivery-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agent-delivery-controls {
+  flex-wrap: wrap;
+  margin: 6px 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-label);
+}
+.comment-compose-actions > .agent-delivery-controls {
+  display: grid;
+  grid-template-columns: minmax(0, auto) auto;
+  min-width: 0;
+  margin: 0;
+  margin-inline-end: auto;
+  gap: 4px;
+}
+.comment-compose-actions .agent-delivery-check {
+  font-size: var(--font-size-label);
+  gap: 4px;
+}
+.comment-compose-actions .agent-delivery-check > span {
+  flex: none;
+}
+.comment-compose-actions .agent-delivery-controls > .notice {
+  grid-column: 1 / -1;
+}
+.agent-delivery-check {
+  position: relative;
+  flex-direction: row;
+  font-weight: 500;
+  cursor: pointer;
+}
+.agent-delivery-check input {
+  position: absolute;
+  opacity: 0;
+}
+.agent-delivery-check > span {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--selectable-hover-bg);
+  color: transparent;
+}
+.agent-delivery-check input:checked + span {
+  background: var(--text-copper);
+  color: var(--float-bg);
+}
+.agent-delivery-check input:focus-visible + span {
+  outline: 2px solid var(--text-copper);
+  outline-offset: 2px;
+}
+.agent-delivery-check:has(input:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+.agent-delivery-picker > button {
+  padding: 3px 7px;
+  border: 0;
+  border-radius: var(--radius-control-sm);
+  background: var(--selectable-hover-bg);
+  color: var(--ink);
+}
+.ide-picker-popover.agent-delivery-popover {
+  position: fixed;
+  inset: auto;
+  width: min(220px, 60vw, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+}
+.comment-delivery-status {
+  flex-wrap: wrap;
+  color: var(--text-muted);
+}
+.comment-delivery-status[data-delivery-status="delivered"] {
+  color: var(--green);
+}
+.comment-delivery-status[data-delivery-status="failed"] {
+  color: var(--red);
+}

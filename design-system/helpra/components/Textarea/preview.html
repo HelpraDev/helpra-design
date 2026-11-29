@@ -1,0 +1,16 @@
+<!-- @dsCard group="Формы" height=184 width=880 -->
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Textarea — превью</title>
+<style>:root{background:var(--window);} body{padding:16px;} .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;} </style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var H = window.Helpra, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'grid2'},
+  h(H.Textarea,{label:'Приветствие виджета',defaultValue:'Здравствуйте! Чем могу помочь?',description:'Посетитель увидит его рядом с кнопкой чата.'}),
+  h(H.Textarea,{label:'Ответ для базы знаний',defaultValue:'',placeholder:'Напишите ответ своими словами',error:'Напишите ответ — без него вопрос не закрыть.'})));
+</script>
+</body>
+</html>

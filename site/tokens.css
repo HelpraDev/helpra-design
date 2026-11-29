@@ -1,0 +1,289 @@
+/* Helpra Design — design.helpra.app
+ * Standalone static landing faithful 1:1 to approved L01 (Dark "Graphite" + Light "Ceramic").
+ * Zero external runtime dependencies, zero light lines/hairlines/highlights, pure Inter sans-serif.
+ */
+
+/* ---- Self-hosted Inter variable font (SIL OFL 1.1) ---- */
+@font-face {
+  font-display: swap;
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  src: url("./fonts/inter-latin-wght-normal.woff2") format("woff2-variations"),
+    url("./fonts/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---- Canonical @helpra/ui Tokens: Light ("Ceramic" / Hybrid) ---- */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --font-ui: Inter, "Inter Cyrillic", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: var(--font-ui);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --font-size-caption: 11px;
+  --font-size-label: 12px;
+  --font-size-body: 13px;
+  --font-size-body-large: 15px;
+  --font-size-title: 18px;
+  --font-weight-action: 750;
+
+  --space-2: 8px;
+  --space-4: 16px;
+
+  --radius-window: 17px;
+  --radius-card: 13px;
+  --radius-control: 8px;
+  --radius-control-sm: 8px;
+  --radius-control-xs: 6px;
+  --radius-tab: 7px;
+  --radius-detail: 6px;
+  --radius-pill: 999px;
+  --radius-tail: 4px;
+
+  --motion-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
+
+  --bg: #e8e3da;
+  --page-bg: var(--bg);
+  --panel: #edeae5;
+  --window: var(--panel);
+  --panel-strong: #fcfbf9;
+  --card-bg: #f7f5f1;
+  --card-in: #ffffff;
+  --composer-attachment-bg: #f4f1ec;
+  --segmented-track-bg: #dcd7cf;
+  --segmented-selected-bg: var(--panel);
+  --segmented-selected-shadow: var(--shadow-lift);
+  --line: #b0aba4;
+  --hairline-subtle: color-mix(in srgb, var(--line) 32%, transparent);
+
+  --ink: #3b3937;
+  --text-muted: #434341;
+  --text-copper: #9d452f;
+  --text-copper-large: #cc5d35;
+  --logo-copper: #d37451;
+  --logo-copper-muted: #ad5c47;
+  --focus-ring: #9d452f;
+  --amber: #9f651d;
+
+  --works-primary-bg: #bf7958;
+  --works-primary-ink: #ffffff;
+  --helpra-button-bg: var(--card-in);
+  --button-primary-hover-overlay: rgba(55, 24, 13, 0.08);
+  --button-active-overlay: rgba(58, 51, 44, 0.1);
+  --disabled-bg: #ddd0bf;
+  --disabled-ink: #746b61;
+  --disabled-line: #bba58e;
+
+  --badge-neutral-bg: rgba(55, 50, 44, 0.08);
+  --badge-neutral-ink: #3b3937;
+  --badge-accent-bg: rgba(211, 116, 81, 0.20);
+  --badge-accent-ink: #3b3937;
+  --badge-info-bg: rgba(120, 160, 210, 0.22);
+  --badge-info-ink: #3b3937;
+  --badge-success-bg: rgba(83, 145, 87, 0.20);
+  --badge-success-ink: #3b3937;
+  --badge-warning-bg: rgba(204, 144, 38, 0.22);
+  --badge-warning-ink: #3b3937;
+
+  --selectable-hover-tone: var(--logo-copper);
+  --selectable-hover-strength: 10%;
+  --selectable-selected-bg: #f2dfd3;
+  --selectable-row-hover-bg: color-mix(in srgb, var(--selectable-hover-tone) var(--selectable-hover-strength), transparent);
+
+  --switch-off-bg: var(--segmented-track-bg);
+  --switch-off-border: #766a5e;
+  --switch-on-bg: var(--logo-copper-muted);
+  --switch-knob: var(--card-in);
+  --switch-knob-on: var(--card-in);
+
+  --profile-avatar-bg: #efcdbb;
+  --profile-avatar-ink: #6b2a10;
+  --workspace-chat-peer-avatar-bg: #eacdbc;
+
+  --toast-bg: #2e2a26;
+  --toast-ink: #f7f4ee;
+
+  --shadow-lift: 0 0.5px 0.5px rgba(55, 50, 44, 0.1), 0 1px 1.5px -1px rgba(55, 50, 44, 0.12);
+  --shadow-panel-edge: 0 0 1px rgba(55, 50, 44, 0.2), 0 0 3px rgba(55, 50, 44, 0.1);
+  --shadow-overlay: 0 4px 12px rgba(55, 50, 44, 0.1), 0 12px 28px rgba(55, 50, 44, 0.12);
+
+  /* Landing surface mapping (Light) */
+  --surface-panel-strong: #dad3c7;
+  --landing-surface: var(--panel-strong);
+  --landing-surface-elevated: var(--card-in);
+  --landing-surface-inset: var(--window);
+  --landing-secondary-btn-bg: var(--surface-panel-strong);
+  --landing-copy-btn-bg: var(--surface-panel-strong);
+  --hd-chrome: var(--panel-strong);
+  --hd-ctrl-bg: var(--window);
+  --hd-input-bg: var(--card-bg);
+  --hd-art-surface: var(--panel-strong);
+}
+
+/* ---- Canonical @helpra/ui Tokens: Dark ("Graphite") ---- */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #1d1d1d;
+  --page-bg: var(--bg);
+  --panel: #2a2a2a;
+  --window: var(--panel);
+  --panel-strong: #363636;
+  --card-bg: #3a3a3a;
+  --card-in: #454545;
+  --composer-attachment-bg: #404040;
+  --segmented-track-bg: #232323;
+  --segmented-selected-bg: var(--card-in);
+  --segmented-selected-shadow: var(--shadow-lift);
+  --line: #434343;
+  --hairline-subtle: color-mix(in srgb, var(--ink) 9%, transparent);
+
+  --ink: #e7e4de;
+  --text-muted: #b9b5b1;
+  --text-copper: #d98261;
+  --text-copper-large: var(--logo-copper);
+  --logo-copper: #d37451;
+  --logo-copper-muted: #ad5c47;
+  --focus-ring: #d98261;
+  --amber: #e0a23a;
+
+  --works-primary-bg: rgba(211, 116, 81, 0.42);
+  --works-primary-ink: #ffffff;
+  --helpra-button-bg: var(--card-in);
+  --button-primary-hover-overlay: rgba(255, 255, 255, 0.06);
+  --button-active-overlay: rgba(255, 255, 255, 0.12);
+  --disabled-bg: #3a3a3a;
+  --disabled-ink: #9c9791;
+  --disabled-line: #4f4f4f;
+
+  --badge-neutral-bg: rgba(231, 228, 222, 0.12);
+  --badge-neutral-ink: #e7e4de;
+  --badge-accent-bg: rgba(211, 116, 81, 0.22);
+  --badge-accent-ink: #e7e4de;
+  --badge-info-bg: rgba(120, 160, 210, 0.24);
+  --badge-info-ink: #e7e4de;
+  --badge-success-bg: rgba(83, 145, 87, 0.3);
+  --badge-success-ink: #e7e4de;
+  --badge-warning-bg: rgba(204, 144, 38, 0.28);
+  --badge-warning-ink: #e7e4de;
+
+  --selectable-hover-tone: var(--panel-strong);
+  --selectable-hover-strength: 54%;
+  --selectable-selected-bg: #48372f;
+  --selectable-row-hover-bg: color-mix(in srgb, var(--selectable-hover-tone) var(--selectable-hover-strength), transparent);
+
+  --switch-off-bg: var(--segmented-track-bg);
+  --switch-off-border: #a8a39e;
+  --switch-on-bg: var(--text-copper);
+  --switch-knob: var(--ink);
+  --switch-knob-on: var(--bg);
+
+  --profile-avatar-bg: color-mix(in srgb, var(--logo-copper) 32%, var(--bg));
+  --profile-avatar-ink: #f0c5ae;
+  --workspace-chat-peer-avatar-bg: color-mix(in srgb, var(--logo-copper) 32%, var(--panel-strong));
+
+  --toast-bg: #d9d5ce;
+  --toast-ink: #1f1b16;
+
+  --shadow-lift: 0 0.25px 0.5px rgba(0, 0, 0, 0.22), 0 0.5px 1px rgba(0, 0, 0, 0.12);
+  --shadow-panel-edge: 0 0 1px rgba(0, 0, 0, 0.4), 0 0 3px rgba(0, 0, 0, 0.22);
+  --shadow-overlay: 0 4px 12px rgba(0, 0, 0, 0.3), 0 12px 28px rgba(0, 0, 0, 0.4);
+
+  /* Landing surface mapping (Dark) */
+  --surface-panel-strong: var(--panel-strong);
+  --landing-surface: var(--panel);
+  --landing-surface-elevated: var(--card-bg);
+  --landing-surface-inset: var(--bg);
+  --landing-secondary-btn-bg: var(--panel-strong);
+  --landing-copy-btn-bg: var(--landing-surface-elevated);
+  --hd-chrome: var(--panel);
+  --hd-ctrl-bg: var(--panel-strong);
+  --hd-input-bg: var(--bg);
+  --hd-art-surface: var(--panel-strong);
+}
+
+/* Automatic OS dark-mode detection before JS executes (zero FOUC, strict CSP) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --bg: #1d1d1d;
+    --page-bg: var(--bg);
+    --panel: #2a2a2a;
+    --window: var(--panel);
+    --panel-strong: #363636;
+    --card-bg: #3a3a3a;
+    --card-in: #454545;
+    --composer-attachment-bg: #404040;
+    --segmented-track-bg: #232323;
+    --segmented-selected-bg: var(--card-in);
+    --segmented-selected-shadow: var(--shadow-lift);
+    --line: #434343;
+    --hairline-subtle: color-mix(in srgb, var(--ink) 9%, transparent);
+
+    --ink: #e7e4de;
+    --text-muted: #b9b5b1;
+    --text-copper: #d98261;
+    --text-copper-large: var(--logo-copper);
+    --logo-copper: #d37451;
+    --logo-copper-muted: #ad5c47;
+    --focus-ring: #d98261;
+    --amber: #e0a23a;
+
+    --works-primary-bg: rgba(211, 116, 81, 0.42);
+    --works-primary-ink: #ffffff;
+    --helpra-button-bg: var(--card-in);
+    --button-primary-hover-overlay: rgba(255, 255, 255, 0.06);
+    --button-active-overlay: rgba(255, 255, 255, 0.12);
+    --disabled-bg: #3a3a3a;
+    --disabled-ink: #9c9791;
+    --disabled-line: #4f4f4f;
+
+    --badge-neutral-bg: rgba(231, 228, 222, 0.12);
+    --badge-neutral-ink: #e7e4de;
+    --badge-accent-bg: rgba(211, 116, 81, 0.22);
+    --badge-accent-ink: #e7e4de;
+    --badge-info-bg: rgba(120, 160, 210, 0.24);
+    --badge-info-ink: #e7e4de;
+    --badge-success-bg: rgba(83, 145, 87, 0.3);
+    --badge-success-ink: #e7e4de;
+    --badge-warning-bg: rgba(204, 144, 38, 0.28);
+    --badge-warning-ink: #e7e4de;
+
+    --selectable-hover-tone: var(--panel-strong);
+    --selectable-hover-strength: 54%;
+    --selectable-selected-bg: #48372f;
+    --selectable-row-hover-bg: color-mix(in srgb, var(--selectable-hover-tone) var(--selectable-hover-strength), transparent);
+
+    --switch-off-bg: var(--segmented-track-bg);
+    --switch-off-border: #a8a39e;
+    --switch-on-bg: var(--text-copper);
+    --switch-knob: var(--ink);
+    --switch-knob-on: var(--bg);
+
+    --profile-avatar-bg: color-mix(in srgb, var(--logo-copper) 32%, var(--bg));
+    --profile-avatar-ink: #f0c5ae;
+    --workspace-chat-peer-avatar-bg: color-mix(in srgb, var(--logo-copper) 32%, var(--panel-strong));
+
+    --toast-bg: #d9d5ce;
+    --toast-ink: #1f1b16;
+
+    --shadow-lift: 0 0.25px 0.5px rgba(0, 0, 0, 0.22), 0 0.5px 1px rgba(0, 0, 0, 0.12);
+    --shadow-panel-edge: 0 0 1px rgba(0, 0, 0, 0.4), 0 0 3px rgba(0, 0, 0, 0.22);
+    --shadow-overlay: 0 4px 12px rgba(0, 0, 0, 0.3), 0 12px 28px rgba(0, 0, 0, 0.4);
+
+    --surface-panel-strong: var(--panel-strong);
+    --landing-surface: var(--panel);
+    --landing-surface-elevated: var(--card-bg);
+    --landing-surface-inset: var(--bg);
+    --landing-secondary-btn-bg: var(--panel-strong);
+    --landing-copy-btn-bg: var(--landing-surface-elevated);
+    --hd-chrome: var(--panel);
+    --hd-ctrl-bg: var(--panel-strong);
+    --hd-input-bg: var(--bg);
+    --hd-art-surface: var(--panel-strong);
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "page-app",
+  "canvasId": "canvas-app",
+  "name": "Inbox",
+  "route": "/app",
+  "artboardPaths": [
+    "canvases/app/pages/main/artboards/desktop/artboard.json",
+    "canvases/app/pages/main/artboards/mobile/artboard.json",
+    "canvases/app/pages/main/artboards/empty/artboard.json",
+    "canvases/app/pages/main/artboards/loading/artboard.json",
+    "canvases/app/pages/main/artboards/error/artboard.json"
+  ],
+  "order": 0
+}

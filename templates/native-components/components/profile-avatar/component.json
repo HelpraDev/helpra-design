@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "component-profile-avatar",
+  "name": "ProfileAvatar",
+  "source": {
+    "kind": "react",
+    "path": "components/profile-avatar/ProfileAvatar.tsx",
+    "exportName": "ProfileAvatar"
+  },
+  "variants": {
+    "sm": {
+      "props": {
+        "size": "sm"
+      }
+    },
+    "md": {
+      "props": {
+        "size": "md"
+      }
+    }
+  },
+  "baseComponentIds": [],
+  "examples": [
+    {
+      "id": "example-profile-avatar-sm",
+      "name": "sm",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/profile-avatar/examples/sm.tsx",
+        "exportName": "default"
+      }
+    },
+    {
+      "id": "example-profile-avatar-md",
+      "name": "md",
+      "entrypoint": {
+        "kind": "react",
+        "path": "components/profile-avatar/examples/md.tsx",
+        "exportName": "default"
+      }
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/profile-avatar/README.md"
+}

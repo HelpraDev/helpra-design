@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "component-react-button",
+  "name": "React Button",
+  "source": {
+    "kind": "react",
+    "path": "components/react-button/Button.tsx",
+    "exportName": "Button"
+  },
+  "variants": {
+    "primary": {
+      "props": {
+        "variant": "primary"
+      }
+    },
+    "secondary": {
+      "props": {
+        "variant": "secondary"
+      }
+    }
+  },
+  "baseComponentIds": [
+    "component-button"
+  ],
+  "examples": [
+    {
+      "id": "example-react-button",
+      "name": "Client actions",
+      "artboardId": "artboard-app-desktop"
+    }
+  ],
+  "mappingStatus": "mapped",
+  "readme": "components/react-button/README.md"
+}

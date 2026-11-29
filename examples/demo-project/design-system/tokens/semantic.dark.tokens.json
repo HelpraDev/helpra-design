@@ -1,0 +1,74 @@
+{
+  "semantic": {
+    "color": {
+      "text": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.ink}"
+      },
+      "textStrong": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.inkSurface}"
+      },
+      "muted": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.textMuted}"
+      },
+      "textCopper": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.textCopper}"
+      },
+      "textCopperCard": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.textCopperCard}"
+      },
+      "background": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.bg}"
+      },
+      "panel": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.panel}"
+      },
+      "panelStrong": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.panelStrong}"
+      },
+      "cardBackground": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.cardBg}"
+      },
+      "cardIn": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.cardIn}"
+      },
+      "segmentedTrack": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.segmentedTrack}"
+      },
+      "input": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.input}"
+      },
+      "inputLine": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.inputLine}"
+      },
+      "primary": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.accent}"
+      },
+      "primaryText": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.primaryContrast}"
+      },
+      "border": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.line}"
+      },
+      "focus": {
+        "$type": "color",
+        "$value": "{foundation.color.dark.focus}"
+      }
+    }
+  }
+}

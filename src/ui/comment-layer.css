@@ -1,0 +1,108 @@
+.canvas-comment-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  overflow: clip;
+  pointer-events: none;
+}
+.comment-area-outline {
+  position: absolute;
+  outline: 2px solid var(--text-copper);
+  pointer-events: none;
+}
+.comment-pin {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50% 50% 50% 5px;
+  background: var(--text-copper);
+  color: var(--bg);
+  box-shadow: var(--shadow-lift);
+  font-size: 12px;
+  font-weight: 750;
+  transform: translate(-6px, -26px);
+  pointer-events: auto;
+}
+.frame-comment-pins {
+  position: absolute;
+  display: flex;
+  gap: 4px;
+  transform: translate(calc(-100% - 6px), 6px);
+}
+.frame-comment-pins .comment-pin {
+  position: relative;
+  transform: none;
+}
+.comment-pin.pending {
+  pointer-events: none;
+}
+.comment-pin:hover {
+  background: var(--text-copper-card);
+}
+.comment-pin.selected {
+  outline: 2px solid var(--text-copper);
+  outline-offset: 3px;
+}
+.comment-pin.resolved {
+  background: var(--panel-strong);
+  color: var(--text-muted);
+}
+.canvas-comment-composer,
+.canvas-thread-popup {
+  cursor: auto;
+  position: fixed;
+  z-index: 300;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: var(--radius-menu);
+  background: var(--float-bg);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+  pointer-events: auto;
+}
+.canvas-comment-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 12px 8px 16px;
+  background: var(--float-bg);
+}
+.canvas-comment-heading h2 {
+  font-size: 12px;
+  font-weight: 650;
+}
+.canvas-comment-heading > .button {
+  width: 28px;
+  min-height: 28px;
+  padding: 5px;
+}
+.canvas-comment-composer > .comment-composer,
+.canvas-thread-popup > .thread-detail {
+  padding: 4px 16px 16px;
+}
+.canvas-thread-popup > .notice {
+  margin: 0 16px 12px;
+}
+
+.comment-save-error {
+  position: relative;
+  width: fit-content;
+  max-width: 28rem;
+  margin: 8px auto;
+  padding: 12px;
+  background: var(--panel);
+  border-radius: var(--radius-menu);
+  pointer-events: auto;
+  white-space: pre-wrap;
+}

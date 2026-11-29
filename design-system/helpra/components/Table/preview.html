@@ -1,0 +1,19 @@
+<!-- @dsCard group="Данные" height=216 width=880 -->
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Table — превью</title>
+<style>:root{background:var(--window);} body{padding:16px;} .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;} .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;} </style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var H = window.Helpra, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h(H.Card,{'aria-label':'Сотрудники'},
+  h(H.Table,{caption:'Сотрудники рабочего пространства',dense:true,responsive:'stack'},
+    h(H.TableHeader,null,h(H.TableRow,null,h(H.TableHead,null,'Сотрудник'),h(H.TableHead,null,'Роль'),h(H.TableHead,null,'Статус'),h(H.TableHead,{textAlign:'right'},'Обращений'))),
+    h(H.TableBody,null,
+      h(H.TableRow,null,h(H.TableCell,{mobileLabel:'Сотрудник'},'Мария К.'),h(H.TableCell,{mobileLabel:'Роль'},'Администратор'),h(H.TableCell,{mobileLabel:'Статус'},h(H.StatusBadge,{tone:'success'},'Активен')),h(H.TableCell,{mobileLabel:'Обращений',textAlign:'right'},'48')),
+      h(H.TableRow,null,h(H.TableCell,{mobileLabel:'Сотрудник'},'Алексей П.'),h(H.TableCell,{mobileLabel:'Роль'},'Оператор'),h(H.TableCell,{mobileLabel:'Статус'},h(H.StatusBadge,{tone:'warning'},'Приглашён')),h(H.TableCell,{mobileLabel:'Обращений',textAlign:'right'},'0'))))));
+</script>
+</body>
+</html>

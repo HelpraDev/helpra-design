@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "page-landing",
+  "canvasId": "canvas-landing",
+  "name": "Overview",
+  "route": "/",
+  "artboardPaths": [
+    "canvases/landing/pages/main/artboards/desktop/artboard.json",
+    "canvases/landing/pages/main/artboards/mobile/artboard.json"
+  ],
+  "order": 0
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "artboard-app-error",
+  "pageId": "page-app",
+  "name": "app error",
+  "order": 4,
+  "position": {
+    "x": 4880,
+    "y": 0
+  },
+  "viewport": {
+    "width": 1120,
+    "height": 800
+  },
+  "theme": "light",
+  "entrypoint": {
+    "kind": "react",
+    "path": "src/client.tsx",
+    "exportName": "default"
+  },
+  "scenario": {
+    "id": "error",
+    "fixturePath": "fixtures/error.json"
+  }
+}
