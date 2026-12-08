@@ -14,7 +14,7 @@ beforeAll(async () => {
   const result = await build({
     configFile: false, logLevel: 'silent',
     // The catalog supplies the canonical component stylesheet alongside the installed template.
-    resolve: { alias: { '../styles.css': path.resolve('design-system/helpra/components/bundle.css') } },
+    resolve: { alias: { '../styles.css': path.resolve('tests/fixtures/native-component-styles.css') } },
     define: { 'process.env.NODE_ENV': '"development"' },
     build: { write: false, lib: { entry: 'tests/system/native-interaction-fixture.tsx', name: 'fixture', formats: ['iife'] } },
   });

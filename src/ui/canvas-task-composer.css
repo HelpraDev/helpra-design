@@ -49,7 +49,7 @@
   flex: 0 0 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--hw-green);
+  background: var(--editor-success);
 }
 
 .canvas-task-close,

@@ -27,7 +27,7 @@ export function workflowStatusName(status: Pick<WorkflowStatus, "statusId" | "ca
 }
 
 const colorTokens: Record<string, string> = {
-  muted: "var(--text-muted)", amber: "var(--amber)", red: "var(--red)", green: "var(--hw-green)",
+  muted: "var(--text-muted)", amber: "var(--amber)", red: "var(--red)", green: "var(--editor-success)",
   copper: "var(--text-copper)", blue: "var(--note-label-blue-dot)", purple: "var(--note-label-violet-dot)",
 };
 

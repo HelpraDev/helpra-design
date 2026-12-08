@@ -29,7 +29,7 @@ for (const [theme, language, ownName] of [['dark', 'ru', 'Вы'], ['light', 'en'
       ...target, expectedThreadVersion: 1, body: 'Human reply',
     }, threadSchema);
     const thread = await design.agent.operation('design_reply_comment', {
-      ...target, expectedThreadVersion: 2, body: 'Agent reply', authorName: 'Helpra Works',
+      ...target, expectedThreadVersion: 2, body: 'Agent reply', authorName: 'Sample Project',
     }, threadSchema);
 
     await page.goto(canvasUrl(design) + '&threadId=' + threadId);
@@ -39,7 +39,7 @@ for (const [theme, language, ownName] of [['dark', 'ru', 'Вы'], ['light', 'en'
     const threadHeader = detail.locator('.thread-detail-meta');
     measurements.push(...await measureAuthorStates(threadHeader.getByText(ownName, { exact: true }), root, threadHeader, 'Thread heading'));
     const replies = detail.locator('.thread-replies .message');
-    await expect(replies.locator('.message-heading strong')).toHaveText([ownName, 'Helpra Works']);
+    await expect(replies.locator('.message-heading strong')).toHaveText([ownName, 'Sample Project']);
     for (const [index, name] of ['Human reply', 'Agent reply'].entries()) {
       const reply = replies.nth(index);
       measurements.push(await measureAuthor(reply.locator('.message-heading strong'), reply.locator('p'), name));

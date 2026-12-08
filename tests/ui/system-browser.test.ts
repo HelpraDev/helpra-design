@@ -189,7 +189,7 @@ describe("content-driven system sections", () => {
     });
   });
 
-  test("the actual original package retains compound groups, typography, manifest metadata and unlisted Cover", async () => {
+  test("bundled tokens and provider metadata expose compound groups, typography and unlisted Cover", async () => {
     const original = JSON.parse(
       await readFile(
         new URL("../../design-system/helpra/tokens.json", import.meta.url),
@@ -199,7 +199,7 @@ describe("content-driven system sections", () => {
     const manifest = jsonValueSchema.parse(
       JSON.parse(
         await readFile(
-          new URL("../../design-system/helpra/manifest.json", import.meta.url),
+          new URL("../fixtures/provider-preview/manifest.json", import.meta.url),
           "utf8",
         ),
       ),
@@ -239,7 +239,7 @@ describe("content-driven system sections", () => {
       ],
     };
     expect(systemSections(source, null)[0]?.kind).toBe("overview");
-    expect(systemComponents(source)).toHaveLength(23);
+    expect(systemComponents(source).map(({ name }) => name)).toEqual(["Button"]);
     expect(systemAssets(source)[0]).toMatchObject({
       name: "Logos",
       paths: ["design-system/assets/Logos/helpra-mark.svg"],

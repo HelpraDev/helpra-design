@@ -67,8 +67,8 @@ it.each(['github', 'gitlab'] as const)('bounds %s results by depth, entry and pr
 
 it('checks a typed nested GitLab folder at the selected ref beyond the recursive listing limit', async () => {
   const { endpoint, headers } = await profile('gitlab', 'Exact folder');
-  const path = 'design-catalog/works';
-  provider.tree([...Array.from({ length: 812 }, (_, i) => tree('business/' + i)), tree(path), blob(path + '/design.manifest.json')]);
+  const path = 'example-catalog/workspace';
+  provider.tree([...Array.from({ length: 812 }, (_, i) => tree('example-project/' + i)), tree(path), blob(path + '/design.manifest.json')]);
   const listing = result(await fixture.raw(endpoint + '?' + query, headers), gitFoldersSchema);
   expect(listing.truncated).toBe(true);
   expect(listing.items.some(item => item.path === path)).toBe(false);

@@ -90,12 +90,12 @@ for (const theme of ['dark', 'light']) {
   });
 }
 
-test('Works persists explicit 0px and 17px radii across reload and fullscreen preview', async ({ page, design }) => {
+test('A portable project persists explicit 0px and 17px radii across reload and fullscreen preview', async ({ page, design }) => {
   const rootPath = join(design.root, 'works-radius-fixture');
   await createDemoProject(rootPath);
   const path = join(rootPath, 'design.manifest.json');
   const manifest = manifestSchema.parse(JSON.parse(await readFile(path, 'utf8')));
-  await writeFile(path, JSON.stringify({ ...manifest, projectId: 'project-helpra-works-catalog' }));
+  await writeFile(path, JSON.stringify({ ...manifest, projectId: 'sample-radius-project' }));
   const { workingCopyId } = await design.workspace.openProject({ rootPath });
   await page.goto(`${design.controlOrigin}/?workingCopyId=${workingCopyId}&artboardId=${artboardId}`);
   const frame = page.locator(`article[data-artboard-id="${artboardId}"]`);

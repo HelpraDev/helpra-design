@@ -1,7 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { editorUiCssPlugin } from './scripts/editor-ui-css.js';
 
 export default defineConfig({
+  plugins: [editorUiCssPlugin()],
   resolve: {
     alias: [{
       find: '@helpra/ui/fonts',

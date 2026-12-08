@@ -1,0 +1,2651 @@
+/* Component styles for portable native library tests. Load after the project tokens. */
+
+:root,
+[data-theme="light"] {
+  --selectable-hover-strength: 10%;
+  --selectable-rail-item-bg: #f3ece1;
+  --surface-hover-overlay: color-mix(in srgb, var(--logo-copper) 10%, transparent);
+  --choice-track-bg: color-mix(in srgb, var(--panel) 72%, transparent);
+  --selectable-row-hover-bg: color-mix(in srgb, var(--selectable-hover-tone) var(--selectable-hover-strength), transparent);
+  --selectable-row-selected-bg: color-mix(in srgb, var(--logo-copper) 16%, transparent);
+  --selectable-row-selected-hover-bg: color-mix(in srgb, var(--logo-copper) 20%, transparent);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --selectable-hover-strength: 54%;
+  --selectable-rail-item-bg: color-mix(in srgb, var(--panel) 42%, var(--panel-strong));
+  --surface-hover-overlay: rgb(255 255 255 / 0.06);
+  --choice-track-bg: color-mix(in srgb, var(--panel) 72%, transparent);
+  --selectable-row-hover-bg: color-mix(in srgb, var(--selectable-hover-tone) var(--selectable-hover-strength), transparent);
+  --selectable-row-selected-bg: color-mix(in srgb, var(--logo-copper) 16%, transparent);
+  --selectable-row-selected-hover-bg: color-mix(in srgb, var(--logo-copper) 20%, transparent);
+  color-scheme: dark;
+}
+
+/* Base — @helpra/design-tokens admin-theme.css */
+html {
+  background: var(--page-bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+*::-webkit-scrollbar-button,
+*::-webkit-scrollbar-button:decrement,
+*::-webkit-scrollbar-button:increment,
+*::-webkit-scrollbar-button:start,
+*::-webkit-scrollbar-button:end,
+*::-webkit-scrollbar-button:single-button,
+*::-webkit-scrollbar-button:start:decrement,
+*::-webkit-scrollbar-button:start:increment,
+*::-webkit-scrollbar-button:end:decrement,
+*::-webkit-scrollbar-button:end:increment,
+*::-webkit-scrollbar-button:vertical:decrement,
+*::-webkit-scrollbar-button:vertical:increment,
+*::-webkit-scrollbar-button:vertical:start:decrement,
+*::-webkit-scrollbar-button:vertical:start:increment,
+*::-webkit-scrollbar-button:vertical:end:decrement,
+*::-webkit-scrollbar-button:vertical:end:increment,
+*::-webkit-scrollbar-button:horizontal:decrement,
+*::-webkit-scrollbar-button:horizontal:increment,
+*::-webkit-scrollbar-button:horizontal:start:decrement,
+*::-webkit-scrollbar-button:horizontal:start:increment,
+*::-webkit-scrollbar-button:horizontal:end:decrement,
+*::-webkit-scrollbar-button:horizontal:end:increment {
+  background: transparent !important;
+  border: 0 !important;
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  width: 0 !important;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--logo-copper) 28%, transparent);
+}
+
+/* ---- @helpra/ui logo.css ---- */
+.helpra-logo {
+  align-items: center;
+  color: var(--logo-copper);
+  display: inline-flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.helpra-logo__mark {
+  display: block;
+  flex: 0 0 auto;
+  height: 40px;
+  width: 46px;
+}
+
+.helpra-logo__word {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 33px;
+  line-height: 1;
+}
+
+.helpra-logo--compact .helpra-logo__mark {
+  height: 34px;
+  width: 42px;
+}
+
+.helpra-logo--compact .helpra-logo__word {
+  font-size: 30px;
+}
+
+/* ---- @helpra/ui controls.css ---- */
+.helpra-button {
+  align-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  display: inline-flex;
+  font-weight: var(--font-weight-action);
+  gap: var(--space-2);
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  transition: background var(--motion-fast), color var(--motion-fast), filter var(--motion-fast);
+}
+
+.helpra-button--sm {
+  border-radius: var(--radius-control-sm);
+  font-size: var(--font-size-label);
+  min-height: 34px;
+  padding: 0 10px;
+}
+
+.helpra-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--logo-copper) 62%, transparent);
+  outline-offset: 2px;
+}
+
+.helpra-button:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  cursor: not-allowed;
+}
+
+/*
+ * The one main action of a block carries the deep copper, so its light text reads at 4.5:1 or more at rest, hovered,
+ * pressed and focused in both themes. The page accent, a lighter copper, read at 3.2–3.3:1 under the same text.
+ */
+.helpra-button--primary {
+  background: var(--primary-bg);
+  color: var(--primary-contrast);
+}
+
+.helpra-button--secondary {
+  background: var(--button-secondary-bg);
+  color: var(--ink);
+}
+
+.helpra-button--ghost {
+  background: transparent;
+  color: var(--muted);
+}
+
+/* Adding something new: a soft copper fill and a copper icon, as on «Добавить пространство». */
+.helpra-button--add {
+  background: color-mix(in srgb, var(--logo-copper) 25%, transparent);
+  color: var(--ink);
+}
+
+.helpra-button--add svg {
+  color: var(--logo-copper);
+}
+
+/*
+ * Every button has a fill. Hover lays a light veil
+ * over whatever fill the button has, pressing a dark one, so the rule holds for
+ * the accent, the secondary fill and local fills alike. No underline anywhere.
+ */
+.helpra-button:not(:disabled):hover {
+  background-image: linear-gradient(var(--button-hover-overlay), var(--button-hover-overlay));
+}
+
+.helpra-button:not(:disabled):active {
+  background-image: linear-gradient(var(--button-active-overlay), var(--button-active-overlay));
+}
+
+/* A lighter veil on the deep copper, so hovering keeps its text readable. */
+.helpra-button--primary:not(:disabled):hover:not(:active) {
+  background-image: linear-gradient(var(--button-primary-hover-overlay), var(--button-primary-hover-overlay));
+}
+
+/*
+ * A drawn radio dot for options that are buttons (role="radio" or aria-pressed), so they read like the
+ * native radios next door: the dot alone marks the chosen option.
+ */
+.helpra-radio-dot {
+  border: 1.5px solid color-mix(in srgb, var(--muted) 70%, transparent);
+  border-radius: 50%;
+  display: inline-block;
+  flex: 0 0 auto;
+  height: 14px;
+  transform: translateY(1px);
+  width: 14px;
+}
+
+:is([aria-checked="true"], [aria-pressed="true"]) > .helpra-radio-dot {
+  background: var(--logo-copper);
+  border-color: var(--logo-copper);
+  box-shadow: inset 0 0 0 3px var(--panel);
+}
+
+/* A quiet button next to a filled one gets its fill on hover, like a sidebar item. */
+.helpra-button--ghost:not(:disabled):hover {
+  background-color: var(--selectable-row-hover-bg);
+  color: var(--ink);
+}
+
+.helpra-badge {
+  border-radius: var(--radius-detail);
+  display: inline-flex;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-action);
+  line-height: 1;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+
+/*
+ * Badge text is small, so it keeps at least 4.5:1 on its fill in both themes, also where a tinted fill lies on a
+ * panel. The plain muted grey, copper and red read at 2–4:1 on these fills.
+ */
+.helpra-badge--neutral {
+  background: var(--panel-strong);
+  color: color-mix(in srgb, var(--muted) 70%, var(--ink));
+}
+
+.helpra-badge--accent {
+  background: color-mix(in srgb, var(--logo-copper) 18%, var(--panel-strong));
+  color: color-mix(in srgb, var(--logo-copper-muted) 60%, var(--ink-surface));
+}
+
+/* The dark theme's muted copper is a light-theme colour; a lighter copper reads on the dark fill. */
+:root[data-theme="dark"] .helpra-badge--accent {
+  color: color-mix(in srgb, var(--logo-copper) 50%, var(--ink-surface));
+}
+
+.helpra-badge--success {
+  background: var(--success-bg);
+  color: color-mix(in srgb, var(--green) 65%, var(--ink-surface));
+}
+
+.helpra-badge--warning {
+  background: var(--warning-bg);
+  color: color-mix(in srgb, var(--amber) 65%, var(--ink-surface));
+}
+
+.helpra-badge--danger {
+  background: var(--danger-bg);
+  color: color-mix(in srgb, var(--danger-text) 70%, var(--ink-surface));
+}
+
+/* Phones: text people read at 15 px; time, dates, counters and pills at 13 px. */
+@media (max-width: 760px) {
+  .helpra-button--sm {
+    font-size: 15px;
+  }
+
+  .helpra-badge {
+    font-size: 13px;
+  }
+}
+
+/* ---- @helpra/ui forms.css ---- */
+.helpra-field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.helpra-field__label {
+  color: var(--ink);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-label);
+  line-height: var(--line-height-compact);
+}
+
+.helpra-field__description,
+.helpra-field__error {
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-body);
+  line-height: var(--line-height-body);
+}
+
+.helpra-field__description {
+  color: var(--muted);
+}
+
+.helpra-field__error {
+  color: var(--red);
+}
+
+/* The error line holds one line of text even while it is empty, where a form reserves it (`reserveMessage`). */
+.helpra-field__message {
+  display: block;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
+  min-height: calc(1em * var(--line-height-body));
+}
+
+.helpra-input,
+.helpra-select__control {
+  background: var(--input);
+  border: 0;
+  border-radius: var(--radius-control);
+  /* An inset line keeps the field visible on page and panel backgrounds without changing its size. */
+  box-shadow: inset 0 0 0 1px var(--input-line);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-body);
+  min-height: 38px;
+  min-width: 0;
+  outline: 1px solid transparent;
+  padding: 0 11px;
+  transition: background var(--motion-fast), box-shadow var(--motion-fast), color var(--motion-fast), outline-color var(--motion-fast);
+  width: 100%;
+}
+
+.helpra-textarea {
+  line-height: 1.36;
+  min-height: 88px;
+  padding-block: 9px;
+  resize: vertical;
+}
+
+.helpra-input::placeholder {
+  color: color-mix(in srgb, var(--muted) 74%, transparent);
+}
+
+.helpra-input:focus-visible,
+.helpra-select__control:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.helpra-input:disabled,
+.helpra-select__control:disabled {
+  background: var(--disabled-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--input-line) 40%, transparent);
+  color: var(--disabled-ink);
+  cursor: not-allowed;
+}
+
+/* A field the form reported (aria-invalid) or the browser rejected after the user interacted with it
+   (:user-invalid) has no frame either: a light reddish fill marks it, and the message says what is wrong
+  . The focus ring stays as on any field. */
+.helpra-input.is-invalid,
+.helpra-input[aria-invalid="true"],
+.helpra-input:user-invalid,
+.helpra-select__control.is-invalid,
+.helpra-select__control[aria-invalid="true"],
+.helpra-select__control:user-invalid {
+  background: color-mix(in srgb, var(--red) 12%, var(--input));
+}
+
+.helpra-input.is-invalid:not(:focus-visible),
+.helpra-input[aria-invalid="true"]:not(:focus-visible),
+.helpra-input:user-invalid:not(:focus-visible),
+.helpra-select__control.is-invalid:not(:focus-visible),
+.helpra-select__control[aria-invalid="true"]:not(:focus-visible),
+.helpra-select__control:user-invalid:not(:focus-visible) {
+  box-shadow: none;
+}
+
+.helpra-select {
+  display: grid;
+  min-width: 0;
+  position: relative;
+}
+
+.helpra-select__control {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 34px;
+}
+
+.helpra-select__icon {
+  color: var(--logo-copper);
+  pointer-events: none;
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.helpra-select__control:disabled + .helpra-select__icon {
+  color: var(--disabled-ink);
+}
+
+/* Phones: text people read at 15 px; times, counters, pills and short labels at 13 px. */
+@media (max-width: 760px) {
+  .helpra-input,
+  .helpra-select__control {
+    font-size: 16px;
+  }
+
+  .helpra-field__label,
+  .helpra-field__description,
+  .helpra-field__error,
+  .helpra-field__message {
+    font-size: 15px;
+  }
+}
+
+/* ---- @helpra/ui select-lists.css ---- */
+/* The list a select opens is Helpra's own on a computer, like the right-click
+   menu: the panel fill, the overlay shadow, no frame, a soft fill under the pointer and a copper tick on the
+   chosen row. Chromium draws it from these rules once a select takes `appearance: base-select`, and keeps
+   the keyboard, type-to-find and screen reader behaviour of a native select. Other browsers keep their own
+   list, and so do touch screens, where the system picker is easier to use. */
+@supports (appearance: base-select) {
+  @media (hover: hover) and (pointer: fine) {
+    select:not([multiple]):not([size]) {
+      align-items: center;
+      appearance: base-select;
+      gap: 8px;
+    }
+
+    /* What a select would otherwise take from the browser in this mode. A screen's own rules win. */
+    :where(select:not([multiple]):not([size])) {
+      background-color: var(--input);
+      border: 0;
+      border-radius: var(--radius-control);
+      color: var(--ink);
+      font: inherit;
+      padding-block: 0;
+      padding-inline: 10px;
+    }
+
+    :where(select:not([multiple]):not([size]))::picker-icon {
+      background-color: var(--logo-copper);
+      content: "";
+      flex: none;
+      height: 16px;
+      margin-inline-start: auto;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+      transition: rotate var(--motion-fast);
+      width: 16px;
+    }
+
+    :where(select:not([multiple]):not([size])):open::picker-icon {
+      rotate: 180deg;
+    }
+
+    :where(select:not([multiple]):not([size])):disabled::picker-icon {
+      background-color: var(--disabled-ink);
+    }
+
+    :where(select:not([multiple]):not([size]))::picker(select) {
+      --helpra-floating-offset: -4px;
+
+      animation: helpra-floating-surface-enter var(--motion-fast) both;
+      appearance: base-select;
+      background: var(--panel);
+      border: 0;
+      border-radius: var(--radius-live);
+      box-shadow: var(--shadow-overlay);
+      color: var(--ink);
+      margin-block: 4px;
+      max-block-size: min(360px, 60vh);
+      min-inline-size: anchor-size(inline);
+      padding: 6px;
+      /* Below the field while it fits there, as the browser's list opened; above only when it does not. */
+      position-try-order: normal;
+    }
+
+    :where(select:not([multiple]):not([size])) option {
+      align-items: center;
+      background: transparent;
+      border-radius: var(--radius-control-sm);
+      color: var(--ink);
+      cursor: pointer;
+      display: flex;
+      font-size: 13px;
+      font-weight: 720;
+      gap: 12px;
+      line-height: 1.3;
+      min-block-size: 36px;
+      padding: 7px 10px;
+    }
+
+    :where(select:not([multiple]):not([size])) option + option {
+      margin-block-start: 3px;
+    }
+
+    :where(select:not([multiple]):not([size])) option:hover,
+    :where(select:not([multiple]):not([size])) option:focus-visible {
+      background: color-mix(in srgb, var(--logo-copper) 12%, var(--panel));
+      outline: 0;
+    }
+
+    :where(select:not([multiple]):not([size])) option:checked {
+      background: color-mix(in srgb, var(--logo-copper) 18%, var(--panel));
+    }
+
+    :where(select:not([multiple]):not([size])) option::checkmark {
+      color: var(--logo-copper);
+      margin-inline-start: auto;
+      order: 1;
+    }
+
+    :where(select:not([multiple]):not([size])) option:disabled {
+      background: transparent;
+      color: var(--disabled-ink);
+      cursor: default;
+    }
+
+    /* The shared Select drew this chevron itself beside the field and kept room for it. */
+    .helpra-select__control {
+      padding-right: 11px;
+    }
+
+    .helpra-select__control + .helpra-select__icon {
+      display: none;
+    }
+  }
+}
+
+/* ---- @helpra/ui modal.css ---- */
+.helpra-modal-backdrop {
+  align-items: center;
+  background: color-mix(in srgb, var(--bg) 58%, rgba(0, 0, 0, 0.36));
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: var(--space-4);
+  position: fixed;
+  z-index: 100;
+}
+
+.helpra-modal {
+  background: color-mix(in srgb, var(--panel) 94%, var(--panel-strong));
+  border: 0;
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--shadow-overlay);
+  display: grid;
+  gap: var(--space-4);
+  max-height: min(720px, calc(100vh - 32px));
+  max-width: 560px;
+  min-width: min(100%, 320px);
+  overflow: auto;
+  padding: var(--space-4);
+  width: min(100%, 560px);
+}
+
+/* A choice track in the panel colour would vanish on a dialog: here it is a dim veil. */
+.helpra-modal {
+  --choice-track-bg: var(--choice-track-on-surface-bg);
+}
+
+.helpra-modal:focus {
+  outline: 0;
+}
+
+/*
+ * Fields in a dialog stand out by their fill on the dialog's surface and show a frame only while focused, as on
+ * the settings screens. A field with an error keeps its reddish fill under the pointer.
+ */
+.helpra-modal :is(.helpra-input, .helpra-select__control) {
+  box-shadow: none;
+}
+
+.helpra-modal :is(.helpra-input, .helpra-select__control):hover:not(:disabled, :focus-visible) {
+  background: color-mix(in srgb, var(--input) 92%, var(--ink));
+}
+
+.helpra-modal :is(.helpra-input, .helpra-select__control):focus-visible {
+  box-shadow: inset 0 0 0 1px var(--focus-ring);
+}
+
+.helpra-modal :is(.helpra-input, .helpra-select__control):is(.is-invalid, [aria-invalid="true"], :user-invalid),
+.helpra-modal :is(.helpra-input, .helpra-select__control):is(.is-invalid, [aria-invalid="true"], :user-invalid):hover:not(:disabled, :focus-visible) {
+  background: color-mix(in srgb, var(--red) 12%, var(--input));
+}
+
+.helpra-modal__header {
+  align-items: start;
+  display: flex;
+  gap: var(--space-4);
+  justify-content: space-between;
+}
+
+.helpra-modal__header h2 {
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-compact);
+  margin: 0;
+}
+
+.helpra-modal__header p {
+  color: var(--muted);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-body);
+  line-height: var(--line-height-body);
+  margin: var(--space-1) 0 0;
+}
+
+.helpra-modal__close {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0;
+  width: 34px;
+}
+
+.helpra-modal__body {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.helpra-modal__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+/* Phones: text people read at 15 px; times, counters, pills and short labels at 13 px. */
+@media (max-width: 760px) {
+  .helpra-modal__header p {
+    font-size: 15px;
+  }
+}
+
+/* ---- @helpra/ui panel-resizer.css ---- */
+.helpra-panel-resizer {
+  --helpra-panel-resizer-hit-size: 14px;
+  --helpra-panel-resizer-line: color-mix(in srgb, var(--line) 74%, transparent);
+  background: transparent;
+  border: 0;
+  box-sizing: border-box;
+  outline: 0;
+  padding: 0;
+  position: relative;
+  touch-action: none;
+  z-index: 5;
+}
+
+.helpra-panel-resizer::before {
+  background: var(--helpra-panel-resizer-line);
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  transition:
+    background-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.helpra-panel-resizer--vertical {
+  align-self: stretch;
+  cursor: col-resize;
+  justify-self: start;
+  min-height: 0;
+  width: var(--helpra-panel-resizer-hit-size);
+}
+
+.helpra-panel-resizer--vertical::before {
+  bottom: 0;
+  left: 0;
+  top: 0;
+  width: 1px;
+}
+
+.helpra-panel-resizer--horizontal {
+  align-self: start;
+  cursor: row-resize;
+  height: var(--helpra-panel-resizer-hit-size);
+  min-width: 0;
+  width: 100%;
+}
+
+.helpra-panel-resizer--horizontal::before {
+  height: 1px;
+  left: 0;
+  right: 0;
+  top: 0;
+}
+
+.helpra-panel-resizer:focus-visible::before {
+  background: color-mix(in srgb, var(--logo-copper) 66%, var(--line));
+}
+
+.helpra-panel-resizer.is-disabled {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .helpra-panel-resizer::before {
+    transition: none;
+  }
+}
+
+/* ---- @helpra/ui profile-avatar.css ---- */
+.helpra-profile-avatar {
+  align-items: center;
+  background: color-mix(in srgb, var(--logo-copper) 15%, transparent);
+  border-radius: 999px;
+  color: var(--logo-copper);
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: var(--helpra-profile-avatar-font-size);
+  font-weight: 900;
+  height: var(--helpra-profile-avatar-size);
+  justify-content: center;
+  line-height: 1;
+  overflow: hidden;
+  text-transform: uppercase;
+  user-select: none;
+  width: var(--helpra-profile-avatar-size);
+}
+
+.helpra-profile-avatar--sm {
+  --helpra-profile-avatar-font-size: 14px;
+  --helpra-profile-avatar-size: 36px;
+}
+
+.helpra-profile-avatar--md {
+  --helpra-profile-avatar-font-size: 17px;
+  --helpra-profile-avatar-size: 44px;
+}
+
+/* ---- @helpra/ui shell.css ---- */
+.helpra-shell {
+  --helpra-divider-inset: var(--space-4);
+  --helpra-sidebar-min-width: 236px;
+  --helpra-resize-handle-width: 1px;
+  --helpra-scrollbar-thumb: color-mix(in srgb, var(--muted) 62%, transparent);
+  --helpra-scrollbar-thumb-hover: color-mix(in srgb, var(--muted) 78%, transparent);
+  display: grid;
+  grid-template-columns:
+    minmax(var(--helpra-sidebar-min-width), var(--helpra-sidebar-width))
+    var(--helpra-resize-handle-width)
+    minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+  position: relative;
+}
+
+.helpra-shell--sidebar-hidden {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.helpra-shell * {
+  scrollbar-color: var(--helpra-scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+.helpra-shell *::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.helpra-shell *::-webkit-scrollbar-track,
+.helpra-shell *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.helpra-shell *::-webkit-scrollbar-thumb {
+  background: var(--helpra-scrollbar-thumb);
+  border: 0;
+  border-radius: 999px;
+}
+
+.helpra-shell *::-webkit-scrollbar-thumb:hover {
+  background: var(--helpra-scrollbar-thumb-hover);
+}
+
+.helpra-shell *::-webkit-scrollbar-button,
+.helpra-shell *::-webkit-scrollbar-button:decrement,
+.helpra-shell *::-webkit-scrollbar-button:increment,
+.helpra-shell *::-webkit-scrollbar-button:start,
+.helpra-shell *::-webkit-scrollbar-button:end,
+.helpra-shell *::-webkit-scrollbar-button:single-button,
+.helpra-shell *::-webkit-scrollbar-button:start:decrement,
+.helpra-shell *::-webkit-scrollbar-button:start:increment,
+.helpra-shell *::-webkit-scrollbar-button:end:decrement,
+.helpra-shell *::-webkit-scrollbar-button:end:increment,
+.helpra-shell *::-webkit-scrollbar-button:vertical:decrement,
+.helpra-shell *::-webkit-scrollbar-button:vertical:increment,
+.helpra-shell *::-webkit-scrollbar-button:vertical:start:decrement,
+.helpra-shell *::-webkit-scrollbar-button:vertical:start:increment,
+.helpra-shell *::-webkit-scrollbar-button:vertical:end:decrement,
+.helpra-shell *::-webkit-scrollbar-button:vertical:end:increment,
+.helpra-shell *::-webkit-scrollbar-button:horizontal:decrement,
+.helpra-shell *::-webkit-scrollbar-button:horizontal:increment,
+.helpra-shell *::-webkit-scrollbar-button:horizontal:start:decrement,
+.helpra-shell *::-webkit-scrollbar-button:horizontal:start:increment,
+.helpra-shell *::-webkit-scrollbar-button:horizontal:end:decrement,
+.helpra-shell *::-webkit-scrollbar-button:horizontal:end:increment {
+  background: transparent !important;
+  border: 0 !important;
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  width: 0 !important;
+}
+
+.helpra-shell.is-resizing,
+.helpra-shell.is-resizing * {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.helpra-stage {
+  --helpra-stage-padding-inline-start: 24px;
+  --helpra-stage-padding-inline-end: 32px;
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 16px;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: 24px var(--helpra-stage-padding-inline-end) 28px var(--helpra-stage-padding-inline-start);
+}
+
+.helpra-stage--actions-only {
+  --helpra-settings-header-min-height: 75.2px;
+  --helpra-settings-header-padding-block: 15.6px;
+  --helpra-settings-header-padding-inline: var(--helpra-divider-inset);
+  --helpra-settings-divider-color: color-mix(in srgb, var(--line) 68%, transparent);
+
+  gap: 14px;
+  overflow-x: hidden;
+  /* Settings pages end with action footers; let them scroll above the floating help button. A control scrolled
+     into view (an opened form, a focused button) stops above that button too, not under it. */
+  padding-bottom: 88px;
+  scroll-padding-bottom: 88px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.helpra-stage--actions-only > .helpra-stage__body {
+  flex: 0 0 auto;
+  overflow: visible;
+  padding-right: 0;
+}
+
+.helpra-stage--actions-only::-webkit-scrollbar {
+  display: none;
+  height: 0;
+  width: 0;
+}
+
+.helpra-stage-scrollbar {
+  bottom: 6px;
+  cursor: default;
+  position: absolute;
+  right: 0;
+  top: 6px;
+  width: 12px;
+  z-index: 2;
+}
+
+.helpra-stage-scrollbar:not([data-visible]) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.helpra-stage-scrollbar__thumb {
+  background: var(--helpra-scrollbar-thumb);
+  border-radius: 999px;
+  display: block;
+  height: var(--helpra-stage-scrollbar-thumb-height, 0);
+  pointer-events: none;
+  position: absolute;
+  right: 3px;
+  top: 0;
+  transform: translateY(var(--helpra-stage-scrollbar-thumb-offset, 0));
+  width: 6px;
+}
+
+.helpra-stage-scrollbar:hover .helpra-stage-scrollbar__thumb {
+  background: var(--helpra-scrollbar-thumb-hover);
+}
+
+/* Touch and narrow screens scroll the stage natively; the thumb stays as an indicator
+   so the 12px track never swallows taps on controls at the right edge. */
+@media (max-width: 760px), (pointer: coarse) {
+  .helpra-stage-scrollbar {
+    pointer-events: none;
+  }
+}
+
+.helpra-stage__topbar {
+  align-items: start;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
+  display: flex;
+  flex: 0 0 auto;
+  gap: 16px;
+  justify-content: space-between;
+  min-height: 48px;
+  min-width: 0;
+  padding-bottom: 16px;
+}
+
+.helpra-stage__topbar--actions-only {
+  align-items: flex-start;
+  background: transparent;
+  border-bottom: 0;
+  border-radius: 0;
+  justify-content: flex-end;
+  min-height: var(--helpra-settings-header-min-height);
+  margin-inline: calc(-1 * var(--helpra-stage-padding-inline-start)) calc(-1 * var(--helpra-stage-padding-inline-end));
+  padding-block: var(--helpra-settings-header-padding-block);
+  padding-inline: var(--helpra-settings-header-padding-inline);
+  position: relative;
+}
+
+.helpra-stage__topbar--actions-only::after {
+  background: var(--helpra-settings-divider-color);
+  bottom: 0;
+  content: "";
+  height: 1px;
+  inset-inline: 0;
+  position: absolute;
+}
+
+.helpra-stage__topbar--actions-only.helpra-stage__topbar--with-title {
+  justify-content: space-between;
+}
+
+.helpra-stage__actions-only-title {
+  align-items: center;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.helpra-stage__actions-only-title,
+.helpra-stage__topbar--actions-only > .helpra-stage__actions {
+  min-height: calc(var(--helpra-settings-header-min-height) - 2 * var(--helpra-settings-header-padding-block));
+}
+
+.helpra-stage__topbar--actions-only > .helpra-stage__actions {
+  align-self: flex-start;
+  display: flex;
+  flex-wrap: nowrap;
+}
+
+.helpra-stage__actions-only-title > h1 {
+  font-size: 30px;
+  letter-spacing: 0;
+  line-height: 1.15;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.helpra-stage__title > span {
+  color: var(--muted);
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.helpra-stage__title h1 {
+  font-size: 30px;
+  letter-spacing: 0;
+  line-height: 1.15;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.helpra-stage__title p {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.45;
+  margin: 8px 0 0;
+  max-width: 760px;
+  overflow-wrap: anywhere;
+}
+
+.helpra-stage__actions {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.helpra-stage__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.helpra-shell--immersive .helpra-stage {
+  gap: 0;
+  padding: 0;
+}
+
+.helpra-shell--immersive .helpra-stage__body {
+  gap: 0;
+  overflow: hidden;
+  padding-right: 0;
+}
+
+@media (max-width: 760px) {
+  .helpra-shell.helpra-shell--sidebar-hidden {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .helpra-shell {
+    --helpra-sidebar-min-width: 72px;
+    --helpra-sidebar-width: 72px;
+    grid-template-columns: 72px minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 100dvh;
+    overflow: hidden;
+  }
+
+  .helpra-resize-handle {
+    display: none;
+  }
+
+  .helpra-stage {
+    --helpra-stage-padding-inline-start: 14px;
+    --helpra-stage-padding-inline-end: 14px;
+
+    height: 100%;
+    min-height: 0;
+    padding: 16px var(--helpra-stage-padding-inline-end) 20px var(--helpra-stage-padding-inline-start);
+  }
+
+  .helpra-stage--actions-only {
+    /* Settings pages end with action footers; let them scroll above the floating help button. */
+    padding-bottom: 84px;
+    scroll-padding-bottom: 84px;
+  }
+
+  .helpra-stage__topbar {
+    align-items: stretch;
+    display: grid;
+    gap: 12px;
+  }
+
+  .helpra-stage__topbar--actions-only {
+    align-items: flex-start;
+    display: flex;
+  }
+
+  .helpra-stage__title h1 {
+    font-size: 24px;
+  }
+
+  .helpra-stage__actions-only-title > h1 {
+    font-size: 24px;
+  }
+
+  .helpra-stage__title p {
+    font-size: 15px;
+  }
+
+  .helpra-stage__actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    justify-content: stretch;
+  }
+
+  .helpra-stage__actions .helpra-button {
+    width: 100%;
+  }
+
+  .helpra-stage__body {
+    padding-right: 0;
+  }
+
+  .helpra-shell--immersive .helpra-stage {
+    padding: 0;
+  }
+
+  .helpra-shell--immersive {
+    --helpra-sidebar-min-width: 56px;
+    --helpra-sidebar-width: 56px;
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+}
+
+@media (max-width: 520px) {
+  .helpra-stage__topbar--actions-only.helpra-stage__topbar--with-title {
+    gap: 8px;
+  }
+
+  .helpra-stage__actions-only-title > h1 {
+    font-size: 22px;
+    overflow-wrap: normal;
+  }
+}
+
+@media (max-width: 380px) {
+  /*
+   * The actions stay on the title's row while they fit, as the icon-only «История» beside «Агент» does. They move
+   * under the title only when the title needs the whole row: a long name, or a title and a wide button together.
+   */
+  .helpra-stage__topbar--actions-only.helpra-stage__topbar--with-title {
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+
+  .helpra-stage__topbar--actions-only.helpra-stage__topbar--with-title > .helpra-stage__actions-only-title {
+    flex: 1 1 auto;
+  }
+
+  .helpra-stage__actions-only-title > h1 {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Phones: text people read at 15 px; times, counters, pills and short labels at 13 px. */
+@media (max-width: 760px) {
+  .helpra-stage__title > span {
+    font-size: 15px;
+  }
+}
+
+/* ---- @helpra/ui shell-sidebar.css ---- */
+.helpra-sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 0;
+  min-height: 0;
+  min-width: var(--helpra-sidebar-min-width);
+  overflow: visible;
+  padding: var(--helpra-divider-inset);
+  position: sticky;
+  top: 0;
+}
+
+.helpra-sidebar[hidden] {
+  display: none;
+}
+
+.helpra-sidebar__brand {
+  align-items: center;
+  display: flex;
+  margin-bottom: 26px;
+  min-width: 0;
+  position: relative;
+}
+
+.helpra-sidebar__brand-content {
+  min-width: 0;
+  width: 100%;
+}
+
+.helpra-sidebar__brand--collapsible > .helpra-sidebar__brand-content {
+  padding-right: 38px;
+}
+
+.helpra-sidebar__brand--collapsible:has(.helpra-notification-brand--stacked) > .helpra-sidebar__brand-content {
+  padding-right: 0;
+}
+
+.helpra-sidebar__brand--collapsible:has(.helpra-notification-brand--stacked) .helpra-notification-brand__top {
+  padding-right: 38px;
+}
+
+.helpra-sidebar__collapse,
+.helpra-sidebar__restore {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control-sm);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 30px;
+  justify-content: center;
+  padding: 0;
+  transition: background var(--motion-fast), color var(--motion-fast);
+  width: 30px;
+}
+
+.helpra-sidebar__collapse {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+.helpra-sidebar__collapse:hover,
+.helpra-sidebar__restore:hover {
+  background: color-mix(in srgb, var(--panel-strong) 78%, transparent);
+  color: var(--ink);
+}
+
+.helpra-sidebar__collapse:focus-visible,
+.helpra-sidebar__restore:focus-visible {
+  background: color-mix(in srgb, var(--panel-strong) 78%, transparent);
+  color: var(--ink);
+  outline: 2px solid color-mix(in srgb, var(--logo-copper) 62%, transparent);
+  outline-offset: 2px;
+}
+
+.helpra-sidebar-restore-rail {
+  align-items: center;
+  border-right: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  justify-content: flex-start;
+  padding-top: 16px;
+}
+
+.helpra-sidebar__restore {
+  height: 34px;
+  width: 34px;
+}
+
+.helpra-sidebar__body {
+  align-content: start;
+  display: grid;
+  flex: 1 1 auto;
+  gap: 14px;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden auto;
+}
+
+.helpra-sidebar__back {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  padding-bottom: 12px;
+}
+
+.helpra-sidebar__back-button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-weight: 700;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  text-align: left;
+  transition: background var(--motion-fast), color var(--motion-fast);
+  width: 100%;
+}
+
+.helpra-sidebar__back-button:hover {
+  background: color-mix(in srgb, var(--logo-copper) 14%, transparent);
+  color: var(--ink);
+}
+
+.helpra-sidebar__back-button:focus-visible {
+  background: color-mix(in srgb, var(--logo-copper) 18%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--logo-copper) 62%, transparent);
+  outline-offset: 2px;
+}
+
+.helpra-sidebar .helpra-logo {
+  gap: 6.5px;
+}
+
+.helpra-sidebar .helpra-logo__mark {
+  height: 26px;
+  width: 30px;
+}
+
+.helpra-sidebar .helpra-logo__word {
+  font-size: 21.5px;
+}
+
+.helpra-profile {
+  align-items: center;
+  border-top: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  color: var(--logo-copper);
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: auto;
+  min-width: 0;
+  padding-top: 12px;
+}
+
+.helpra-profile--with-avatar {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+}
+
+.helpra-profile__summary {
+  color: var(--ink);
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.helpra-profile__summary strong,
+.helpra-profile__summary span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.helpra-profile__summary strong {
+  font-size: 14px;
+}
+
+.helpra-profile__summary span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.helpra-profile__actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.helpra-profile__theme {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--logo-copper);
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 36px;
+  justify-content: center;
+  padding: 0;
+  width: 36px;
+}
+
+.helpra-profile__theme:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--logo-copper) 62%, transparent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .helpra-sidebar__brand--collapsible > .helpra-sidebar__brand-content,
+  .helpra-sidebar__brand--collapsible:has(.helpra-notification-brand--stacked) .helpra-notification-brand__top {
+    padding-right: 0;
+  }
+
+  .helpra-sidebar__collapse,
+  .helpra-sidebar-restore-rail {
+    display: none;
+  }
+
+  .helpra-sidebar {
+    gap: 12px;
+    height: 100%;
+    max-width: 72px;
+    min-height: 0;
+    min-width: 72px;
+    overflow: visible;
+    padding: 12px 8px;
+    position: sticky;
+    width: 72px;
+    z-index: 20;
+  }
+
+  .helpra-sidebar::after {
+    background: var(--line);
+    bottom: 0;
+    content: "";
+    display: block;
+    opacity: 0.72;
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 1px;
+  }
+
+  .helpra-sidebar__brand {
+    justify-content: center;
+    margin-bottom: 6px;
+  }
+
+  .helpra-sidebar__body {
+    align-content: start;
+    gap: 10px;
+    overflow: hidden auto;
+    padding-right: 2px;
+  }
+
+  .helpra-sidebar__back {
+    padding-bottom: 10px;
+  }
+
+  .helpra-sidebar__back-button {
+    justify-content: center;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .helpra-sidebar__back-button span {
+    display: none;
+  }
+
+  .helpra-sidebar .helpra-logo__mark {
+    height: 30px;
+    width: 36px;
+  }
+
+  .helpra-sidebar .helpra-logo__word,
+  .helpra-sidebar__content,
+  .helpra-profile__summary {
+    display: none;
+  }
+
+  .helpra-profile {
+    align-items: center;
+    border-top: 0;
+    display: grid;
+    gap: 8px;
+    justify-content: center;
+    padding-top: 12px;
+  }
+
+  .helpra-profile--with-avatar {
+    grid-template-columns: 1fr;
+  }
+
+  .helpra-profile__avatar {
+    --helpra-profile-avatar-font-size: 17px;
+    --helpra-profile-avatar-size: 44px;
+  }
+
+  .helpra-profile__theme {
+    height: 44px;
+    width: 44px;
+  }
+
+  .helpra-shell--immersive .helpra-sidebar {
+    max-width: 56px;
+    min-width: 56px;
+    padding: 10px 6px;
+    width: 56px;
+  }
+
+  .helpra-shell--immersive .helpra-profile__theme {
+    height: 40px;
+    min-height: 40px;
+    width: 40px;
+  }
+
+  .helpra-shell--immersive .helpra-profile__avatar {
+    --helpra-profile-avatar-font-size: 15px;
+    --helpra-profile-avatar-size: 40px;
+  }
+
+  .helpra-profile__summary strong,
+  .helpra-profile__summary span {
+    font-size: 15px;
+  }
+}
+
+/* ---- @helpra/ui shell-nav.css ---- */
+.helpra-nav {
+  align-content: start;
+  display: grid;
+  gap: 6px;
+}
+
+.helpra-nav__group {
+  align-content: start;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.helpra-nav__section {
+  color: color-mix(in srgb, var(--muted) 78%, transparent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+  margin: 12px 12px 2px;
+}
+
+.helpra-nav__section:first-child {
+  margin-top: 0;
+}
+
+.helpra-nav__item {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  display: inline-flex;
+  gap: 10px;
+  min-height: 40px;
+  min-width: 0;
+  padding: 0 12px;
+  text-align: left;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+
+button.helpra-nav__item {
+  cursor: pointer;
+  font: inherit;
+}
+
+.helpra-nav__icon {
+  align-items: center;
+  display: inline-flex;
+  flex: 0 0 18px;
+  height: 18px;
+  justify-content: center;
+  line-height: 0;
+  transform: translateY(1px);
+  width: 18px;
+}
+
+.helpra-nav__icon > svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.helpra-nav__item > span:first-of-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.helpra-nav__item.is-active {
+  background: color-mix(in srgb, var(--logo-copper) 30%, transparent);
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 750;
+}
+
+button.helpra-nav__item:hover:not(.is-active) {
+  background: color-mix(in srgb, var(--logo-copper) 14%, transparent);
+  color: color-mix(in srgb, var(--ink) 78%, var(--muted));
+}
+
+.helpra-nav__item:focus-visible {
+  background: color-mix(in srgb, var(--logo-copper) 18%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--logo-copper) 62%, transparent);
+  outline-offset: 2px;
+}
+
+.helpra-nav__item.is-active:focus-visible {
+  background: color-mix(in srgb, var(--logo-copper) 30%, transparent);
+}
+
+.helpra-nav__item.is-active svg {
+  color: var(--logo-copper);
+  opacity: 1;
+}
+
+.helpra-nav__badge {
+  align-items: center;
+  background: var(--surface-panel-strong);
+  border-radius: var(--radius-detail);
+  color: var(--ink);
+  display: inline-flex;
+  flex: 0 0 24px;
+  font-size: 11px;
+  font-weight: 800;
+  height: 24px;
+  justify-content: center;
+  line-height: 1;
+  margin-left: auto;
+  min-width: 24px;
+  padding: 0;
+  text-align: center;
+  width: 24px;
+}
+
+.helpra-nav__item.is-active .helpra-nav__badge {
+  background: color-mix(in srgb, var(--logo-copper) 38%, transparent);
+}
+
+/* Something unread in a section the person is not looking at: one small copper dot, no number. */
+.helpra-nav__mark {
+  background: var(--logo-copper);
+  border-radius: 50%;
+  flex: 0 0 8px;
+  height: 8px;
+  margin: 0 8px 0 auto;
+  width: 8px;
+}
+
+@media (max-width: 760px) {
+  .helpra-nav {
+    grid-template-columns: 1fr;
+  }
+
+  .helpra-nav__section {
+    display: none;
+  }
+
+  .helpra-nav__item {
+    justify-content: center;
+    min-height: 44px;
+    padding: 0;
+    position: relative;
+  }
+
+  .helpra-nav__item > span:first-of-type {
+    display: none;
+  }
+
+  .helpra-nav__badge {
+    height: 24px;
+    margin-left: 0;
+    min-width: 24px;
+    padding: 0;
+    position: absolute;
+    right: 4px;
+    top: 4px;
+  }
+
+  /* Just off the icon's top-right corner, so the dot never covers its stroke. */
+  .helpra-nav__mark {
+    margin: 0;
+    position: absolute;
+    right: 4px;
+    top: 5px;
+  }
+
+  .helpra-shell--immersive .helpra-nav__item {
+    height: 40px;
+    min-height: 40px;
+    width: 40px;
+  }
+
+  .helpra-shell--immersive .helpra-nav__badge {
+    right: 0;
+  }
+
+  .helpra-nav__section,
+  .helpra-nav__badge {
+    font-size: 13px;
+  }
+}
+
+/* ---- @helpra/ui shell-mobile-nav.css ---- */
+.helpra-mobile-bar,
+.helpra-mobile-nav-backdrop,
+.helpra-sidebar__close {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .helpra-shell--grouped-nav {
+    --helpra-sidebar-min-width: 0px;
+    --helpra-sidebar-width: 0px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .helpra-shell--grouped-nav .helpra-mobile-bar {
+    align-items: center;
+    background: color-mix(in srgb, var(--bg) 94%, var(--panel));
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    min-height: 56px;
+    min-width: 0;
+    padding: 8px 14px;
+    position: relative;
+    z-index: 25;
+  }
+
+  .helpra-mobile-bar__actions {
+    align-items: center;
+    display: flex;
+    flex: 0 0 auto;
+    gap: 8px;
+  }
+
+  .helpra-mobile-bar__menu,
+  .helpra-sidebar__close {
+    align-items: center;
+    background: var(--panel-strong);
+    border: 0;
+    border-radius: var(--radius-control);
+    color: var(--ink);
+    cursor: pointer;
+    display: inline-flex;
+    font: inherit;
+    font-weight: 750;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 12px;
+  }
+
+  .helpra-mobile-bar__menu:focus-visible,
+  .helpra-sidebar__close:focus-visible,
+  .helpra-mobile-nav-backdrop:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--logo-copper) 62%, transparent);
+    outline-offset: 2px;
+  }
+
+  .helpra-shell--grouped-nav .helpra-sidebar {
+    background: var(--bg);
+    border-right: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+    gap: 12px;
+    height: 100dvh;
+    inset: 0 auto 0 0;
+    max-width: min(100vw, 420px);
+    min-width: 0;
+    overflow: auto;
+    padding: 12px;
+    position: fixed;
+    transform: translateX(-100%);
+    transition: transform var(--motion-base), visibility var(--motion-base);
+    visibility: hidden;
+    width: min(100vw, 420px);
+    z-index: 50;
+  }
+
+  .helpra-shell--grouped-nav .helpra-sidebar.is-mobile-open {
+    transform: translateX(0);
+    /* Visible at once on opening, so focus can move into the drawer; closing keeps the delay. */
+    transition: transform var(--motion-base), visibility 0s;
+    visibility: visible;
+  }
+
+  .helpra-shell--grouped-nav .helpra-sidebar::after {
+    display: none;
+  }
+
+  .helpra-shell--grouped-nav .helpra-sidebar__brand {
+    justify-content: space-between;
+    margin-bottom: 0;
+  }
+
+  .helpra-shell--grouped-nav .helpra-sidebar__close {
+    flex: 0 0 auto;
+    justify-content: center;
+    padding: 0;
+    width: 40px;
+  }
+
+  .helpra-shell--grouped-nav .helpra-sidebar__body {
+    flex: 0 0 auto;
+    gap: 12px;
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  .helpra-shell--grouped-nav .helpra-nav {
+    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .helpra-shell--grouped-nav .helpra-nav:has(> .helpra-nav__group:only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .helpra-shell--grouped-nav .helpra-nav__group {
+    background: color-mix(in srgb, var(--panel) 70%, transparent);
+    border-radius: var(--radius-panel);
+    gap: 5px;
+    padding: 8px;
+  }
+
+  .helpra-shell--grouped-nav .helpra-nav__section {
+    display: block;
+    margin: 0 4px 4px;
+  }
+
+  .helpra-shell--grouped-nav .helpra-nav__item {
+    justify-content: flex-start;
+    min-height: 40px;
+    padding: 6px 8px;
+    width: 100%;
+  }
+
+  /* A long name wraps instead of losing its end in two narrow columns. */
+  .helpra-shell--grouped-nav .helpra-nav__item > span:first-of-type {
+    display: block;
+    font-size: 15px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+
+  .helpra-shell--grouped-nav .helpra-nav__badge {
+    height: 24px;
+    margin-left: auto;
+    min-width: 24px;
+    padding: 0;
+    position: static;
+  }
+
+  .helpra-shell--grouped-nav .helpra-profile {
+    align-items: center;
+    border-top: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+    margin-top: 0;
+    padding: 12px 4px 0;
+    width: 100%;
+  }
+
+  .helpra-shell--grouped-nav .helpra-profile__summary {
+    display: grid;
+  }
+
+  .helpra-shell--grouped-nav .helpra-profile__theme {
+    height: 40px;
+    width: 40px;
+  }
+
+  .helpra-shell--grouped-nav .helpra-mobile-nav-backdrop {
+    background: color-mix(in srgb, var(--ink-surface) 26%, transparent);
+    border: 0;
+    display: block;
+    inset: 0;
+    opacity: 0;
+    padding: 0;
+    pointer-events: none;
+    position: fixed;
+    transition: opacity var(--motion-base);
+    z-index: 45;
+  }
+
+  .helpra-shell--grouped-nav .helpra-mobile-nav-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .helpra-shell--grouped-nav .helpra-stage {
+    grid-row: 2;
+  }
+}
+
+/* ---- @helpra/ui surfaces.css ---- */
+.helpra-panel,
+.helpra-card {
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border-radius: var(--radius-panel);
+  display: grid;
+  gap: var(--space-4);
+}
+
+.helpra-floating-surface {
+  animation: helpra-floating-surface-enter var(--motion-fast) both;
+  backdrop-filter: none;
+  background: var(--panel);
+  border: 0;
+  border-radius: var(--radius-live);
+  box-shadow: var(--shadow-overlay);
+  color: var(--ink);
+  isolation: isolate;
+  opacity: 1;
+  transform-origin: var(--helpra-floating-origin, top center);
+}
+
+@keyframes helpra-floating-surface-enter {
+  from {
+    transform: translate3d(0, var(--helpra-floating-offset, -4px), 0) scale(0.985);
+  }
+
+  to {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.helpra-panel,
+.helpra-card--md {
+  padding: 18px;
+}
+
+.helpra-card--sm {
+  padding: var(--space-3);
+}
+
+.helpra-section-heading {
+  align-items: start;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.helpra-section-heading > div {
+  min-width: 0;
+}
+
+.helpra-section-heading h2 {
+  font-size: var(--font-size-title);
+  line-height: 1.2;
+  margin: 0;
+}
+
+.helpra-section-heading p {
+  color: var(--muted);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-body);
+  line-height: 1.45;
+  margin: 6px 0 0;
+}
+
+.helpra-metric-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.helpra-metric {
+  background: var(--panel-strong);
+  border-radius: var(--radius-panel);
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px;
+}
+
+.helpra-metric span,
+.helpra-metric small {
+  color: var(--muted);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-label);
+  line-height: 1.3;
+}
+
+.helpra-metric strong {
+  font-size: 25px;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+@media (max-width: 860px) {
+  .helpra-metric-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .helpra-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .helpra-floating-surface {
+    animation: none;
+  }
+}
+
+/* Phones: text people read at 15 px; times, counters, pills and short labels at 13 px. */
+@media (max-width: 760px) {
+  .helpra-section-heading p,
+  .helpra-metric span,
+  .helpra-metric small {
+    font-size: 15px;
+  }
+}
+
+/* ---- @helpra/ui table.css ---- */
+.helpra-table-wrap {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.helpra-table {
+  border-collapse: collapse;
+  color: var(--ink);
+  font-size: var(--font-size-body);
+  min-width: 100%;
+  table-layout: fixed;
+}
+
+.helpra-table caption {
+  color: var(--muted);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-body);
+  line-height: var(--line-height-body);
+  padding: 0 0 var(--space-2);
+  text-align: left;
+}
+
+.helpra-table__header {
+  background: color-mix(in srgb, var(--panel-strong) 84%, transparent);
+}
+
+.helpra-table__row {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 66%, transparent);
+}
+
+.helpra-table__body .helpra-table__row:hover {
+  background: color-mix(in srgb, var(--panel-strong) 54%, transparent);
+}
+
+.helpra-table__cell {
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+  padding: var(--space-3);
+  text-align: left;
+  vertical-align: top;
+}
+
+.helpra-table--dense .helpra-table__cell {
+  padding: var(--space-2) var(--space-3);
+}
+
+.helpra-table__head {
+  color: var(--muted);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-label);
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.helpra-table__cell.is-center {
+  text-align: center;
+}
+
+.helpra-table__cell.is-right {
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .helpra-table--responsive-scroll {
+    min-width: 560px;
+    table-layout: auto;
+  }
+
+  .helpra-table--responsive-stack {
+    table-layout: auto;
+  }
+
+  .helpra-table--responsive-stack,
+  .helpra-table--responsive-stack .helpra-table__body,
+  .helpra-table--responsive-stack .helpra-table__row,
+  .helpra-table--responsive-stack .helpra-table__cell {
+    display: block;
+  }
+
+  .helpra-table--responsive-stack .helpra-table__header {
+    display: none;
+  }
+
+  /* Once the table is a block, a table-caption box shrinks to its longest word; the caption spans the cards instead. */
+  .helpra-table--responsive-stack caption {
+    display: block;
+  }
+
+  .helpra-table--responsive-stack .helpra-table__body {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .helpra-table--responsive-stack .helpra-table__row {
+    background: color-mix(in srgb, var(--panel-strong) 72%, transparent);
+    border-bottom: 0;
+    border-radius: var(--radius-panel);
+    padding: var(--space-3);
+  }
+
+  .helpra-table--responsive-stack .helpra-table__cell {
+    display: grid;
+    gap: var(--space-2);
+    grid-template-columns: minmax(86px, 0.36fr) minmax(0, 1fr);
+    padding: var(--space-1) 0;
+  }
+
+  .helpra-table--responsive-stack .helpra-table__cell::before {
+    color: var(--muted);
+    content: attr(data-mobile-label);
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-label);
+    line-height: var(--line-height-body);
+  }
+
+  .helpra-table--responsive-stack .helpra-table__cell:not([data-mobile-label]) {
+    display: block;
+  }
+
+  .helpra-table--responsive-stack .helpra-table__cell:not([data-mobile-label])::before {
+    content: none;
+  }
+}
+
+/* Phones: text people read at 15 px; times, counters, pills and short labels at 13 px. */
+@media (max-width: 760px) {
+  .helpra-table,
+  .helpra-table caption,
+  .helpra-table__head {
+    font-size: 15px;
+  }
+}
+
+/* ---- @helpra/ui tabs.css ---- */
+.helpra-tabs {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/*
+ * One of several: the options share one dim track and the chosen one is filled,
+ * so they read as buttons to choose from, not as plain text.
+ */
+.helpra-tabs__list {
+  align-items: center;
+  background: var(--choice-track-bg);
+  border-radius: calc(var(--radius-control-sm) + 4px);
+  display: inline-flex;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-width: 0;
+  padding: var(--space-1);
+  width: fit-content;
+}
+
+.helpra-tabs__tab {
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control-sm);
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--font-weight-action);
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  transition: background var(--motion-fast), color var(--motion-fast);
+  white-space: nowrap;
+}
+
+.helpra-tabs__tab.is-active {
+  background: var(--selectable-row-selected-bg);
+  color: var(--ink);
+}
+
+.helpra-tabs__tab:hover:not(:disabled, .is-active) {
+  background: var(--selectable-row-hover-bg);
+  color: var(--ink);
+}
+
+.helpra-tabs__tab:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--logo-copper) 62%, transparent);
+  outline-offset: 2px;
+}
+
+.helpra-tabs__tab:disabled {
+  color: var(--disabled-ink);
+  cursor: not-allowed;
+}
+
+.helpra-tabs__panel {
+  min-width: 0;
+}
+
+.helpra-tabs__panel:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--logo-copper) 50%, transparent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  /* The track keeps the width of its options; a longer row scrolls inside it. */
+  .helpra-tabs__list {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .helpra-tabs__list::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Scroll the selected tab clear of the 40 px fade. */
+  .helpra-tabs__list[data-overflow-end] {
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  }
+
+  .helpra-tabs__list[data-overflow-start] {
+    mask-image: linear-gradient(to right, transparent, #000 40px);
+  }
+
+  .helpra-tabs__list[data-overflow-start][data-overflow-end] {
+    mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+  }
+}
+
+/* Phones: text people read at 15 px. */
+@media (max-width: 760px) {
+  .helpra-tabs__tab {
+    font-size: 15px;
+    min-height: 36px;
+  }
+}
+
+/* Narrow phones: tighter options, so three section names fit one track at 360 px. */
+@media (max-width: 400px) {
+  .helpra-tabs__list {
+    gap: 2px;
+  }
+
+  .helpra-tabs__tab {
+    padding: 0 var(--space-2);
+  }
+}
+
+/* ---- @helpra/ui state.css ---- */
+.helpra-state {
+  align-items: start;
+  background: var(--panel-strong);
+  border-radius: var(--radius-panel);
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.helpra-state--screen {
+  align-content: center;
+  grid-template-columns: minmax(0, 640px);
+  justify-content: center;
+  justify-items: center;
+  min-height: 220px;
+  padding: 28px;
+  text-align: center;
+}
+
+.helpra-state--list {
+  border-radius: var(--radius-panel);
+  gap: var(--space-2);
+  padding: 12px;
+}
+
+.helpra-state--form {
+  border-radius: var(--radius-panel);
+  gap: var(--space-2);
+  padding: 10px 12px;
+}
+
+.helpra-state--loading {
+  background: color-mix(in srgb, var(--logo-copper) 10%, var(--panel-strong));
+}
+
+.helpra-state--error {
+  background: color-mix(in srgb, var(--danger-bg) 52%, var(--panel-strong));
+}
+
+.helpra-state--forbidden {
+  background: color-mix(in srgb, var(--warning-bg) 58%, var(--panel-strong));
+}
+
+.helpra-state__icon {
+  align-items: center;
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+  border-radius: var(--radius-block);
+  color: var(--logo-copper);
+  display: inline-flex;
+  height: 34px;
+  justify-content: center;
+  width: 34px;
+}
+
+.helpra-state--error .helpra-state__icon {
+  color: var(--red);
+}
+
+.helpra-state--forbidden .helpra-state__icon {
+  color: var(--amber);
+}
+
+.helpra-state__spinner {
+  animation: helpra-state-spin 0.9s linear infinite;
+}
+
+.helpra-state__body {
+  min-width: 0;
+}
+
+.helpra-state__title {
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-compact);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.helpra-state__description {
+  color: var(--muted);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-body);
+  line-height: var(--line-height-body);
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+
+/* «Сообщить о проблеме»: a small filled button under the description, quieter than the action. */
+.helpra-state__report {
+  align-items: center;
+  background: var(--button-secondary-bg);
+  border: 0;
+  border-radius: var(--radius-control-sm);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-action);
+  margin: var(--space-2) 0 0;
+  min-height: 34px;
+  padding: 0 10px;
+}
+
+.helpra-state__report:hover {
+  background-image: linear-gradient(var(--button-hover-overlay), var(--button-hover-overlay));
+}
+
+.helpra-state__report:active {
+  background-image: linear-gradient(var(--button-active-overlay), var(--button-active-overlay));
+}
+
+.helpra-state__report:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.helpra-state__action {
+  grid-column: 2;
+}
+
+.helpra-state__action .helpra-button--secondary,
+.helpra-state__action .helpra-button--ghost {
+  background: var(--primary-bg);
+  color: var(--primary-contrast);
+}
+
+.helpra-state__action :is(.helpra-button--secondary, .helpra-button--ghost):not(:disabled):hover:not(:active) {
+  background-image: linear-gradient(var(--button-primary-hover-overlay), var(--button-primary-hover-overlay));
+}
+
+.helpra-state--screen .helpra-state__action {
+  grid-column: 1;
+  justify-self: center;
+  margin-top: var(--space-1);
+}
+
+.helpra-state--list .helpra-state__title,
+.helpra-state--form .helpra-state__title {
+  font-size: var(--font-size-body);
+}
+
+.helpra-state--list .helpra-state__description,
+.helpra-state--form .helpra-state__description {
+  font-size: var(--font-size-label);
+}
+
+.helpra-state--list .helpra-state__icon,
+.helpra-state--form .helpra-state__icon {
+  height: 30px;
+  width: 30px;
+}
+
+@keyframes helpra-state-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .helpra-state__spinner {
+    animation: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .helpra-state {
+    grid-template-columns: 1fr;
+  }
+
+  .helpra-state__action {
+    grid-column: auto;
+  }
+}
+
+/* Phones: text people read at 15 px; times, counters, pills and short labels at 13 px. */
+@media (max-width: 760px) {
+  .helpra-state__description,
+  .helpra-state__report,
+  .helpra-state--list .helpra-state__title,
+  .helpra-state--form .helpra-state__title,
+  .helpra-state--list .helpra-state__description,
+  .helpra-state--form .helpra-state__description {
+    font-size: 15px;
+  }
+}
+
+/* Правила компонентов Helpra. */
+
+/* Оболочка: левая панель на bg, окно раздела на window со скруглением 24 со стороны панели, без линии. */
+.helpra-shell { --helpra-resize-handle-width: 2px; }
+.helpra-stage--actions-only { --helpra-settings-divider-color: transparent; }
+.helpra-window { background: var(--window); border-radius: var(--radius-window) 0 0 var(--radius-window); display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; overflow: hidden; }
+.helpra-window--detached { border-radius: var(--radius-window); }
+.helpra-window__bar { align-items: center; display: flex; gap: var(--space-3); justify-content: space-between; min-height: 61px; box-sizing: border-box; padding: 14px 20px; }
+.helpra-window__title { align-items: center; color: var(--ink); display: inline-flex; font-size: 16px; font-weight: 650; gap: 10px; line-height: 1.25; }
+.helpra-window__title svg { color: var(--text-copper); flex: none; }
+.helpra-window__tools { align-items: center; display: inline-flex; gap: 6px; }
+.helpra-window__body { min-height: 0; overflow: auto; padding: 18px var(--window-pad-x) 40px; }
+
+/* Сцена AppShell — то же окно, что Window: заливка window, скругление 24 со стороны левой панели, шапка 61px без линии.
+ * Заголовок сцены 16/650, пояснение рядом 13/500 text-muted, eyebrow (имя пространства) уже есть в левой панели и в шапке не дублируется.
+ * Тело окна: 18 сверху, window-pad-x по бокам, 40 снизу. Экраны настроек (actions-only) ставят заголовок в ту же шапку. */
+.helpra-stage { --helpra-stage-padding-inline-start: 0px; --helpra-stage-padding-inline-end: 0px; background: var(--window); border-radius: var(--radius-window) 0 0 var(--radius-window); gap: 0; padding: 0; position: relative; }
+.helpra-stage__topbar,
+.helpra-stage__topbar--actions-only { align-items: center; border-bottom: 0; box-sizing: border-box; gap: var(--space-3); margin-inline: 0; min-height: 61px; padding: 14px 20px; }
+.helpra-stage__topbar--actions-only::after { display: none; }
+.helpra-stage__title { align-items: center; column-gap: 12px; display: flex; flex-wrap: wrap; min-width: 0; row-gap: 2px; }
+.helpra-stage__title > span { display: none; }
+.helpra-stage__title h1,
+.helpra-stage__actions-only-title > h1 { color: var(--ink); font-family: var(--font-ui); font-size: 16px; font-weight: 650; letter-spacing: 0; line-height: 1.25; }
+.helpra-stage__title p { color: var(--text-muted); font-size: 13px; font-weight: 500; line-height: 1.4; margin: 0; }
+.helpra-stage__title h1,
+.helpra-stage__actions-only-title > h1 { align-items: center; display: inline-flex; gap: 10px; min-width: 0; }
+.helpra-stage__title-icon { color: var(--text-copper); display: inline-flex; flex: none; }
+.helpra-stage__title-icon svg { display: block; }
+.helpra-stage__actions-only-title,
+.helpra-stage__topbar--actions-only > .helpra-stage__actions { min-height: 0; }
+.helpra-stage__actions { gap: 6px; }
+.helpra-stage__body { gap: var(--gap-card); padding: 18px var(--window-pad-x) 40px; }
+.helpra-stage--actions-only > .helpra-stage__body { padding: 18px var(--window-pad-x) 40px; }
+.helpra-shell--immersive .helpra-stage { border-radius: var(--radius-window) 0 0 var(--radius-window); }
+.helpra-shell--immersive .helpra-stage__body { padding: 0; }
+@media (max-width: 760px) {
+  .helpra-stage__topbar,
+  .helpra-stage__topbar--actions-only { padding: 12px 16px; }
+  .helpra-stage__title h1,
+  .helpra-stage__actions-only-title > h1 { font-size: 17px; }
+  .helpra-stage__title p { font-size: 15px; }
+  .helpra-stage__body,
+  .helpra-stage--actions-only > .helpra-stage__body { padding: 16px 16px 32px; }
+  /* Шапка окна и на узком экране одна строка: заголовок с пояснением слева (переносится), действия справа в свой размер. */
+  .helpra-stage__topbar { align-items: center; display: flex; }
+  .helpra-stage__title { flex: 1 1 auto; }
+  .helpra-stage__actions { display: flex; flex: none; }
+  .helpra-stage__actions .helpra-button { width: auto; }
+  /* Счётчик в рейле — маленькая плашка в углу пункта, иконку не закрывает. */
+  .helpra-nav__badge { font-size: 11px; height: 18px; min-width: 18px; padding: 0 5px; right: 0; top: 0; width: auto; }
+}
+
+/* Поля: заливка вместо линии. На окне field-bg, внутри карточки card-in. Фокус — сплошное медное кольцо. */
+.helpra-input,
+.helpra-select__control { background: var(--field-bg); box-shadow: none; border-radius: var(--radius-control); }
+.helpra-input:hover:not(:disabled, :focus-visible),
+.helpra-select__control:hover:not(:disabled, :focus-visible) { background-image: linear-gradient(var(--button-active-overlay), var(--button-active-overlay)); }
+.helpra-input:focus-visible,
+.helpra-select__control:focus-visible { box-shadow: none; outline: 2px solid var(--focus-ring); outline-offset: 0; }
+.helpra-input:disabled,
+.helpra-select__control:disabled { box-shadow: none; }
+:is(.helpra-card, .helpra-panel, .helpra-row-card) :is(.helpra-input, .helpra-select__control) { background: var(--card-in); }
+.helpra-search { position: relative; }
+.helpra-search > svg { color: var(--muted); left: 12px; pointer-events: none; position: absolute; top: 50%; transform: translateY(-50%); }
+.helpra-search > .helpra-input { padding-left: 34px; }
+.helpra-search > .helpra-input:focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--focus-ring); }
+
+/* Кнопки, строки меню, навигация — 12. Вторичная кнопка внутри карточки — card-in. */
+.helpra-button,
+.helpra-button--sm,
+.helpra-nav__item,
+.helpra-sidebar__collapse,
+.helpra-sidebar__restore { border-radius: var(--radius-control); }
+:is(.helpra-card, .helpra-panel, .helpra-row-card) .helpra-button--secondary { background: var(--card-in); }
+.helpra-button:focus-visible,
+.helpra-nav__item:focus-visible,
+.helpra-tabs__tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Вкладки: дорожка segmented-track-bg, выбранная — segmented-selected-bg (тёмная тема дорожка #2e2e2e, выбранное card-in). */
+.helpra-tabs__list { background: var(--segmented-track-bg, var(--field-bg)); border-radius: var(--radius-control); gap: 2px; padding: 3px; }
+.helpra-tabs__tab { border-radius: var(--radius-tab); color: var(--text-muted); }
+.helpra-input::placeholder,
+.helpra-textarea::placeholder { color: var(--text-muted); opacity: 1; }
+.helpra-tabs__tab.is-active { background: var(--segmented-selected-bg, var(--window)); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); color: var(--ink); }
+
+/* Карточки и строки-карточки: card-bg на окне, без рамки и тени. Строки через 8, карточки через 12. */
+.helpra-panel,
+.helpra-card,
+.helpra-metric { background: var(--card-bg); border-radius: var(--radius-card); box-shadow: none; }
+.helpra-card :is(.helpra-card, .helpra-metric) { background: var(--card-in); }
+.helpra-card .helpra-text-muted,
+.helpra-card small,
+.helpra-metric :is(span, small) { color: var(--text-muted); }
+.helpra-card a,
+.helpra-card .helpra-link { color: var(--text-copper-card); }
+.helpra-metric-grid { gap: var(--gap-card); }
+.helpra-row-list { display: grid; gap: var(--gap-row); }
+.helpra-row-card { align-items: center; background: var(--card-bg); border-radius: var(--radius-control); display: grid; gap: 14px; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 60px; padding: 12px 16px; }
+.helpra-row-card.is-current { background: var(--selectable-row-selected-bg); }
+.helpra-row-card__main { display: grid; gap: 3px; min-width: 0; }
+.helpra-row-card__main strong { color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.3; }
+.helpra-row-card__main small { color: var(--text-muted); font-size: 12.5px; line-height: 1.4; }
+
+/* Линии оболочки убраны: шапка сцены, «Назад» и профиль в боковой панели отделены отступом, не чертой. */
+.helpra-stage__topbar,
+.helpra-sidebar__back,
+.helpra-mobile-bar { border-bottom: 0; }
+.helpra-profile { border-top: 0; }
+
+/* Таблицы: строки — залитые полосы через 4px, концы строки скруглены 12, шапка без заливки. */
+.helpra-table { border-collapse: separate; border-spacing: 0 4px; }
+.helpra-table__header { background: transparent; }
+.helpra-table__row { border-bottom: 0; }
+.helpra-table__body .helpra-table__row { background: var(--card-bg); }
+.helpra-table__body .helpra-table__row:hover { background: var(--selectable-row-selected-bg); }
+.helpra-table__body .helpra-table__cell:first-child { border-radius: var(--radius-control) 0 0 var(--radius-control); }
+.helpra-table__body .helpra-table__cell:last-child { border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+.helpra-table__body .helpra-table__cell { color: var(--ink); }
+.helpra-table__head { color: var(--text-muted); }
+
+/* Плавающее — только тенью: меню и поповеры 18, модальные окна 24. */
+.helpra-floating-surface { border-radius: var(--radius-card); }
+.helpra-modal { border-radius: var(--radius-window); }
+.helpra-badge,
+.helpra-nav__badge { border-radius: var(--radius-detail); }
+
+/* Композер: поле field-bg без рамки и тени, 22. Растёт вверх до 8 строк (компактный — до 6), дальше прокрутка. */
+.helpra-composer { align-items: flex-end; background: var(--field-bg); border-radius: var(--radius-composer); box-sizing: border-box; display: flex; gap: 8px; padding: 10px 10px 10px 18px; }
+.helpra-composer:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--logo-copper) 55%, transparent); }
+.helpra-composer__input { background: transparent; border: 0; color: var(--ink); flex: 1; font: inherit; font-size: 14px; font-weight: 500; line-height: 1.5; max-height: calc(var(--composer-max-lines) * 1.5em); min-height: 1.5em; outline: 0; overflow-y: auto; padding: 6px 0; resize: none; scrollbar-width: thin; transition: height var(--motion-base); }
+.helpra-composer--compact .helpra-composer__input { max-height: calc(var(--composer-max-lines-compact) * 1.5em); }
+.helpra-composer__input::placeholder { color: var(--text-muted); }
+.helpra-composer__send { align-items: center; background: transparent; border: 0; border-radius: var(--radius-control); color: var(--logo-copper); cursor: pointer; display: inline-flex; flex: none; height: 36px; justify-content: center; width: 36px; }
+.helpra-composer__send:disabled { cursor: default; opacity: 0.54; }
+.helpra-composer__send:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 760px) { .helpra-composer__input { max-height: calc(var(--composer-max-lines-compact) * 1.5em); } }
+
+/* Разделитель списка и содержимого не виден ни в покое, ни при наведении, ни при перетаскивании:
+ * над зоной захвата меняется только курсор (col-resize / row-resize). Медная линия 2px — только при фокусе
+ * с клавиатуры, чтобы было видно, где фокус. Двойной щелчок возвращает ширину по умолчанию. */
+.helpra-panel-resizer { --helpra-panel-resizer-line: transparent; }
+.helpra-panel-resizer--vertical::before { border-radius: 2px; width: 2px; }
+.helpra-panel-resizer--horizontal::before { border-radius: 2px; height: 2px; }
+.helpra-panel-resizer:hover:not(.is-disabled)::before,
+.helpra-panel-resizer.is-resizing::before { background: transparent; }
+.helpra-panel-resizer:focus-visible::before { background: var(--resize-line); }
+
+/* Тонкий ползунок прокрутки — виден при наведении. */
+.helpra-scroll { scrollbar-color: transparent transparent; scrollbar-width: thin; }
+.helpra-scroll:hover { scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent; }
+
+/* Скелетон: плашки формы будущего контента, мягкий медный блик, у всех плашек экрана в одной фазе.
+ * Показываем после motion-skeleton-delay, держим не меньше motion-skeleton-hold, контент проявляется на месте за motion-base. */
+.helpra-skeleton { background-attachment: fixed; background-color: var(--skeleton-base); background-image: linear-gradient(90deg, transparent 0, var(--skeleton-shine) 50%, transparent 100%); background-repeat: no-repeat; background-size: 520px 100%; border-radius: var(--radius-detail); display: block; animation: helpra-skeleton-sweep var(--motion-shimmer); }
+.helpra-skeleton--text { border-radius: var(--radius-tail); height: 10px; }
+.helpra-skeleton--title { border-radius: var(--radius-tail); height: 14px; }
+.helpra-skeleton--block { border-radius: var(--radius-control); }
+.helpra-skeleton--card { border-radius: var(--radius-card); }
+.helpra-skeleton--circle { border-radius: 50%; flex: none; }
+@keyframes helpra-skeleton-sweep { from { background-position: -520px 0; } to { background-position: 1440px 0; } }
+
+/* Стрелки раскрытия: поворот на 90° (вниз у списков — 180°) за motion-base, как в токенах и на доске «Движение и загрузка». */
+.helpra-disclosure { transition: transform var(--motion-base); }
+[aria-expanded="true"] > .helpra-disclosure { transform: rotate(90deg); }
+[aria-expanded="true"] > .helpra-disclosure--down { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .helpra-skeleton { animation: none; background-image: none; }
+  .helpra-composer__input, .helpra-disclosure { transition: none; }
+}
+
+/* Пошаговое окно: StepIndicator над заголовком Modal, Enter на главной кнопке шага. Без рамок; медь только у текущего шага. */
+.helpra-steps { align-items: center; color: var(--text-muted); display: inline-flex; font-size: 12.5px; font-weight: 650; gap: 10px; line-height: 1.2; }
+.helpra-steps__dots { display: inline-flex; gap: 4px; }
+.helpra-steps__dots i { background: color-mix(in srgb, var(--text-muted) 28%, transparent); border-radius: var(--radius-pill, 999px); display: block; height: 4px; transition: background-color var(--motion-base), width var(--motion-base); width: 14px; }
+.helpra-steps__dots i.is-done { background: color-mix(in srgb, var(--logo-copper) 45%, transparent); }
+.helpra-steps__dots i.is-on { background: var(--logo-copper); width: 26px; }
+.helpra-modal__header h2 .helpra-steps { display: flex; margin-bottom: var(--space-2); }
+.helpra-modal__footer--steps { align-items: center; }
+.helpra-modal__footer--steps > :first-child { margin-right: auto; }
+.helpra-enter-hint { align-items: center; background: rgba(255, 255, 255, 0.2); border-radius: 6px; color: inherit; display: inline-flex; font: inherit; height: 18px; justify-content: center; margin-left: 6px; opacity: 0.9; vertical-align: middle; width: 22px; }
+.helpra-enter-hint svg { display: block; }
+@media (prefers-reduced-motion: reduce) { .helpra-steps__dots i { transition: none; } }
+
+.helpra-steps .helpra-visually-hidden { clip: rect(0 0 0 0); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
+
+/* Тени, шапка окна и ширина композера. */
+:is(.helpra-button--primary, .helpra-button--secondary):not(:disabled),
+.helpra-tabs__tab.is-active,
+.helpra-tabs__tab[aria-selected="true"],
+.helpra-nav__item.is-active,
+.helpra-card,
+.helpra-row-card,
+.helpra-composer:not(:focus-within) { box-shadow: var(--shadow-lift); }
+.helpra-panel, .helpra-metric { box-shadow: var(--shadow-lift); }
+.helpra-card :is(.helpra-card, .helpra-metric) { box-shadow: none; }
+.helpra-window { box-shadow: var(--shadow-panel-edge); }
+.helpra-button--primary { background-color: var(--primary-bg); color: var(--primary-contrast); }
+[data-theme="dark"] .helpra-button--primary { background-color: rgba(211, 116, 81, 0.42); color: white; }
+.helpra-window__bar { border-bottom: 1px solid var(--line); box-sizing: border-box; min-height: 49px; padding-block: 8px; }
+/* Лента сообщений (в коде — колонка над Composer) и сам Composer не шире 760 px, на широком окне по центру. */
+.helpra-composer { margin-inline: auto; max-width: 760px; width: 100%; }
+
+/* Размеры и оформление бейджей. */
+.helpra-badge { align-items: center; border-radius: 6px; box-sizing: border-box; font-size: 12px; font-weight: 650; height: 22px; padding: 0 8px; }
+.helpra-badge--success { background: var(--status-success-bg, rgba(83, 145, 87, .2)); color: var(--ink); }
+.helpra-badge--warning { background: var(--status-warning-bg, rgba(204, 144, 38, .22)); color: var(--ink); }
+.helpra-badge--danger { background: var(--status-danger-bg, rgba(188, 61, 47, .16)); color: var(--ink); }
+.helpra-badge--accent,
+:root[data-theme="dark"] .helpra-badge--accent { background: var(--status-accent-bg, rgba(211, 116, 81, .2)); color: var(--ink); }
+:root[data-theme="dark"] .helpra-badge--success { background: var(--status-success-bg, rgba(83, 145, 87, .3)); }
+:root[data-theme="dark"] .helpra-badge--warning { background: var(--status-warning-bg, rgba(204, 144, 38, .28)); }
+:root[data-theme="dark"] .helpra-badge--danger { background: var(--status-danger-bg, rgba(188, 61, 47, .22)); }
+@media (max-width: 760px) { .helpra-badge { font-size: 13px; } }
+
+/* Анимация открытия меню, поповеров и списков. */
+@keyframes helpra-floating-surface-enter {
+  from { opacity: 0; transform: translate3d(0, var(--helpra-floating-offset, -4px), 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+/* Стрелка списка выбора переворачивается за motion-base, как остальные стрелки раскрытия (.helpra-disclosure). */
+:where(select:not([multiple]):not([size]))::picker-icon { transition: rotate var(--motion-base); }
+/* Линии 1 px — рамкой, а не блоком высотой 1 px с заливкой: при дробном масштабе блок ложится на два пикселя и линия толстеет, рамка остаётся в один.
+   Разделитель панелей не трогаем: в редизайне он невидим, а медная линия 2 px при фокусе — нарочно. */
+.helpra-stage__topbar--actions-only::after { background: none; border-top: 1px solid var(--helpra-settings-divider-color); height: 0; }
+.helpra-sidebar::after { background: none; border-right: 1px solid var(--line); width: 0; }
+@media (prefers-reduced-motion: reduce) {
+  :where(select:not([multiple]):not([size]))::picker-icon { transition: none; }
+}

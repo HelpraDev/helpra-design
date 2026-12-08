@@ -416,8 +416,8 @@
   color: var(--text-muted);
 }
 .canvas-nav-status--approved {
-  color: var(--hw-green);
-  background: color-mix(in srgb, var(--hw-green) 16%, transparent);
+  color: var(--editor-success);
+  background: color-mix(in srgb, var(--editor-success) 16%, transparent);
 }
 .canvas-nav-empty {
   padding: 6px 8px;

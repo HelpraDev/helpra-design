@@ -250,7 +250,7 @@ describe("publication status", () => {
     ).toEqual(published);
   });
 
-  it("distinguishes freshness and both Git catalog labels without a snapshot claim", () => {
+  it("shows freshness and the same neutral source label for both catalog IDs", () => {
     const now = Date.parse(published.checkedAt);
     expect(publicationSummary(published, undefined, now)).toContain(
       "dev · bbbbbbbbbbbb · Актуально · Проверено",
@@ -265,11 +265,10 @@ describe("publication status", () => {
       ...published,
       catalogId: "works",
     };
-    expect(publicationSummary(works, undefined, now)).toContain(
-      "Works · example-org/design-assets dev · bbbbbbbbbbbb · Актуально",
+    expect(publicationSummary(works, undefined, now)).toBe(publicationSummary(published, undefined, now));
+    expect(publicationSummary(works, undefined, now)).toMatch(
+      /^Источник публикации · example-org\/design-assets dev · bbbbbbbbbbbb · Актуально/,
     );
-    expect(publicationSummary(works)).not.toContain("Business");
-    expect(publicationSummary(works)).not.toContain("снимок");
     expect(publicationSummary(published, `sha256:${"c".repeat(64)}`)).toContain(
       "Ревизия публикации не совпадает",
     );

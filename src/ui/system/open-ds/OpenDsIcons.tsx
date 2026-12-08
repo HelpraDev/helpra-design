@@ -33,7 +33,7 @@ export function OpenDsSymbols() {
         </symbol>
         <symbol id="asset-app-favicon" viewBox="0 0 64 64">
           <rect width="64" height="64" rx="14" fill="var(--bg)" stroke="none" />
-          <path d="M17 18h9v11h12V18h9v28h-9V35H26v11h-9z" fill="var(--mascot)" stroke="none" />
+          <path d="M17 18h9v11h12V18h9v28h-9V35H26v11h-9z" fill="#bf7958" stroke="none" />
         </symbol>
         <symbol id="asset-home" viewBox="0 0 24 24">
           <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />

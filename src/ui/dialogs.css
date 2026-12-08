@@ -42,7 +42,7 @@
 .project-dialog .dialog-body footer { flex-wrap: wrap; }
 .dialog-body footer > span {
   margin-right: auto;
-  color: var(--hw-green);
+  color: var(--editor-success);
   font-size: 12px;
 }
 .folder-path-field, .folder-path-row {

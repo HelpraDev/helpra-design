@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { changedArtboards } from './change-impact.js';
 import { stageComponentDirs } from './stage-component-dirs.js';
 import { acquireSourceLock } from './locks.js';
+import { recoverScreenOutputs, screenOutputRecoveryPending } from './component-screen-journal.js';
 import { applyChangesInputSchema, manifestSchema, type ApplyChangesInput, type ApplyChangesResult, type Manifest, type RevisionRecord } from '../contracts/project.js';
 import { DesignError, diagnosticSchema, hashSchema, idSchema, relativePathSchema, revisionSchema } from '../contracts/common.js';
 import { atomicProjectWrite, hashBytes, isDesignSystemPath, isMissing, jsonText, readProjectBytes, resolveProjectPath } from './paths.js';
@@ -37,8 +38,9 @@ export function serializeSourceWrite<T>(root: string, run: () => Promise<T>): Pr
 }
 async function existingBytes(root: string, relative: string): Promise<Buffer | null> { try { return await readProjectBytes(root, relative); } catch (error) { if (isMissing(error)) return null; throw error; } }
 export async function recoverTransactions(root: string): Promise<boolean> {
+  const screenOutputsRecovered = await recoverScreenOutputs(root);
   let journal: Journal;
-  try { journal = journalSchema.parse(JSON.parse((await readProjectBytes(root, sourceJournalPath, true)).toString('utf8'))); } catch (error) { if (isMissing(error)) return false; throw new DesignError('source_conflict', 'Source journal requires recovery', { cause: String(error) }); }
+  try { journal = journalSchema.parse(JSON.parse((await readProjectBytes(root, sourceJournalPath, true)).toString('utf8'))); } catch (error) { if (isMissing(error)) return screenOutputsRecovered; throw new DesignError('source_conflict', 'Source journal requires recovery', { cause: String(error) }); }
   if (journal.phase !== 'committed') await rollback(root, journal.backups);
   else {
     if (!journal.receipt) throw new DesignError('source_conflict','Committed source journal is missing its receipt; preserve it for recovery');
@@ -63,8 +65,10 @@ export async function recoverTransactions(root: string): Promise<boolean> {
   return true;
 }
 export async function recoverProject(root:string):Promise<boolean> {
-  try { await readProjectBytes(root, sourceJournalPath, true); }
-  catch (error) { if (isMissing(error)) return false; throw error; }
+  if (!await screenOutputRecoveryPending(root)) {
+    try { await readProjectBytes(root, sourceJournalPath, true); }
+    catch (error) { if (isMissing(error)) return false; throw error; }
+  }
   return serializeSourceWrite(root, async () => {
     const release = await acquireSourceLock(root);
     try { return await recoverTransactions(root); }

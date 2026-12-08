@@ -107,7 +107,7 @@ The first response has `job.state:"queued"`; poll `design_get_publication_status
 
 Status lookup can fail at the MCP transport or bridge without returning a job DTO. Such an error is not `currentPublication.state: "unknown"` and does not mean the job failed. Continue bounded status-only observation with the same operation ID and report the error if status remains unavailable.
 
-A completed receipt remains historical when a later timer update advances the served commit. Always compare separate `currentPublication` and subsequent context/graph/capture metadata. Guide-only publication changes the common source/guide identity and store digest; it need not change Business or Works `contentRevision`. Publishing does not authorize direct MCP source/comment writes.
+A completed receipt remains historical when a later timer update advances the served commit. Always compare separate `currentPublication` and subsequent context/graph/capture metadata. Guide-only publication changes the common source/guide identity and store digest; it need not change the project’s `contentRevision`. Publishing does not authorize direct MCP source/comment writes.
 
 ## Manage a standalone design system
 

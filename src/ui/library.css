@@ -142,7 +142,7 @@
   color: var(--text-muted);
 }
 .rule-indicator.ready {
-  color: var(--hw-green);
+  color: var(--editor-success);
 }
 .rule-indicator.draft {
   color: var(--amber);

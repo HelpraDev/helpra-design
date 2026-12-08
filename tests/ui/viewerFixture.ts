@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import { z } from "zod";
 import type { PublicationMetadata } from "../../src/contracts/publication.types.js";
 import type { ServiceIdentity } from "../../src/contracts/service.types.js";
+import { idSchema, revisionSchema } from "../../src/contracts/common.js";
 import {
   operationSchemas,
   type OperationName,
@@ -14,17 +15,13 @@ import { createDemoProject } from "../../src/project/index.js";
 import { getContext } from "../../src/service/context.js";
 import { operationAllowed } from "../../src/service/operation-policy.js";
 import { createDesignService } from "../../src/system/index.js";
-import {
-  contextSchema,
-  projectSchema,
-  registrySchema,
-  renderSchema,
-  annotationMutationSchema,
-} from "../../src/ui/models.js";
+import { contextSchema, renderSchema } from "../e2e/schemas.js";
 import { createComment } from "../e2e/comments.js";
 import type { DesignScenario } from "../e2e/fixture.js";
 
 export const viewerPreviewOrigin = "https://published-preview.example.test";
+const registrySchema = z.object({ projects: z.array(z.looseObject({ projectId: idSchema })) });
+const annotationMutationSchema = z.object({ contentRevision: revisionSchema, pageId: idSchema, annotationId: idSchema });
 
 async function nameProject(root: string, name: string, projectId?: string) {
   const file = join(root, "design.manifest.json");
@@ -38,7 +35,9 @@ async function nameProject(root: string, name: string, projectId?: string) {
 }
 
 export async function seedViewerProjects(design: DesignScenario) {
-  await nameProject(design.projectRoot, "Business · published fixture");
+  await design.client.operation("design_update_project", {
+    workingCopyId: design.workingCopyId, expectedRevision: design.contentRevision, name: "Primary · published fixture",
+  }, z.object({ contentRevision: revisionSchema }));
   const annotation = await design.agent.operation(
     "design_mutate_annotation",
     {
@@ -72,13 +71,13 @@ export async function seedViewerProjects(design: DesignScenario) {
   await createDemoProject(worksRoot);
   await nameProject(
     worksRoot,
-    "Works · published fixture",
+    "Secondary · published fixture",
     "project-works-viewer-fixture",
   );
   const works = await design.client.operation(
     "design_open_project",
     { rootPath: worksRoot },
-    projectSchema,
+    contextSchema,
   );
   const business = await design.client.operation(
     "design_get_context",

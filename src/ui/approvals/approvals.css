@@ -221,7 +221,7 @@
 }
 
 .approval-quick-btn.approve:hover:not(:disabled) {
-  color: var(--hw-green);
+  color: var(--editor-success);
 }
 
 .approval-quick-btn.rework:is(:hover, [aria-expanded="true"]):not(:disabled) {
@@ -281,7 +281,7 @@
 .approval-glyph--pending_approval { color: var(--amber); }
 .approval-glyph--in_progress { color: var(--text-muted); }
 .approval-glyph--needs_rework { color: color-mix(in srgb, var(--red) 80%, var(--text-muted)); }
-.approval-glyph--approved { color: var(--hw-green); }
+.approval-glyph--approved { color: var(--editor-success); }
 
 .approvals-footer {
   flex: none;

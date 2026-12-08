@@ -253,7 +253,7 @@
   background: currentColor;
 }
 .pencil-confirm-btn:not(:disabled) {
-  color: var(--hw-green);
+  color: var(--editor-success);
 }
 .tool-active,
 .button.ghost.tool-active {

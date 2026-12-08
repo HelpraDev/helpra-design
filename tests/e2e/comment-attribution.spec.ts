@@ -17,7 +17,7 @@ for (const language of ['ru', 'en'] as const) {
     const mcp = await connectMcp(design);
     try {
       await mcpOperation(mcp, 'design_reply_comment', {
-        ...target, expectedThreadVersion: 1, body: 'Named agent reply', authorName: 'Helpra Works Designer',
+        ...target, expectedThreadVersion: 1, body: 'Named agent reply', authorName: 'Sample Designer',
       }, threadSchema);
       await mcpOperation(mcp, 'design_reply_comment', {
         ...target, expectedThreadVersion: 2, body: 'Agent using its connection name',
@@ -38,7 +38,7 @@ for (const language of ['ru', 'en'] as const) {
     const queued = ru ? 'В пуле' : 'Queued';
     await expect(detail.locator('.thread-detail-byline strong')).toHaveText(ru ? 'Вы' : 'You');
     await expect(detail.locator('.thread-replies .message-heading strong')).toHaveText([
-      'Helpra Works Designer', 'design-acceptance', ru ? 'Агент' : 'Agent', ru ? 'Вы' : 'You',
+      'Sample Designer', 'design-acceptance', ru ? 'Агент' : 'Agent', ru ? 'Вы' : 'You',
     ]);
     await expect(detail.locator('.message').getByRole('button', { name: add, exact: true })).toHaveCount(0);
     const footer = detail.locator('footer');

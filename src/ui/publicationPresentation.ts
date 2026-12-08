@@ -8,7 +8,6 @@ const freshnessLabels = {
   get stale() { return localized("Проверка устарела"); },
   get error() { return localized("Ошибка обновления"); },
 } satisfies Record<PublicationMetadata["freshness"], string>;
-const catalogLabels = { business: "Business", works: "Works" } satisfies Record<PublicationMetadata["catalogId"], string>;
 
 export function publicationCheckExpiresAt(publication: PublicationMetadata): number {
   return Date.parse(publication.checkedAt) + 15 * 60_000;
@@ -21,7 +20,7 @@ export function publicationSummary(
 ): string {
   if (!publication) return localized("Статус публикации недоступен");
   const source = publication.source;
-  const revision = `${catalogLabels[publication.catalogId]} · ${source.repository} ${source.branch} · ${source.gitCommit.slice(0, 12)}`;
+  const revision = `${localized("Источник публикации")} · ${source.repository} ${source.branch} · ${source.gitCommit.slice(0, 12)}`;
   const status =
     contentRevision && contentRevision !== publication.contentRevision
       ? localized("Ревизия публикации не совпадает с исходниками")

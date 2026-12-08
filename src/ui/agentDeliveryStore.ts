@@ -9,6 +9,7 @@ import type { DesignClient } from './api.js';
 import { ApiError } from './ApiError.js';
 import { sessionIdePreference } from './sessionIdePreference.js';
 import { orcaBrowserNeedsProbe, orcaEnrollmentBackoffMs } from './orcaBrowserContext.js';
+import { agentTargetsPath } from './agentDeliveryRoutes.js';
 
 const empty: ScopedAgentTargets = {
   schemaVersion: 2, providers: [], targets: [], selectedTarget: null, selectionState: 'none', selectionVersion: 0, requested: true,
@@ -75,7 +76,7 @@ export class AgentDeliveryStore {
     this.preference = sessionIdePreference(client);
   }
   private get route() {
-    return this.workingCopyId ? '/api/working-copies/' + encodeURIComponent(this.workingCopyId) + '/agent-targets' : '/api/agent-targets';
+    return agentTargetsPath(this.workingCopyId);
   }
   private get pollingEnabled() {
     const mode = this.client.identity?.mode;
@@ -197,7 +198,7 @@ export class AgentDeliveryStore {
           if (this.client.identity?.mode === 'external' || this.state.protocol === 2 || !missingRoute(error) || init.signal.aborted) throw error;
         }
       }
-      const data = legacyState(await this.client.requestJson('/api/agent-targets', init, agentTargetsSchema));
+      const data = legacyState(await this.client.requestJson(agentTargetsPath(), init, agentTargetsSchema));
       if (generation === this.generation) {
         this.discoveryFailures = 0;
         this.acceptDiscovery(data, 1);
@@ -287,7 +288,7 @@ export class AgentDeliveryStore {
           const target = this.state.data.targets.find(item => sameAgentTarget(item, destination));
           const localRecipient = this.workingCopyId && target?.providerId === 'orca' && target.transport === 'local-cli';
           if (!localRecipient && destination.instanceId !== 'webhook' && !destination.instanceId.endsWith('-host')) {
-            await this.client.requestJson('/api/agent-targets', { method: 'POST', body: { ideId: destination.instanceId } }, legacyOK);
+            await this.client.requestJson(agentTargetsPath(), { method: 'POST', body: { ideId: destination.instanceId } }, legacyOK);
           }
           this.publish({ ...this.state, data: { ...this.state.data, selectedTarget: target ?? null,
             selectedLabel: target?.label, selectionState: target ? 'selected' : 'none' } });

@@ -33,7 +33,7 @@
   background: var(--green);
 }
 :root[data-theme="light"] .service-dot.detected {
-  background: var(--hw-green);
+  background: var(--editor-success);
 }
 
 .ide-picker-popover {
@@ -149,7 +149,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--hw-green);
+  color: var(--editor-success);
   font-size: 12px;
   font-weight: 500;
 }

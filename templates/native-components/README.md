@@ -1,10 +1,10 @@
 # Portable native component library
 
-The template supplies React source for all 23 entries in the Helpra component manifest. Each component has a descriptor, a source module, a README and a default-exported example per declared variant. The 51 examples include native controls with editable state, a modal with focus management and a navigable shell. Use the named values and types from `components/index.ts` as the public API.
+The template supplies React source for 22 portable components. Each component has a descriptor, a source module, a README and a default-exported example per declared variant. The 48 examples include native controls with editable state, a modal with focus management and a navigable shell. Use the named values and types from `components/index.ts` as the public API.
 
 ## Install in a portable project
 
-1. Use the target project's pinned design-system mirror. The template reads `design-system/tokens.css`, its local fonts and `design-system/components/bundle.css`. The editor's 106-file reference export lacks the derived token stylesheet. Preserve both the reference and the catalog lock.
+1. Use the target project's pinned design system. The template reads `design-system/tokens.css`, its local fonts and `design-system/components/bundle.css`. Preserve the project's design-system files and catalog lock.
 2. From the editor checkout, set `project` to the target portable project root (the directory with `design.manifest.json`). For an empty component library, copy the complete tree with the command below. For an existing library, compare file paths, component IDs, example IDs and existing barrel exports first. Merge named exports and reconcile collisions with the owner of the target project. Existing IDs may already anchor review history.
 
    ```sh
@@ -27,7 +27,6 @@ Each variant name below is the basename of its TSX file under the component’s 
 | [Card](components/card/README.md) | sm, md |
 | [Composer](components/composer/README.md) | default, compact |
 | [HelpraLogo](components/helpra-logo/README.md) | default, compact |
-| [HelpraMascot](components/helpra-mascot/README.md) | default, thinking, loading |
 | [Input](components/input/README.md) | default, invalid |
 | [MetricGrid](components/metric-grid/README.md) | default |
 | [Modal](components/modal/README.md) | default |
@@ -46,11 +45,9 @@ Each variant name below is the basename of its TSX file under the component’s 
 
 ## Source and scope
 
-- Adapted from the Business UI source: AppShell, AppState, Badge, Button, Card, HelpraLogo, Input, MetricGrid, Modal, PanelResizeHandle, ProfileAvatar, Select, ShellNavIconGraphic, StatusBadge, Table and Tabs. Form IDs, field messages, class composition, brand geometry and resize logic live inside the portable library. The scrollbar is a separate shell-local module.
-- Implemented from the design-system markup, styles and documented props: Composer, HelpraMascot, RowCard, Skeleton, StepIndicator, Textarea and Window. The template uses the pinned CSS and local Inter files. The provider JavaScript bundle, its React globals, demo bootstrap and Business CSS entrypoint are excluded. Cover is a reference page outside the component manifest.
+- Form IDs, field messages, class composition, brand geometry and resize logic live inside the portable library. The scrollbar is a separate shell-local module. The template uses the project's pinned CSS and local Inter files.
 - AppShell takes navigation items or sections, active ID, profile content and selection callbacks from its caller. The example owns its selection in React state. Resizing, focus, narrow-screen layout and scrolling are local UI behavior. The theme action appears when the caller supplies a callback or a custom action. The preview owner controls the document theme.
-- The library omits the Business workspace navigation factory, fixed destination IDs, badge map and ID validator. Nav controls call back with an opaque ID. Routing, unread policy, tenant/account context, authorization, session state, telemetry, storage, clipboard, external link handling and backend clients are outside this API.
-- The native shell follows the source package's flat/grouped navigation and the canonical navigation icon set. Additional design-bundle APIs such as custom title icons, explicit drawer selection, mobile bar actions, unread marks, page context actions and the global context-menu provider are outside this port. Resize hooks are implementation details. The standalone tooltip, form feedback, theme toggle and date/time picker utilities in the provider declarations are outside the 23 manifest entries. Composer sends to its callback. Delivery, attachments and recipient/channel selection belong to its consumer. Status and permission components display caller-provided state.
+- Navigation controls call back with an opaque ID. The caller owns routing and application state. The shell supports flat and grouped navigation with the canonical icon set. The Composer reports sent text to its consumer. Status and permission components display caller-provided state.
 - Source descriptors are `mapped`. Example-to-source usage evidence applies to the saved native project. Imported HTML screens retain their original provenance.
 
 ## Acceptance with Backend A4

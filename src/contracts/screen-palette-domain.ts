@@ -40,8 +40,6 @@ function settingSwitch(checked: boolean): ScreenPaletteItem {
   };
 }
 
-// Navigation, settings and chat follow the compact Business KB record with its chat open.
-// The data grid follows the catalogue's Business KB «Товары» table.
 export const screenPaletteDomain: readonly ScreenPaletteItem[] = [
   {
     id: 'helpra.sidebar-layout', label: 'Экран с боковой навигацией',
@@ -72,7 +70,7 @@ export const screenPaletteDomain: readonly ScreenPaletteItem[] = [
   {
     id: 'helpra.chat', label: 'Область чата',
     parts: ['<section class="hd-screen-chat"><h2>', '</h2><div class="hd-screen-chat__messages">', '</div>', '</section>'],
-    slots: [text('Заголовок', 'Чат с Helpra'), contents('Сообщения'), contents('Композер')],
+    slots: [text('Заголовок', 'Чат'), contents('Сообщения'), contents('Композер')],
   },
   {
     id: 'helpra.chat-message-outgoing', label: 'Исходящее сообщение',

@@ -103,7 +103,7 @@
   background: var(--amber);
 }
 .thread-status.resolved {
-  background: var(--hw-green);
+  background: var(--editor-success);
 }
 .load-comments {
   margin: 12px 16px;

@@ -1,5 +1,4 @@
 import { Details } from "@helpra/ui/primitives";
-import { currentLanguage } from "../workbenchI18n.js";
 import { localized } from "../localizedCopy.js";
 import { useMemo, useState } from "react";
 import { SCREEN_CONSTANTS_PATH } from "../../contracts/screen-constants.js";
@@ -19,8 +18,8 @@ import type { ScreenConstantsState } from "./useScreenConstants.js";
 import "./screen-constants.css";
 
 const pageSize = 30;
-const buildCommand = "npm exec -- tsx scripts/build-component-screens.mts";
-const syncCommand = "npm exec -- tsx scripts/share-screen-library.mts sync";
+const buildCommand = 'npx -y @helpra/design build-screens "$PROJECT_DIR"';
+const validateCommand = "npx -y @helpra/design call design_validate --input validate.json";
 const scopes = [
   { value: "main", get label() { return localized("Основные"); } },
   { value: "archive", get label() { return localized("Архивные"); } },
@@ -41,14 +40,10 @@ function ScreenConstantSource({ onCopy }: {
 }) {
   return (
     <Details className="screen-constant-source" summary={localized("Как изменить константы")}>
-      <p>{localized("Меняйте основные значения строками CSS. Связанные варианты обновятся при пересборке. Запускайте команды из каталога Helpra Design, подставив свои пути.")}</p>
-      <h3>{currentLanguage() === "ru" ? "Общая библиотека компонентов" : "Shared component library"}</h3>
-      <p>{localized("Измените") + " "}<code>shared-library/{SCREEN_CONSTANTS_PATH}</code> {localized("в каталоге набора. Синхронизация обновит и пересоберёт все три проекта.")}</p>
-      <SystemValue value={localized("%1 \"/путь/к/набору\" --apply", syncCommand)} label={localized("команду синхронизации")} onCopy={onCopy} />
-      <h3>{localized("Отдельный переносимый проект")}</h3>
-      <p>{localized("Измените") + " "}<code>{SCREEN_CONSTANTS_PATH}</code> {localized("в рабочей копии проекта и пересоберите HTML и CSS.")}</p>
-      <SystemValue value={localized("%1 \"/путь/к/проекту\"", buildCommand)} label={localized("команду пересборки")} onCopy={onCopy} />
-      <p>{localized("Добавьте") + " "}<code>--check</code> {localized("для проверки актуальности файлов. Затем откройте рабочую копию в редакторе.")}</p>
+      <p>{localized("Измените") + " "}<code>{SCREEN_CONSTANTS_PATH}</code> {localized("в рабочей копии проекта. Задайте PROJECT_DIR путём к этой копии.")}</p>
+      <SystemValue value={buildCommand} label={localized("команду сборки")} onCopy={onCopy} />
+      <p>{localized("В validate.json укажите ID рабочей копии и новую ревизию проекта.")}</p>
+      <SystemValue value={validateCommand} label={localized("команду проверки")} onCopy={onCopy} />
     </Details>
   );
 }

@@ -13,6 +13,7 @@ import { getTopology } from '../../src/project/format.js';
 import { publicScreenPoolPath, readScreenPool } from '../../src/project/screen-definitions.js';
 import { createWorkspaceService } from '../../src/project/workspace.js';
 import type { TopologyInput } from '../../src/contracts/project.js';
+import { privateReleaseMaterial } from '../fixtures/public-release.js';
 
 const run = promisify(execFile);
 const builder = fileURLToPath(new URL('../../scripts/build-component-screens.mts', import.meta.url));
@@ -37,6 +38,8 @@ it('seeds shared constants and rebuilds newly authored screens when they change'
     const reader = await workspace.openSnapshot(project.workingCopyId, undefined);
     const registry = await reader.readFile(SCREEN_CONSTANTS_PATH);
     const constants = parseScreenConstants(JSON.parse(registry.content));
+    expect(constants['size.message-column-max-width']).toBe('760px');
+    expect(registry.content).not.toMatch(privateReleaseMaterial);
     const pool = await reader.readFile(publicScreenPoolPath);
     expect(pool.content).toContain('[[hd-token:shadow.lift.light]]');
     expect(pool.content).toContain('[[hd-token:shadow.lift.dark]]');

@@ -165,12 +165,9 @@ test("published viewer keeps live inspection and reads while all mutation paths 
     page.getByRole("heading", { name: "Опубликованные проекты", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".recent-list>button")).toHaveCount(2);
-  await expect(page.locator(".recent-list")).toContainText(
-    "Business · example-org/design-assets dev · bbbbbbbbbbbb · Актуально",
-  );
-  await expect(page.locator(".recent-list")).toContainText(
-    "Works · example-org/design-assets dev · bbbbbbbbbbbb · Актуально",
-  );
+  await expect(page.locator(".recent-list>button small").filter({
+    hasText: "Источник публикации · example-org/design-assets dev · bbbbbbbbbbbb · Актуально",
+  })).toHaveCount(2);
   for (const name of ["Новый проект", "Открыть папку", "Клонировать"])
     await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
       0,
@@ -178,7 +175,7 @@ test("published viewer keeps live inspection and reads while all mutation paths 
   await screenshot(page, info, "published-project-picker");
   await page
     .locator(".recent-list>button")
-    .filter({ hasText: "Business" })
+    .filter({ hasText: "Primary" })
     .click();
   const frame = page.frameLocator("article.artboard.active iframe");
   await expect(
@@ -409,7 +406,7 @@ test("published viewer keeps live inspection and reads while all mutation paths 
   await projectAction(page, "Все проекты");
   await page
     .locator(".recent-list>button")
-    .filter({ hasText: "Works" })
+    .filter({ hasText: "Secondary" })
     .click();
   await expect(
     page
@@ -419,7 +416,7 @@ test("published viewer keeps live inspection and reads while all mutation paths 
   ).toBeVisible();
   await page.getByTitle("Действия проекта", { exact: true }).click();
   await expect(page.locator(".project-menu")).toContainText(
-    "Works · example-org/design-assets dev · bbbbbbbbbbbb · Актуально",
+    "Источник публикации · example-org/design-assets dev · bbbbbbbbbbbb · Актуально",
   );
   await screenshot(page, info, "published-works-git");
   await page.getByTitle("Действия проекта", { exact: true }).click();

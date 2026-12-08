@@ -11,6 +11,7 @@ import { ApiError } from '../ApiError.js';
 import { deliveryIntentSchema } from '../commentDeliveryFailures.js';
 import { commentPoolStore } from '../commentPoolState.js';
 import { commentSaveTimeoutMs } from '../commentDeadline.js';
+import { approvalCommentPath } from '../agentDeliveryRoutes.js';
 
 export const approvalMutationSchema = z.object({
   workingCopyId: z.string(), previousRevision: revisionSchema, contentRevision: revisionSchema,
@@ -157,10 +158,9 @@ async function saveRecordedApproval(client: DesignClient, scope: string, saved: 
 
 async function materialize(client: DesignClient, copy: string, scope: string, item: Extract<ApprovalHandoff, { phase: 'materializing' }>) {
   const { artboardId, operationId, request } = item;
-  const path = '/api/working-copies/' + encodeURIComponent(copy) + '/artboards/' + encodeURIComponent(artboardId) + '/approval-comment';
   let comment: z.infer<typeof approvalCommentResultSchema>;
   try {
-    comment = await client.requestJson(path, { method: 'POST', body: request }, approvalCommentResultSchema);
+    comment = await client.requestJson(approvalCommentPath(copy, artboardId), { method: 'POST', body: request }, approvalCommentResultSchema);
   } catch (error) {
     recordSupersession(scope, item, error);
     throw error;

@@ -8,15 +8,16 @@ import { loadProject } from '../../src/project/format.js';
 import { hashBytes } from '../../src/project/paths.js';
 import { treeMembers } from '../../src/publication/digests.js';
 import { validateStorePublication } from '../../src/publication/validate-store.js';
-import { NATIVE_CATALOGS } from '../../src/publication/store.constants.js';
+import { CATALOG_DIRECTORY, NATIVE_CATALOGS } from '../../src/publication/store.constants.js';
 import type { PublicationStatus, CatalogId } from '../../src/contracts/publication.types.js';
 import type { ServerConfiguration } from '../../src/service/server-config.types.js';
 const run = promisify(execFile);
 export async function serverFixture(prepare?: (root: string, catalog: CatalogId) => Promise<void>) {
  const directory = await mkdtemp(path.join(tmpdir(), 'helpra-published-'));
  const storeRoot = path.join(directory, 'store'); await mkdir(storeRoot);
- const roots = { business: path.join(storeRoot, 'design-catalog/business'), works: path.join(storeRoot, 'design-catalog/works') };
- for (const catalog of ['business', 'works'] as const) {
+ const catalogIds = ['business', 'works'] as const;
+ const roots = { business: path.join(storeRoot, CATALOG_DIRECTORY, 'business'), works: path.join(storeRoot, CATALOG_DIRECTORY, 'works') };
+ for (const catalog of catalogIds) {
   const root = roots[catalog]; await createDemoProject(root);
   await writeFile(path.join(root, 'src/coverage-samples.html'), '<!doctype html><title>Static publication fixture</title>');
   const manifest = JSON.parse(await readFile(path.join(root, 'design.manifest.json'), 'utf8')) as Record<string, unknown>;
@@ -33,9 +34,10 @@ export async function serverFixture(prepare?: (root: string, catalog: CatalogId)
  }
  await cp(path.join(roots.business, 'design-system'), path.join(storeRoot, 'design-system'), { recursive: true });
  await cp(path.join(process.cwd(), 'skills/helpra-design'), path.join(storeRoot, 'design-catalog/skills/helpra-design'), { recursive: true });
- await writeFile(path.join(storeRoot, '.gitignore'), 'design-catalog/business/.system/\ndesign-catalog/business/exports/\ndesign-catalog/works/.system/\ndesign-catalog/works/exports/\n');
+ const ignored = catalogIds.flatMap(id => [`${id}/.system/\n`, `${id}/exports/\n`]);
+ await writeFile(path.join(storeRoot, '.gitignore'), ignored.map(relative => `${CATALOG_DIRECTORY}/${relative}`).join(''));
  await writeFile(path.join(storeRoot, 'README.md'), 'Synthetic common Artifacts checkout');
- await writeFile(path.join(storeRoot, 'design-catalog/.gitignore'), 'business/.system/\nbusiness/exports/\nworks/.system/\nworks/exports/\n');
+ await writeFile(path.join(storeRoot, CATALOG_DIRECTORY, '.gitignore'), ignored.join(''));
  await writeFile(path.join(storeRoot, 'design-system/.gitlab-ci.yml'), 'stages: [validate]\n');
  const git = async (...args: string[]) => (await run('git', ['-C', storeRoot, ...args])).stdout.trim();
  await git('init', '-b', 'dev'); await git('add', '.');

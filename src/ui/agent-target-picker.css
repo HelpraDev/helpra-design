@@ -269,7 +269,7 @@
 }
 .ide-status-dot-btn .service-dot { width: 8px; height: 8px; }
 @media (forced-colors: none) {
-  .agent-delivery-picker .ide-status-dot-btn .service-dot.detected { background: var(--hw-green); }
+  .agent-delivery-picker .ide-status-dot-btn .service-dot.detected { background: var(--editor-success); }
 }
 :root .service-dot.loading { background: var(--text-muted); }
 :root[data-theme="light"] .service-dot.offline { background: var(--red); }

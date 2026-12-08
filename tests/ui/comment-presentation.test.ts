@@ -20,9 +20,9 @@ test.each([' You ', 'you', 'Вы', 'вЫ', 'Ｙｏｕ', ' y\u200bou ', 'В\u00a0
 });
 
 test('ignores submitted identity for a human and preserves normalized display names for an agent', () => {
-  const fields = { author: 'agent', authorType: 'agent', role: 'agent', authorName: '  👩‍💻 Helpra\t Works  ' } as const;
+  const fields = { author: 'agent', authorType: 'agent', role: 'agent', authorName: '  👩‍💻 Sample\t Project  ' } as const;
   expect(commentAttribution(fields, 'human')).toEqual({ author: 'human' });
-  expect(commentAttribution(fields, 'agent')).toEqual({ author: 'agent', authorName: '👩‍💻 Helpra Works' });
+  expect(commentAttribution(fields, 'agent')).toEqual({ author: 'agent', authorName: '👩‍💻 Sample Project' });
   expect(commentAuthorInitial({ ...commentAttribution(fields, 'agent'), id: 'reply', body: '', createdAt: '2026-12-01T00:00:00.000Z' })).toBe('👩‍💻');
 });
 
@@ -41,11 +41,11 @@ describe('closed discussion count', () => {
 test('names agents and localizes fallbacks and ownership independently of edit permissions', () => {
   const message = { id: 'message', body: 'Reply', createdAt: '2026-12-01T00:00:00.000Z' };
   const legacy = threadCoreSchema.shape.messages.parse([
-    { ...message, author: 'human', authorType: 'agent', agentName: 'Helpra Works Designer' },
+    { ...message, author: 'human', authorType: 'agent', agentName: 'Sample Designer' },
     { ...message, role: 'agent' },
     { ...message, author: 'agent', authorName: 'You' },
     { ...message, author: 'human', isOwn: false, editable: true },
     { ...message, author: 'human', isOwn: true },
   ]);
-  expect(legacy.map(commentAuthor)).toEqual(['Helpra Works Designer', 'Агент', 'Агент', 'Пользователь', 'Вы']);
+  expect(legacy.map(commentAuthor)).toEqual(['Sample Designer', 'Агент', 'Агент', 'Пользователь', 'Вы']);
 });

@@ -4,6 +4,18 @@ import { parseScreenConstants, parseScreenStylesheet, resolveScreenConstants, sc
 import { defaultScreenConstants } from '../../src/contracts/screen-palette-constants.js';
 
 describe('portable screen constants', () => {
+  it('resolves both message width names without changing the stored keys or values', () => {
+    const current = 'size.message-column-max-width';
+    const legacy = ['size.works', 'chat', 'max-width'].join('-');
+    const read = (id: string, constants: Record<string, string>) => resolveScreenConstants(`[[hd-token:${id}]]`, parseScreenConstants(constants));
+    expect(read(current, { [legacy]: '720px' })).toBe('720px');
+    expect(read(legacy, { [current]: '760px' })).toBe('760px');
+    const both = { [current]: '760px', [legacy]: '720px' };
+    expect(read(legacy, both)).toBe('720px');
+    expect(read(current, both)).toBe('760px');
+    expect(Object.keys(parseScreenConstants({ [legacy]: '720px' }))).toEqual([legacy]);
+    expect(() => read(current, { [legacy]: `[[hd-token:${current}]]` })).toThrow(/Цикл/);
+  });
   it('substitutes an alias and keeps literal CSS formatting', () => {
     const tokens = parseScreenConstants({ 'shadow.tight.light': '0 1px 2px #0001', 'shadow.card.light': '[[hd-token:shadow.tight.light]]' });
     expect(resolveScreenConstants('.card { box-shadow: [[hd-token:shadow.card.light]]; }', tokens)).toBe('.card { box-shadow: 0 1px 2px #0001; }');

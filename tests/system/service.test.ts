@@ -43,6 +43,7 @@ describe('shared design service', () => {
 
   it('metadata reads the selected saved revision and preserves failed token diagnostics', async () => {
     const original = await design.getSystem(workingCopyId);
+    await workspace.ensureSnapshot(workingCopyId, original.contentRevision);
     const file = await workspace.readFile(workingCopyId, 'design-system/tokens/semantic.light.tokens.json');
     await writeFile(path.join(root, file.path), '{broken json');
     const historical = await design.getSystem(workingCopyId, original.contentRevision, 'metadata');

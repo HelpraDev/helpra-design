@@ -336,6 +336,7 @@ export const localizedCopyEditor = {
   "Проверка устарела": "Check out of date",
   "Ошибка обновления": "Update failed",
   "Статус публикации недоступен": "Publication status unavailable",
+  "Источник публикации": "Publication source",
   "Ревизия публикации не совпадает с исходниками": "The published revision differs from the source",
   "Проверено %1": "Checked %1",
   "Ревизия проекта изменилась. Повторите поиск повторов.": "The project revision changed. Search for repeated structures again.",

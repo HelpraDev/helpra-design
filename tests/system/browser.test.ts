@@ -24,21 +24,30 @@ describe('saved system browser and isolated provider previews', () => {
  };
  beforeAll(async () => {
   directory = await mkdtemp(path.join(tmpdir(), 'helpra-system-browser-')); root = path.join(directory, 'project'); await createDemoProject(root);
-  await cp(process.env.HELPRA_SYSTEM_TEST_MIRROR ?? path.join(process.cwd(), 'design-system/helpra'), path.join(root, 'design-system'), { recursive: true });
-  if (!process.env.HELPRA_SYSTEM_TEST_MIRROR) await writeFile(path.join(root, 'design-system/tokens.css'), '/* Synthetic fixture CSS; no visual fidelity claim. */');
+  const system = path.join(root, 'design-system');
+  const mirror = process.env.HELPRA_SYSTEM_TEST_MIRROR;
+  if (mirror) {
+   await cp(mirror, system, { recursive: true });
+  } else {
+   await cp('tests/fixtures/provider-preview', system, { recursive: true });
+   await cp('design-system/helpra/tokens.json', path.join(system, 'tokens.json'));
+   await cp(path.join(root, 'assets/fonts/inter-latin-wght-normal.woff2'), path.join(system, 'fonts/inter-latin-wght-normal.woff2'));
+   await cp(path.join(root, 'assets/helpra-mark.svg'), path.join(system, 'assets/Logos/helpra-mark.svg'));
+   await writeFile(path.join(system, 'tokens.css'), '/* Synthetic fixture CSS; no visual fidelity claim. */');
+  }
   service = await createService({ stateDir: path.join(directory, 'state'), loopbackAutoAuth: false });
   const context = await service.workspace.openProject({ rootPath: root }); workingCopyId = context.workingCopyId; contentRevision = context.contentRevision;
   await service.workspace.ensureSnapshot(workingCopyId, contentRevision);
  });
  afterAll(async () => { await service?.close(); if (directory) await rm(directory, { recursive: true, force: true }); });
- test('default API stays legacy; original tokens, inventory and unlisted Cover remain available', async () => {
+ test('default API stays legacy; saved tokens, inventory and unlisted Cover remain available', async () => {
   expect(await service.operations.execute('design_get_system', { workingCopyId }, actor)).toMatchObject({ ok: true, data: { system: { id: 'system-helpra' }, tokenBuild: { light: {} } } });
   const result = await call({ kind: 'catalog' }); if (result.browser.kind !== 'catalog') throw new Error('Wrong selector');
   expect(result.browser.tokens?.data).toEqual(JSON.parse(await readFile(path.join(root, 'design-system/tokens.json'), 'utf8')));
   const manifest = JSON.parse(await readFile(path.join(root, 'design-system/manifest.json'), 'utf8')) as { components: unknown[] };
-  expect(result.browser.manifest?.data).toEqual(manifest); expect(manifest.components).toHaveLength(23);
+  expect(result.browser.manifest?.data).toEqual(manifest);
   expect(result.browser.files.map(({ path, hash, size }) => ({ path, hash, size }))).toEqual(await treeMembers(root, 'design-system'));
-  expect(result.browser.previews).toHaveLength(24);
+  if (!process.env.HELPRA_SYSTEM_TEST_MIRROR) expect(result.browser.previews).toHaveLength(2);
   expect(result.browser.previews.find(preview => preview.name === 'Cover')).toMatchObject({ listed: false, width: 960 });
   expect(result.browser.previews.find(preview => preview.name === 'Button')).toMatchObject({ listed: true, width: 880, height: 76 });
   expect(result.browser.files.some(file => file.mimeType === 'font/woff2')).toBe(true);

@@ -1,6 +1,6 @@
 # Helpra Design interface
 
-The editor follows the current Helpra design system supplied with the project. The public reference package is available at `design-system/helpra/`; its actual `tokens.json` values take precedence over older Overview tables. The editor has no runtime dependency on another product repository or the export's React runtime.
+The editor follows the Helpra design system. Its bundled [palette](../design-system/helpra/tokens.json) defines the screen token values. Portable projects supply their own design-system files and preview runtime.
 
 The editor uses the dark background `#202020`, window `#2c2c2c`, cards `#3c3c3c`, fields `#383838`, line `#454545` and copper brand `#d37451`. Window, card, control and detail radii follow the supplied 17/13/8/6px hierarchy. Navigation rows, selected rows, tabs, content panels and typed text fields stay flat. Filled actions use the exact short Helpra lift shadow; the user's correction explicitly rejects broad dark halos.
 

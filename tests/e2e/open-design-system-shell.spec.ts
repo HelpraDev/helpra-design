@@ -17,7 +17,8 @@ async function expectTransparentControl(control: Locator): Promise<void> {
 }
 
 async function createRichHelpraDs(targetDir: string, seedProjectDir: string): Promise<void> {
-  await cp(path.join(repoRoot, 'design-system/helpra'), targetDir, { recursive: true });
+  await mkdir(targetDir, { recursive: true });
+  await cp(path.join(repoRoot, 'design-system/helpra/tokens.json'), path.join(targetDir, 'tokens.json'));
   await cp(path.join(seedProjectDir, 'design-system/tokens'), path.join(targetDir, 'tokens'), {
     recursive: true,
   });
@@ -31,7 +32,6 @@ async function createRichHelpraDs(targetDir: string, seedProjectDir: string): Pr
   systemJson.name = 'Helpra DS';
   systemJson.extensions = {
     canonical: {
-      manifest: 'design-system/manifest.json',
       tokens: 'design-system/tokens.json',
     },
   };

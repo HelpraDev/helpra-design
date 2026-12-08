@@ -1,0 +1,26 @@
+:root {
+  color-scheme: light;
+  --preview-accent: #984b32;
+  --preview-ink: #252323;
+  --preview-surface: #f4ede5;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --preview-accent: #a45c40;
+  --preview-ink: #ece6df;
+  --preview-surface: #33302e;
+}
+
+.helpra-button {
+  background: var(--preview-surface);
+  color: var(--preview-ink);
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  padding: 6px 12px;
+}
+
+.helpra-button--primary { background: var(--preview-accent); color: white; }
+.helpra-button--ghost { background: transparent; }
+.helpra-button:disabled { opacity: 0.55; }

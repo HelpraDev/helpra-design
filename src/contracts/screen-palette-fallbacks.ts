@@ -2,7 +2,6 @@ import type { ScreenConstants } from './screen-constants.js';
 
 // Public palette roles without a matching value in the pinned token set.
 export const screenPaletteFallbacks = {
-  // Business owner canon: tokens.css light, outgoing-message.css dark. The Business mirror also pins a darker panel-strong.
   'color.bubble-out-bg.light': '#ecd5c7',
   'color.bubble-out-ink.light': '#4d3a30',
   'color.bubble-out-bg.dark': '#5a4035',

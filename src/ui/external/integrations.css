@@ -19,7 +19,7 @@
 .git-profile-actions, .git-profile-status { display: flex; align-items: center; gap: var(--space-1); }
 .git-profile-status { gap: var(--space-2); }
 .git-profile-status > span { display: inline-flex; }
-.git-verified { color: var(--hw-green); }
+.git-verified { color: var(--editor-success); }
 .git-profiles > :is(.account-muted, .account-error):not(:first-child) { margin-top: var(--space-2); }
 
 .smtp-settings { margin-top: calc(var(--space-6) + var(--space-5)); }

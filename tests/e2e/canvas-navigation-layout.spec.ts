@@ -31,7 +31,7 @@ for (const theme of ['dark', 'light'] as const) {
         ],
       }, applySchema.extend({ steps: z.tuple([z.tuple([z.object({ id: z.string() })]), z.unknown()]) }));
       const { contentRevision: revision } = await design.client.operation('design_update_project', {
-        workingCopyId, expectedRevision: pageRevision, name: 'Helpra Works',
+        workingCopyId, expectedRevision: pageRevision, name: 'Sample Project',
       }, applySchema.pick({ contentRevision: true }));
       const url = `${design.controlOrigin}/?${new URLSearchParams({ workingCopyId, canvasId, pageId: created.id })}`;
       await setCanvasPreferences(page, theme, language);

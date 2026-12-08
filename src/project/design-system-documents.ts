@@ -13,7 +13,7 @@ import { admitSystemBrowserMembers, SYSTEM_BROWSER_JSON_BYTES } from '../system/
 import { frontmatterEnd } from '../shared/markdown-frontmatter.js';
 
 const isReadme = (file: string) => file.toLowerCase() === 'readme.md';
-const topLevelDocs = ['README.md', 'calm-style.md', 'patterns.md', 'rules/owner-canon.md', 'INTEGRATION.md', 'widget.md'];
+const topLevelDocs = ['README.md', 'calm-style.md', 'patterns.md', 'rules/owner-canon.md', 'INTEGRATION.md'];
 const OVERVIEW_DOCUMENT_BUDGET = 192 * 1024;
 
 export function applyTextHunks(content: string, hunks: z.infer<typeof dsTextHunkSchema>[], maxBytes: number): string {

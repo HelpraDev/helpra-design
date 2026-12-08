@@ -8,7 +8,7 @@
 
 @media (forced-colors: none) {
   .ide-status-dot-btn[data-connection-picker] .service-dot.detected {
-    background: var(--hw-green);
+    background: var(--editor-success);
   }
 }
 
@@ -105,7 +105,7 @@
   flex: 0 0 7px;
   height: 7px;
   border-radius: var(--radius-pill);
-  background: var(--hw-green);
+  background: var(--editor-success);
 }
 
 .connection-picker-dot:is([data-state="busy"], [data-state="waiting-input"]) {

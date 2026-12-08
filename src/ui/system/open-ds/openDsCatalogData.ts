@@ -25,8 +25,13 @@ import {
 
 export * from "./openDsTokenSpecs.js";
 
-// Fingerprint of the preserved design-system/helpra/tokens.json reference.
-const bundledHelpraTokensHash = "sha256:bc645e174ce0f089fcbb544d330a8c8de7a8f0086b4fd6658e1212d98649d2c8";
+// The bundled palette and its earlier revisions both use the editor's calm focus defaults.
+const bundledHelpraTokenHashes = new Set([
+  "sha256:d7cdce6339097b4e3e37e8d3e38b1d9f964474756bc30232036eb33f8be6b124",
+  "sha256:5307ef1c48f46c07f888216ac70763a78e6008c79a29720e93612ab4e2b7f260",
+  "sha256:c7625c6c72bb70cd43bfb87555294ef64fc1d2b730f340707ba46426b2fdf74c",
+  "sha256:bc645e174ce0f089fcbb544d330a8c8de7a8f0086b4fd6658e1212d98649d2c8",
+]);
 
 export interface OpenDsTheme {
   id: string;
@@ -211,7 +216,7 @@ export function resolveOpenDsTokenState(
 
   // Layer 2: canonical tokens.json (if present)
   if (catalog.tokens?.data) {
-    const bundledDefaults = catalog.tokens.hash === bundledHelpraTokensHash;
+    const bundledDefaults = bundledHelpraTokenHashes.has(catalog.tokens.hash);
     const allTokens = new Map(groups.flatMap((g) => g.tokens.map((t) => [t.name, t] as const)));
     for (const token of canonicalColors) {
       const name = normalizeTokenSegment(token.name);

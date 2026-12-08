@@ -22,7 +22,7 @@ describe('saved native library and editor icons', () => {
   h = await renderHarness(async root => {
    await cp(nativeComponents, path.join(root, 'components'), { recursive: true });
    await mkdir(path.join(root, 'design-system/components'));
-   await cp('design-system/helpra/components/bundle.css', path.join(root, 'design-system/components/bundle.css'));
+   await cp('tests/fixtures/native-component-styles.css', path.join(root, 'design-system/components/bundle.css'));
    await writeFile(path.join(root, 'design-system/tokens.css'), ':root { color-scheme: light dark }');
    for (const name of ['lucide-react', '@helpra/ui', 'react']) {
     const shadow = path.join(root, 'node_modules', name);

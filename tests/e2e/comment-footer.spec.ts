@@ -95,7 +95,7 @@ async function expectDot(page: Page, card: Locator, label: string, target: strin
   await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
   await expect(trigger).toHaveAttribute('data-tooltip', target);
   await expect(dot).toHaveCSS('width', '8px');
-  const token = connected ? '--hw-green' : '--red';
+  const token = connected ? '--editor-success' : '--red';
   await expect(dot).toHaveCSS('background-color', await dot.evaluate((element, tokenName) => {
     const probe = document.createElement('span');
     probe.style.color = 'var(' + tokenName + ')';

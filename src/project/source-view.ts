@@ -5,22 +5,28 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { DesignError, revisionSchema } from '../contracts/common.js';
 import { atomicProjectWrite, isMissing, resolveProjectPath } from './paths.js';
 
-const viewFile = '.system/local/source-view';
+export const sourceViewPath = '.system/local/source-view';
+const liveView = /^[a-f0-9-]{36}$/u;
+
+export function newSourceView({ pending = false } = {}): string {
+  const identity = randomUUID();
+  return pending ? `pending:${identity}` : identity;
+}
 
 // Each change of view has a distinct identity, including a rollback to live source.
 export async function publishSourceView(root: string, savedRevision?: string) {
-  await atomicProjectWrite(root, viewFile, savedRevision ?? randomUUID(), true);
+  await atomicProjectWrite(root, sourceViewPath, savedRevision ?? newSourceView(), true);
 }
 
 /** A short metadata write can defer live readers without creating a full snapshot. */
 export async function deferLiveSourceView(root: string): Promise<void> {
-  await atomicProjectWrite(root, viewFile, `pending:${randomUUID()}`, true);
+  await atomicProjectWrite(root, sourceViewPath, newSourceView({ pending: true }), true);
 }
 
 async function readView(root: string) {
   let handle;
   try {
-    const path = await resolveProjectPath(root, viewFile, { internal: true });
+    const path = await resolveProjectPath(root, sourceViewPath, { internal: true });
     handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error) { if (isMissing(error)) return; throw error; }
   try {
@@ -28,6 +34,13 @@ async function readView(root: string) {
     if (!info.isFile() || info.size > 100) throw new DesignError('source_conflict', 'Invalid canonical read view');
     return await handle.readFile('utf8');
   } finally { await handle.close(); }
+}
+
+export async function requireLiveSourceView(root: string): Promise<void> {
+  const view = await readView(root);
+  if (view && !liveView.test(view)) {
+    throw new DesignError('writer_busy', 'A source transaction requires recovery before building screens');
+  }
 }
 
 /** During publication readers use the immutable before image. Retry a live read
@@ -42,7 +55,7 @@ export async function readSourceView<T>(root: string, live: (view: string | unde
       await delay(10);
       continue;
     }
-    if (view && !/^[a-f0-9-]{36}$/.test(view)) throw new DesignError('source_conflict', 'Invalid canonical read view');
+    if (view && !liveView.test(view)) throw new DesignError('source_conflict', 'Invalid canonical read view');
     let result: T;
     try { result = await live(view); }
     catch (error) {

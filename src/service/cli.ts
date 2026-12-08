@@ -29,6 +29,7 @@ const HELP = `Helpra Design local editor
   helpra-design open ROOT [--create] [--name NAME] [--design-system ID]
   helpra-design clone REPOSITORY DESTINATION [--branch NAME] [--design-subdir DIR]
   helpra-design design-systems list|register|clone|update|remove ...
+  helpra-design build-screens ROOT [--check] [--overwrite-preserved] [--state-dir DIR] [--design-system-root DIR]
   helpra-design context WORKING_COPY [--detail summary|system|topology|files]
   helpra-design approvals WORKING_COPY [--status s1,s2] [--canvas ID] [--page ID] [--search TEXT]
   helpra-design set-approval WORKING_COPY ARTBOARD_ID... --status pending_approval|in_progress|needs_rework|approved|none [--note TEXT] [--expected-revision REV]
@@ -93,6 +94,10 @@ function port(input: string | undefined): number | undefined {
 }
 
 export async function main(args = process.argv.slice(2)): Promise<void> {
+  if (args[0] === 'build-screens') {
+    const { buildScreensCommand } = await import('./cli/build-screens.js');
+    return buildScreensCommand(args.slice(1));
+  }
   if (args.includes('--help') || args.includes('-h') || args[0] === 'help') { process.stdout.write(HELP); return; }
   if (args[0] === 'skills') {
     const { runSkillsCommand } = await import('./cli/skill-command.js');

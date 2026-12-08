@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {applyChangesInputSchema} from '../../src/contracts/project.js';
 import { createDemoProject, createWorkspaceService, hashBytes, type ProjectWorkspace } from '../../src/project/index.js';
+import { acquireSourceLock } from '../../src/project/locks.js';
 
 let directory: string; let root: string; let workspace: ProjectWorkspace; let id: string;
 beforeEach(async () => { directory = await mkdtemp(path.join(os.tmpdir(), 'design-project-')); root = path.join(directory, 'demo'); await createDemoProject(root); workspace = await createWorkspaceService({ stateDir: path.join(directory, 'state'), watch: false }); id = (await workspace.openProject({ rootPath: root })).workingCopyId; });
@@ -140,7 +141,9 @@ describe('optimistic source transactions', () => {
   const before = await workspace.revision(id); const bytes = Buffer.from([0, 255, 1, 128]);
   const result = await workspace.applyFiles({ workingCopyId: id, operationId: 'binary', expectedRevision: before.contentRevision, changeScope: { kind: 'project' }, changes: [{ path: 'assets/data.bin', expectedHash: null, encoding: 'base64', content: bytes.toString('base64') }] });
   expect(Buffer.from(await workspace.readBytes(id, 'assets/data.bin', result.contentRevision))).toEqual(bytes);
-  await mkdir(path.join(root, '.system/local/source.lock')); await expect(edit('src/landing.html', 'x', 'locked')).rejects.toMatchObject({ code: 'writer_busy' });
+  const release = await acquireSourceLock(root);
+  try { await expect(edit('src/landing.html', 'x', 'locked')).rejects.toMatchObject({ code: 'writer_busy' }); }
+  finally { await release(); }
  });
 });
 describe('filesystem boundaries', () => {

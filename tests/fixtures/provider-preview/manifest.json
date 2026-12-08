@@ -1,0 +1,11 @@
+{
+  "manifestVersion": 3,
+  "name": "Provider preview fixture",
+  "namespace": "Helpra",
+  "components": [{ "name": "Button", "group": "Actions", "summary": "A native button." }],
+  "assetGroups": [{ "name": "Logos", "files": [{ "path": "assets/Logos/helpra-mark.svg" }] }],
+  "libraries": [
+    { "name": "react", "version": "18.3.1", "global": "React", "file": "components/lib/react.production.min.js" },
+    { "name": "react-dom", "version": "18.3.1", "global": "ReactDOM", "file": "components/lib/react-dom.production.min.js" }
+  ]
+}

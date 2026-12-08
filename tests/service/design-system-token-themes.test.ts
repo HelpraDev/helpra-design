@@ -10,6 +10,26 @@ import { resolveOpenDsTokenState } from '../../src/ui/system/open-ds/openDsCatal
 import { buildScopedTokenCss } from '../../src/ui/system/open-ds/useOpenDsPersistence.js';
 import { seedTokenEditingSystem } from './design-system-token-fixture.js';
 
+it.each([
+  'sha256:bc645e174ce0f089fcbb544d330a8c8de7a8f0086b4fd6658e1212d98649d2c8',
+  'sha256:c7625c6c72bb70cd43bfb87555294ef64fc1d2b730f340707ba46426b2fdf74c',
+  'sha256:5307ef1c48f46c07f888216ac70763a78e6008c79a29720e93612ab4e2b7f260',
+  'sha256:d7cdce6339097b4e3e37e8d3e38b1d9f964474756bc30232036eb33f8be6b124',
+])('keeps calm Open DS focus defaults for saved palette %s', hash => {
+  const catalog: SystemBrowserCatalog = {
+    kind: 'catalog', manifest: null, files: [], previews: [],
+    tokens: { path: 'design-system/tokens.json', hash, data: { color: { tokens: [
+      { name: 'focus-ring', value: { light: '#123456', dark: '#654321' } },
+      { name: 'accent', value: { light: '#935434', dark: '#C98663' } },
+    ] } } },
+  };
+  const state = resolveOpenDsTokenState(catalog, {});
+  expect(state.colors['focus-ring']).toEqual({ light: '#827873', dark: '#9e928b' });
+  expect(state.colors.accent).toEqual({ light: '#935434', dark: '#C98663' });
+  const overrides = resolveOpenDsTokenState(catalog, { tokensCss: ':root[data-theme="dark"] { --focus-ring: #506070; }' });
+  expect(overrides.colors['focus-ring']).toEqual({ light: '#827873', dark: '#506070' });
+});
+
 describe('themed design-system token editing', () => {
   let fixture: Awaited<ReturnType<typeof seedTokenEditingSystem>>;
   beforeEach(async () => { fixture = await seedTokenEditingSystem(); });

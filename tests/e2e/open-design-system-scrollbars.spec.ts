@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Locator } from '@playwright/test';
@@ -36,7 +36,17 @@ for (const theme of ['dark', 'light']) {
       const created = await service.operations.execute('design_create_design_system', { name: 'Helpra Reference', slug: 'system-helpra' },
         { kind: 'agent', trustedLocal: false });
       if (!created.ok) throw new Error(JSON.stringify(created.error));
-      await copyFile(new URL('../../design-system/helpra/README.md', import.meta.url), join(root, 'systems/system-helpra/README.md'));
+      await writeFile(join(root, 'systems/system-helpra/README.md'), [
+        '# Reference', '', '## Corner radii', '', '| Surface or component | Token | Radius |', '| --- | --- | --- |',
+        '| Section window or modal | `radius-window` | 17px |',
+        '| Message composer | `radius-composer` | 15px |',
+        '| Card, popover or floating menu | `radius-card` | 13px |',
+        '| Form field, primary action, navigation item or row in a selectable table | `radius-control` | 8px |',
+        '| Selected tab | `radius-tab` | 7px |',
+        '| Badge or counter | `radius-detail` | 6px |',
+        '| Message bubble tail | `radius-tail` | 4px |',
+        '| Avatar, toggle or status dot | `radius-pill` | 999px |', '',
+      ].join('\n'));
       await page.goto(service.controlOrigin);
       await page.getByRole('tab', { name: /Дизайн-системы/ }).click();
       await page.locator('.ds-catalog-main').filter({ hasText: 'Helpra Reference' }).click();

@@ -43,22 +43,24 @@ test("idle published list expires a failed check and refreshes pending, served a
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(design.controlOrigin);
-  await page.getByLabel("Ключ доступа", { exact: true }).fill(design.token);
-  await page.getByRole("button", { name: "Подключиться", exact: true }).click();
-  const recent = page.locator(".recent-list");
-  const business = recent.getByRole("button").filter({ hasText: "Business" });
-  const works = recent.getByRole("button").filter({ hasText: "Works" });
-  for (const row of [business, works]) await expect(row).toContainText("Актуально");
+  const recent = page.locator(".project-accordion-list");
+  const rows = ["Primary", "Secondary"].map(name =>
+    recent.getByRole("button", { name: new RegExp(`^${name} · published fixture`) }).locator(".project-row-date"),
+  );
+  for (const row of rows) {
+    await expect(row).toContainText("Источник публикации · example-org/design-assets dev");
+    await expect(row).toContainText("Актуально");
+  }
   expect(reads).toBe(1);
   await screenshot(page, info, "publication-picker-current");
 
   failRefresh = true;
   await page.clock.fastForward(15 * 60_000);
   await expect(page.getByRole("alert")).toContainText("Controlled publication refresh failure");
-  for (const row of [business, works]) await expect(row).toContainText("Актуально");
+  for (const row of rows) await expect(row).toContainText("Актуально");
   const readsAtBoundary = reads;
   await page.clock.fastForward(1);
-  for (const row of [business, works]) {
+  for (const row of rows) {
     await expect(row).toContainText("Проверка устарела");
     await expect(row).not.toContainText("Актуально");
     await expect(row).toContainText("bbbbbbbbbbbb");
@@ -76,7 +78,7 @@ test("idle published list expires a failed check and refreshes pending, served a
     publication.observedRevision = "c".repeat(40);
   }
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  for (const row of [business, works]) {
+  for (const row of rows) {
     await expect(row).toContainText("Ожидается обновление");
     await expect(row).toContainText("bbbbbbbbbbbb");
     await expect(row).not.toContainText("dev · cccccccccccc");
@@ -91,7 +93,7 @@ test("idle published list expires a failed check and refreshes pending, served a
     publication.freshness = "current";
   }
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  for (const row of [business, works]) {
+  for (const row of rows) {
     await expect(row).toContainText("Актуально");
     await expect(row).toContainText("dev · cccccccccccc");
   }
@@ -104,7 +106,7 @@ test("idle published list expires a failed check and refreshes pending, served a
   }
   const readsBeforeTimer = reads;
   await page.clock.fastForward(60_000);
-  for (const row of [business, works]) {
+  for (const row of rows) {
     await expect(row).toContainText("Ошибка обновления");
     await expect(row).toContainText("dev · cccccccccccc");
   }

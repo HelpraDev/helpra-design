@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
+import { editorUiCssPlugin } from "./scripts/editor-ui-css.js";
 
 const ZOD_JSON_SCHEMA_NOOP = fileURLToPath(new URL("./src/ui/zod-json-schema-noop.ts", import.meta.url));
 const ZOD_JSON_SCHEMA_IMPORT = /\/(?:json-schema-processors|to-json-schema|json-schema-generator)\.js$/;
@@ -23,7 +24,7 @@ function stripZodJsonSchema(): Plugin {
 export default defineConfig({
   base: "./",
   publicDir: false,
-  plugins: [stripZodJsonSchema()],
+  plugins: [stripZodJsonSchema(), editorUiCssPlugin()],
   resolve: {
     alias: [{
       find: "@helpra/ui/fonts",
@@ -31,6 +32,9 @@ export default defineConfig({
     }, {
       find: /^\.\/runtime-tooltip-tokens\.js$/,
       replacement: fileURLToPath(new URL("./src/render/runtime-tooltip-tokens.browser.ts", import.meta.url)),
+    }, {
+      find: /^\.\.?(?:\/agentDeliveryRoutes\.js)$/,
+      replacement: fileURLToPath(new URL("./src/sandbox/agentDeliveryRoutes.ts", import.meta.url)),
     }],
   },
   define: {

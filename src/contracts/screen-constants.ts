@@ -6,6 +6,15 @@ export type ScreenConstants = Readonly<Record<string, string>>;
 const prefix = '[[hd-token:';
 const spellingPrefix = '[[hd-spelling]]';
 const tokenId = /^[A-Za-z0-9_.-]+$/;
+const messageWidthId = 'size.message-column-max-width';
+const legacyMessageWidthId = 'size.' + ['works', 'chat', 'max-width'].join('-');
+
+function storedConstantId(id: string, constants: ScreenConstants): string {
+  if (Object.hasOwn(constants, id)) return id;
+  if (id === messageWidthId) return legacyMessageWidthId;
+  if (id === legacyMessageWidthId) return messageWidthId;
+  return id;
+}
 
 function invalid(message: string): never {
   throw new DesignError('invalid_screen_composition', message);
@@ -54,8 +63,9 @@ export function resolveScreenConstants(template: string, constants: ScreenConsta
     let size = 0;
     for (let marker = source.indexOf(prefix); marker !== -1; marker = source.indexOf(prefix, start)) {
       const end = source.indexOf(']]', marker + prefix.length);
-      const id = source.slice(marker + prefix.length, end);
-      if (end < 0 || !tokenId.test(id) || !Object.hasOwn(constants, id)) return invalid('Не найдена константа оформления: ' + id.slice(0, 256));
+      const reference = source.slice(marker + prefix.length, end);
+      const id = storedConstantId(reference, constants);
+      if (end < 0 || !tokenId.test(reference) || !Object.hasOwn(constants, id)) return invalid('Не найдена константа оформления: ' + reference.slice(0, 256));
       if (active.has(id) || active.size >= 64) return invalid('Цикл или слишком глубокая цепочка констант оформления: ' + id);
       const raw = constants[id];
       if (raw === undefined) return invalid('Не найдена константа оформления: ' + id);

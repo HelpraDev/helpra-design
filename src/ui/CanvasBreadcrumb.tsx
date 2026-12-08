@@ -18,7 +18,7 @@ export function CanvasBreadcrumb({ projectName, canvasName, pageName, annotation
     <FloatingPill surface="float" elevation="lift" className="canvas-breadcrumb"
       data-testid="canvas-breadcrumb" inert={hidden || undefined}>
       <Button variant="ghost" size="sm" className="canvas-breadcrumb-trigger" aria-label={t("canvasAndPage")}
-        title={annotationWarning} aria-description={annotationWarning}
+        data-tooltip={annotationWarning} aria-description={annotationWarning}
         aria-expanded={open} onClick={event => {
           if (event.detail < 2) onToggle(!open);
         }}>

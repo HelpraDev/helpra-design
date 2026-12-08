@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /**
  * A field's error line. With `reserve` the line keeps its height while there is no error, so an error that comes or
- * goes moves nothing below the field (docs/ui-style.md, the form rule).
+ * goes moves nothing below the field.
  */
 export function FieldErrorLine({ error, id, reserve }: { readonly error: ReactNode; readonly id: string; readonly reserve: boolean }) {
   if (error) {

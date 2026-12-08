@@ -345,9 +345,10 @@ test("starts inside the public editor and flies through the saved approval queue
   await expect(homePreview.getByRole("heading", { name: "Recent" })).toBeVisible();
   await home.getByRole("button", { name: "Play artboard" }).click();
   const player = page.getByTestId("fullscreen-play-overlay");
-  const liveHome = player.frameLocator("iframe");
+  const liveHome = player.frameLocator(".fullscreen-play-frame:not([inert]) iframe");
   const clickPreview = clickPreviewControl(page);
   await clickPreview(liveHome.getByRole("button", { name: "Switch to light theme" }));
+  await expect(liveHome.locator("html")).toHaveAttribute("data-theme", "light");
   await chooseLanguage(liveHome.getByRole("banner"), "Русский", clickPreview);
   await expect(liveHome.getByRole("heading", { name: "Ваши проекты" })).toBeVisible();
   await expect(liveHome.locator("html")).toHaveAttribute("data-theme", "light");

@@ -3,11 +3,11 @@ import type { OrcaCommand } from '../../src/service/agent/orca.js';
 import { DesignError } from '../../src/contracts/common.js';
 import { botSession } from './multi-orca.js';
 
-export const pd = 'Helpra Works PD';
+export const pd = 'Sample Product Desk';
 export const replacementPd = 'Replacement Product Desk';
-export const designer = 'Helpra Works Designer';
-export const frontend = 'Helpra Works Frontend';
-const project = 'repo::/workspace-fixture/common/design/projects/works';
+export const designer = 'Sample Designer';
+export const frontend = 'Sample Frontend';
+const project = 'repo::/workspace-fixture/projects/sample';
 const terminal = { paneKey: 'review:leaf', agentType: 'Reviewer' };
 const agent = (id: string, extra: { parentPaneKey?: string; state?: string; paneKey?: string } = {}) =>
   ({ address: botSession(id), paneKey: id + ':leaf', state: 'working', ...extra });
@@ -16,13 +16,13 @@ const chat = (id: string, title: string | null, { home = false, closed = false }
 export function orcaBotHomesFixture() {
   const historical = Array.from({ length: 110 }, (_, index) => chat('frontend-history-' + index, 'Archived tab ' + index));
   const homes = [
-    { bot: pd, slug: 'helpra-works-pd', agents: [agent('pd-home')], chats: [chat('pd-home', 'Home', { home: true })] },
-    { bot: designer, slug: 'helpra-works-designer', agents: [agent('designer-home'), agent('designer-review'),
+    { bot: pd, slug: 'sample-product-desk', agents: [agent('pd-home')], chats: [chat('pd-home', 'Home', { home: true })] },
+    { bot: designer, slug: 'sample-designer', agents: [agent('designer-home'), agent('designer-review'),
       agent('designer-archived'), agent('designer-worker', { parentPaneKey: 'designer-review:leaf' }), agent('designer-sleeping', { state: 'sleeping' })],
       chats: [chat('designer-home', 'Home', { home: true }), chat('designer-review', 'Design review'),
         chat('designer-library', 'Component library'), chat('designer-archived', 'Archived', { closed: true }),
         chat('designer-worker', 'Child worker'), chat('designer-sleeping', 'Sleeping pane')] },
-    { bot: frontend, slug: 'helpra-works-frontend', agents: [agent('frontend-home'), agent('frontend-tokens'), agent('frontend-untitled')], chats: [
+    { bot: frontend, slug: 'sample-frontend', agents: [agent('frontend-home'), agent('frontend-tokens'), agent('frontend-untitled')], chats: [
       chat('frontend-home', 'Home', { home: true }), chat('frontend-tokens', 'Token handoff'), chat('frontend-untitled', null), ...historical,
     ] },
     { bot: 'Other Project', slug: 'other-project', agents: [agent('foreign-home')], chats: [chat('foreign-home', 'Home', { home: true })] },

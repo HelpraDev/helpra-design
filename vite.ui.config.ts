@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import { fileURLToPath } from 'node:url';
+import { editorUiCssPlugin } from './scripts/editor-ui-css.js';
 
 const EDITOR_CORE_PATTERN =
   /\/src\/ui\/(?:workbenchI18n|localizedCopy|ApiError|api|inFlightDedupe|homeModels|primitives|icons|uiTheme|useScrollFade|usePopover|motion|Toaster|TooltipLayer|CanvasOpening|CanvasLoading|ContextMenu|Brand|HeaderControls|LanguageDropdown|CustomSelect|FolderPathField|publicSandbox|session\.schemas|authStorage|browserUiSession|githubStarPrompt|AccountSkeleton)/;
@@ -55,7 +56,7 @@ export default defineConfig(({ mode }) => {
   const isExternal = mode === 'external';
   return {
     root: fileURLToPath(new URL('./src/ui', import.meta.url)),
-    plugins: [stripZodJsonSchema()],
+    plugins: [stripZodJsonSchema(), editorUiCssPlugin()],
     resolve: { alias: [{
         find: "@helpra/ui/fonts",
         replacement: fileURLToPath(new URL("fonts", import.meta.resolve("@helpra/ui/tokens.css"))),

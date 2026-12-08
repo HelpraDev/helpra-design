@@ -139,7 +139,7 @@
   color: var(--ink);
 }
 .discussion-icon-btn.resolved {
-  color: var(--hw-green);
+  color: var(--editor-success);
 }
 .discussion-icon-btn.danger {
   color: var(--text-error);

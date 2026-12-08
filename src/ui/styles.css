@@ -12,6 +12,9 @@
   color: var(--ink);
   background: var(--bg);
 }
+:root,
+[data-theme="light"] { --editor-success: #39764d; }
+[data-theme="dark"] { --editor-success: #8fce98; }
 * {
   box-sizing: border-box;
 }

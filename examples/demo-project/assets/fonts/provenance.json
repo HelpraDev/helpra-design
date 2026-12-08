@@ -1,19 +1,19 @@
 {
   "source": "User-supplied Helpra design-system export",
-  "sourceManifest": "design-system/helpra/manifest.json",
+  "sourceManifest": "manifest.json",
   "manifestVersion": 3,
   "license": "OFL-1.1",
   "licenseNotice": "Included Inter Project Authors OFL notice retained alongside the supplied fonts",
   "files": [
     {
       "name": "inter-latin-wght-normal.woff2",
-      "source": "design-system/helpra/fonts/inter-latin-wght-normal.woff2",
+      "source": "fonts/inter-latin-wght-normal.woff2",
       "size": 46704,
       "sha256": "88df0b5a7bc397dbc13a26bb8b3742cc62cd1c9b0dded57da7832416d6f52f42"
     },
     {
       "name": "inter-cyrillic-wght-normal.woff2",
-      "source": "design-system/helpra/fonts/inter-cyrillic-wght-normal.woff2",
+      "source": "fonts/inter-cyrillic-wght-normal.woff2",
       "size": 17600,
       "sha256": "eba9487840439a0fa53c9be0541c524bb84b590a7af8c86573ceb1fe19c4bda9"
     }

@@ -47,7 +47,7 @@ describe('host-private prepared-source cutover', () => {
   expect(cutoverProofSchema.safeParse({ ...proof, history: {} }).success).toBe(false);
  });
 
- test.each(['design-catalog/works/src/landing.html', 'README.md', 'design-system/system.json', 'design-catalog/skills/helpra-design/SKILL.md'])('rejects changed portable bytes in %s despite unchanged HEAD', async relative => {
+ test.each([path.posix.join('design-catalog', 'works', 'src/landing.html'), 'README.md', 'design-system/system.json', 'design-catalog/skills/helpra-design/SKILL.md'])('rejects changed portable bytes in %s despite unchanged HEAD', async relative => {
   const filename = path.join(f.storeRoot, relative), original = await readFile(filename);
   await writeFile(filename, Buffer.concat([original, Buffer.from('\n')]));
   try { await expect(assembled()).rejects.toMatchObject({ code: 'publication_invalid' }); }

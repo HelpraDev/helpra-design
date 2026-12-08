@@ -7,10 +7,13 @@ import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { checkScreenBuildCrash, screenBuildFault } from '../tests/fixtures/screen-build-crash.ts';
+import { privateReleaseMaterial, publicTextFile } from '../tests/fixtures/public-release.ts';
 
 const run = promisify(execFile);
 const npm = process.env.npm_execpath;
@@ -94,13 +97,50 @@ function cliErrorCode(stderr) {
   return JSON.parse(record).error.code;
 }
 
+async function auditPackedScreens(installed, packed) {
+  for (const file of packed) {
+    if (!publicTextFile.test(file)) continue;
+    assert.doesNotMatch(await readFile(path.join(installed, file), 'utf8'), privateReleaseMaterial, file);
+  }
+  const { createSkeleton } = await import(pathToFileURL(path.join(installed, 'dist/project/demo.js')).href);
+  const root = path.join(directory, 'portable-project');
+  const bin = path.join(installed, 'bin/helpra-design.mjs');
+  await createSkeleton(root, 'Packed portable project');
+  const filename = path.join(root, 'components/screen-constants.json');
+  const source = await readFile(filename, 'utf8');
+  assert.doesNotMatch(source, privateReleaseMaterial, filename);
+  const constants = JSON.parse(source);
+  assert.equal(constants['size.message-column-max-width'], '760px');
+  const css = path.join(root, 'src/screen.css');
+  const html = path.join(root, 'src/screens/overview.html');
+  await writeFile(html + '.screen.json', JSON.stringify({
+    schemaVersion: 1, body: [{ use: 'helpra.document', slots: [[{ use: 'helpra.heading', slots: [['Packed overview']] }]] }],
+  }));
+  await writeFile(css + '.tokens.json', JSON.stringify({ schemaVersion: 1, template: '.message{max-width:[[hd-token:size.message-column-max-width]]}' }));
+  const build = (...args) => run(process.execPath, [bin, 'build-screens', root, ...args], { cwd: directory, env });
+  await build();
+  assert.equal(await readFile(css, 'utf8'), '.message{max-width:760px}');
+  assert.match(await readFile(html, 'utf8'), /Packed overview/);
+  constants['size.message-column-max-width'] = '740px';
+  await writeFile(filename, JSON.stringify(constants));
+  await assert.rejects(build('--check'), { code: 1, stdout: /1 stale output/ });
+  await build();
+  assert.equal(await readFile(css, 'utf8'), '.message{max-width:740px}');
+  assert.match((await build('--check')).stdout, /2 current output/);
+  await checkScreenBuildCrash(root, (args, fault) => run(process.execPath, [
+    ...(fault ? ['--import', screenBuildFault] : []), bin, 'build-screens', root, ...args,
+  ], { cwd: directory, env: { ...env, HELPRA_TEST_SCREEN_BUILD_FAULT: fault && JSON.stringify(fault) } }));
+  console.log('Packed source audit, createSkeleton and crash recovery in the installed build-screens command passed.');
+  return root;
+}
+
 try {
   const { stdout } = await run(process.execPath, [npm, 'pack', '--ignore-scripts', '--json', '--pack-destination', directory], { maxBuffer: 4 * 1024 * 1024 });
   const [archive] = JSON.parse(stdout);
   assert(archive);
   const packed = new Set(archive.files.map(file => file.path));
   for (const file of ['LICENSE', 'README.md', 'bin/helpra-design.mjs', 'docs/orca-integration.md', 'docs/t3-code-integration.md',
-    'dist/service/cli.js', 'dist/service/daemon-entry.js', 'dist/service/external/store-worker.js',
+    'dist/service/cli.js', 'dist/service/cli/build-screens.js', 'dist/service/daemon-entry.js', 'dist/service/external/store-worker.js',
     'dist/service/external/git/askpass-client.mjs', 'dist/render/vite-worker.js',
     'dist/project/demo-assets/fonts/inter-cyrillic-wght-normal.woff2', 'templates/native-components/tsconfig.json',
     'docs/external.md', 'dist/external/external.html', 'dist/ui/index.html', 'dist/embed/index.js', 'dist/embed/index.d.ts']) assert(packed.has(file), file);
@@ -112,7 +152,9 @@ try {
   }
   for (const dependency of ['tsx', 'esbuild']) await assert.rejects(stat(path.join(directory, 'node_modules', dependency)), { code: 'ENOENT' });
   await run(process.execPath, ['--input-type=module', '--eval', "import { connectDesignHost } from '@helpra/design/embed'; if (typeof connectDesignHost !== 'function') process.exit(1)"], { cwd: directory });
-  const bin = path.join(directory, 'node_modules', '@helpra', 'design', 'bin', 'helpra-design.mjs');
+  const installed = path.join(directory, 'node_modules', '@helpra', 'design');
+  const portableProject = await auditPackedScreens(installed, packed);
+  const bin = path.join(installed, 'bin/helpra-design.mjs');
   const help = await run(process.execPath, [npm, 'exec', '--offline', '--', 'helpra-design', '--help'], { cwd: directory, env });
   assert.match(help.stdout, /orca-bridge/);
   assert.match(help.stdout, /--external/);
@@ -209,6 +251,17 @@ try {
   const rendered = await client.callTool({ name: 'design_render', arguments: { workingCopyId, artboardId: 'artboard-app-desktop' } });
   assert(!rendered.isError, rendered.content[0].text);
   assert(JSON.parse(rendered.content[0].text).data.renderId);
+  const callPacked = async (...args) => JSON.parse((await run(process.execPath, [bin, ...args], { cwd: directory, env })).stdout).data;
+  const portable = await callPacked('open', portableProject);
+  const inputFile = path.join(directory, 'composition-input.json');
+  const projectInput = { workingCopyId: portable.workingCopyId, contentRevision: portable.contentRevision };
+  await writeFile(inputFile, JSON.stringify({ ...projectInput, view: 'legacy', maxSamples: 1, includeTokens: false }));
+  const composition = await callPacked('call', 'design_get_project_brief', '--input', inputFile);
+  assert.equal(composition.screenComposition.constantsPath, 'components/screen-constants.json');
+  await writeFile(inputFile, JSON.stringify(projectInput));
+  const validation = await callPacked('call', 'design_validate', '--input', inputFile);
+  assert(validation.passed, JSON.stringify(validation.checks));
+  console.log('Packed CLI project brief and validation passed on the rebuilt project.');
   bridge = spawn(process.execPath, [bin, 'bridge'], { cwd: directory, env, stdio: ['ignore', 'ignore', 'pipe'] });
   const heartbeat = path.join(workspace, 'state', 'local-ide-bridge.json');
   const deadline = Date.now() + 15000;

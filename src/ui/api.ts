@@ -22,6 +22,7 @@ import type { EventChannel } from './editor-event-hub.js';
 import { recordGitHubStarValueAction } from './githubStarPrompt.js';
 import { InFlightDeduplicator, invalidateAllInFlightReads } from './inFlightDedupe.js';
 import { ServiceClock } from './service-clock.js';
+import { isScopedAgentTargetsPath } from './agentDeliveryRoutes.js';
 
 const controlFetch = { credentials: "omit", redirect: "error" } as const;
 const dedupableReadOperations = new Set<ClientOperationName>([
@@ -383,7 +384,7 @@ class HttpDesignClient {
       let orcaHeaders: Record<string, string> = {};
       try {
         if (this.identity?.mode === "local" && typeof window !== "undefined") {
-          const discovery = !isWrite && /^\/api\/working-copies\/[^/]+\/agent-targets$/.test(target.pathname);
+          const discovery = !isWrite && isScopedAgentTargetsPath(target.pathname);
           orcaHeaders = await orcaBrowserHeaders(init.followCurrent, this.host?.snapshot().host, discovery);
         }
         response = await this.fetch(target, {

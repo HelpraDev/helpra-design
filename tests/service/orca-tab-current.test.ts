@@ -113,7 +113,7 @@ async function enrollPage(fx: Awaited<ReturnType<typeof agentFixture>>, orca: Re
 async function enrollLegacyDesigner(fx: Awaited<ReturnType<typeof agentFixture>>, orca: ReturnType<typeof orcaBotHomesFixture>) {
   const headers = legacyProbe();
   const challenge = randomUUID();
-  orca.hooks.legacyTabTitle = worktreeId => worktreeId.endsWith('/helpra-works-designer') ? orcaTabTitleSuffix(challenge) : undefined;
+  orca.hooks.legacyTabTitle = worktreeId => worktreeId.endsWith('/sample-designer') ? orcaTabTitleSuffix(challenge) : undefined;
   const response = await fx.request(fx.targetPath, undefined, { ...headers, [orcaPageEnrollmentHeader]: titleAttempt(challenge) });
   expect(response.headers.get(orcaPageEnrollmentHeader)).toBe(orcaLegacyEnrollment);
   return headers;

@@ -49,7 +49,7 @@
   flex: none;
 }
 :root[data-theme="light"] .service-dot {
-  background: var(--hw-green);
+  background: var(--editor-success);
 }
 .home-signout-btn {
   min-width: 7rem;

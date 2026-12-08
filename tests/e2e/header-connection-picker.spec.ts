@@ -11,10 +11,10 @@ import type { Locator, Page } from '@playwright/test';
 
 const desktop = fakeOrca();
 const chats = [
-  { id: 'home', bot: 'Helpra Works Designer', name: 'Home', state: 'idle' },
-  { id: 'review', bot: 'Helpra Works Designer', name: 'Комментарий к базе знаний', state: 'idle' },
-  { id: 'busy', bot: 'Helpra Works Frontend', name: 'Home', state: 'working' },
-  { id: 'release', bot: 'Helpra Works', name: 'Главный чат по релизу продукта', state: 'idle' },
+  { id: 'home', bot: 'Sample Designer', name: 'Home', state: 'idle' },
+  { id: 'review', bot: 'Sample Designer', name: 'Комментарий к базе знаний', state: 'idle' },
+  { id: 'busy', bot: 'Sample Frontend', name: 'Home', state: 'working' },
+  { id: 'release', bot: 'Sample Project', name: 'Главный чат по релизу продукта', state: 'idle' },
 ];
 const closed = new Set<string>();
 const delivered: { to: string; body: string }[] = [];
@@ -24,7 +24,7 @@ test.use({
   userAgent: 'Mozilla/5.0 Chrome/140 Electron/36.0',
   orcaCommand: async ({}, use) => use(async args => {
     const live = chats.filter(chat => !closed.has(chat.id));
-    if (args[0] === 'worktree') return { worktrees: [{ worktreeId: 'worktree-fixture', isActive: true, displayName: 'Helpra Works',
+    if (args[0] === 'worktree') return { worktrees: [{ worktreeId: 'worktree-fixture', isActive: true, displayName: 'Sample Project',
       agents: live.map(chat => ({ address: 'orca_session_id:' + chat.id, paneKey: chat.id + ':leaf',
         displayName: chat.bot, conversationName: chat.name })),
     }] };
@@ -55,9 +55,9 @@ async function openPicker(page: Page) {
   return popup;
 }
 
-const home = 'Orca · Helpra Works Designer · Home';
-const review = 'Orca · Helpra Works Designer · Комментарий к базе знаний';
-const busy = 'Orca · Helpra Works Frontend · Home';
+const home = 'Orca · Sample Designer · Home';
+const review = 'Orca · Sample Designer · Комментарий к базе знаний';
+const busy = 'Orca · Sample Frontend · Home';
 
 async function choose(group: Locator, name: string) {
   const option = group.getByRole('radio', { name, exact: true });
@@ -171,6 +171,7 @@ for (const theme of ['dark', 'light'] as const) {
 }
 
 test('refreshes closed and recovered chats while open and sends only to the chosen survivor', async ({ page, design }) => {
+  await installHost(page, 'dark', 'ru', async () => ({ delivered: true }));
   await page.goto(canvasUrl(design));
   const popup = await openPicker(page);
   const agents = popup.getByRole('radiogroup', { name: /^(Агенты|Agents)$/ });

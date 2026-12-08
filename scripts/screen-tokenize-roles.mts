@@ -44,7 +44,7 @@ const surfaceNames: Partial<Record<Role, string[]>> = {
   field: ['field-bg', 'card-in', 'input'], composer: ['field-bg'], tabs: ['segmented-track-bg'], tab: ['segmented-selected-bg'],
 };
 const shadowNames = ['shadow-lift', 'shadow-panel-edge', 'shadow-float', 'shadow-tight', 'shadow-overlay', 'shadow-fab',
-  'assistant-dialog-shadow', 'hw-launcher-shadow', 'hw-composer-shadow'];
+  'assistant-dialog-shadow'];
 const nameAliases = new Map([['hd-screen-lift', 'shadow-lift'], ['shadow', 'shadow-tight']]);
 const controlHeights: Partial<Record<Role, string[]>> = {
   button: ['control-height'], field: ['control-height'], badge: ['status-height'],
@@ -75,7 +75,7 @@ function customProperty(prop: string, context: Context): VisualProperty | undefi
   const category = canonicalCategory(canonical);
   if (category) return { category, role: canonical, names: [canonical], theme: context.theme };
   // Imported palettes often define prefixed custom properties with the same role.
-  const suffix = canonical.replace(/^(?:rd|w|works|hw|kb|h|ui|se|app|pc|adm|site|mock|dh|wb|wa|da|ha|hd)-/u, '');
+  const suffix = canonical.replace(/^(?:rd|w|works|kb|h|ui|se|app|pc|adm|site|mock|dh|wb|wa|da|ha|hd)-/u, '');
   if (suffix !== canonical && suffix !== 'shadow') {
     const family = canonicalCategory(suffix);
     if (family) return { category: family, role: suffix, names: [suffix], theme: context.theme };
@@ -112,12 +112,10 @@ function colorProperty(prop: string, { role, theme, subject }: Context): VisualP
 }
 
 export function visualProperty(prop: string, context: Context): VisualProperty | undefined {
-  const { role, theme, subject } = context;
+  const { role, theme } = context;
   if (prop.startsWith('--')) return customProperty(prop, context);
   if (prop === 'box-shadow' || prop === 'text-shadow') {
-    const names = prop === 'text-shadow' ? [] :
-      subject.includes('widget') ? ['hw-overlay-shadow', ...shadowNames] : shadowNames;
-    return { category: prop, role, names, theme };
+    return { category: prop, role, names: prop === 'text-shadow' ? [] : shadowNames, theme };
   }
   if (/^(?:-webkit-)?border(?:-[a-z]+){0,2}-radius$/u.test(prop)) {
     return { category: 'radius', role, names: radiusNames[role] ?? [], theme };
