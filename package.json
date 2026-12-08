@@ -1,6 +1,6 @@
 {
   "name": "@helpra/design",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "author": "Helpra <support@helpra.app>",
   "homepage": "https://design.helpra.app",
   "repository": {
@@ -38,7 +38,7 @@
     "pretest": "npm run build:service"
   },
   "dependencies": {
-    "@helpra/ui": "git+https://github.com/HelpraDev/helpra-ui.git#47728acf8416b6df0f744a06f7ae8574d862b3c7",
+    "@helpra/ui": "^0.1.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@noble/hashes": "2.0.1",
     "@playwright/test": "1.65.0",

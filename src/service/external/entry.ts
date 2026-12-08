@@ -1,3 +1,4 @@
+import '../application-slot-lease.js';
 import { DesignError } from '../../contracts/design-error.js';
 import { externalError } from '../../contracts/external.js';
 import { externalEmail, isNewExternalPassword, requireEmail } from './accounts.js';

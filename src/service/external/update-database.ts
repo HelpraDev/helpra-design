@@ -3,6 +3,7 @@ import path from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { externalStateFiles, sqliteSidecarFiles } from '../../project/design-workspace.js';
 import { replaceFile } from '../../project/paths.js';
+import type { VerifiedDirectory } from '../../render/preview-cache-fs.js';
 import { acquireInstanceLease, inspectSqliteSidecars } from './instance-lease.js';
 import { createPrivateFile, inspectPrivateFile, syncDirectory } from './private-storage.js';
 
@@ -26,33 +27,36 @@ async function writeSnapshot(database: string, snapshot: string): Promise<void> 
   finally { await handle.close(); }
 }
 
-export async function snapshotUpdateDatabase(updateDir: string) {
-  const stateDir = path.dirname(updateDir);
+export async function snapshotUpdateDatabase(state: VerifiedDirectory) {
+  await state.verify();
+  const stateDir = state.address;
   const database = path.join(stateDir, externalStateFiles.database);
   if (!await inspectPrivateFile(database)) return;
 
   const release = await acquireInstanceLease(stateDir);
   try {
     await inspectSqliteSidecars(database);
-    const directory = await mkdtemp(path.join(updateDir, '.database-snapshot-'));
+    // Keep the rollback image available even if the update directory becomes inaccessible.
+    const directory = await mkdtemp(path.join(stateDir, '.database-snapshot-'));
     const snapshot = path.join(directory, externalStateFiles.database);
     const remove = () => rm(directory, { recursive: true, force: true });
     try {
       await writeSnapshot(database, snapshot);
       await syncDirectory(directory);
-      await syncDirectory(updateDir);
+      await syncDirectory(stateDir);
     } catch (error) {
       await remove();
       throw error;
     }
 
     async function restore(): Promise<void> {
+      await state.verify();
       const release = await acquireInstanceLease(stateDir);
       try {
         if (!await inspectPrivateFile(snapshot)) throw new Error('The pre-update database snapshot is missing.');
         for (const sidecar of sqliteSidecarFiles(database)) await rm(sidecar, { force: true });
         await replaceFile(snapshot, database);
-        await syncDirectory(stateDir);
+        await syncDirectory(stateDir).catch(() => { process.stderr.write('helpra_design_update_snapshot_sync_failed\n'); });
       } finally { release(); }
     }
     return { restore, remove };

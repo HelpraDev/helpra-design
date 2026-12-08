@@ -1,3 +1,4 @@
+import './application-slot-lease.js';
 import { DesignError } from '../contracts/design-error.js';
 import { createService } from './index.js';
 import { failure } from './results.js';

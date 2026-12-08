@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, realpath, rename, rm } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,25 +8,36 @@ import { promisify } from 'node:util';
 import { z } from 'zod';
 import { isNewerRelease, releaseVersionSchema, type UpdateMode } from '../contracts/application-update.js';
 import { DesignError } from '../contracts/design-error.js';
-import { tryAcquireFileLease } from '../project/file-lease.js';
 import { entryStat } from '../project/paths.js';
-import { applicationPackage, applicationRegistry, applicationVersion, createApplicationUpdates, type ApplicationUpdates } from './application-update.js';
+import { applicationPackage, applicationRecoveryEnvironment, applicationRegistry, applicationVersion,
+  createApplicationUpdates, type ApplicationUpdates } from './application-update.js';
+import { managedApplicationState } from './application-slot-lease.js';
+import { tryAcquireTrialStartup } from './application-update-owners.js';
+import { applicationTrialPreload, verifyUpdateRuntime } from './application-update-runtime.js';
+import { activeApplicationFile, reportUpdateStorageCleanupFailure, sameInstall, unverifiedSlot, UpdateStorage, updatesDirectory,
+  type InstallIdentity, type UpdateHandoff } from './application-update-storage.js';
 import { ensurePrivateDirectory, readPrivateFile } from './external/private-storage.js';
 
 const execute = promisify(execFile);
 const installationTimeoutMs = 180_000;
 const packageIdentity = z.object({ name: z.literal(applicationPackage), version: releaseVersionSchema });
-export const activeApplicationFile = 'active-version';
 
 export interface ApplicationLaunch {
   entry: 'cli' | 'daemon';
   args: readonly string[];
 }
 
-function updatesDirectory(stateDir: string): string { return path.join(stateDir, 'application-updates'); }
+function installedPackage(directory: string): string {
+  return path.join(directory, 'node_modules', applicationPackage);
+}
+
+export function applicationTrialArgs(directory: string): string[] {
+  const preload = path.join(installedPackage(directory), applicationTrialPreload);
+  return ['--import', pathToFileURL(preload).href];
+}
 
 export async function installedApplicationEntry(directory: string, version: string, launch: ApplicationLaunch): Promise<string> {
-  const root = path.join(directory, 'node_modules', ...applicationPackage.split('/'));
+  const root = installedPackage(directory);
   const entry = path.join(root, launch.entry === 'cli' ? 'bin/helpra-design.mjs' : 'dist/service/daemon-entry.js');
   if (await realpath(root) !== root || await realpath(entry) !== entry || !(await entryStat(entry))?.isFile()) {
     throw new DesignError('update_unavailable', 'The installed application entry is unavailable.');
@@ -51,19 +62,26 @@ async function download(directory: string, version: string): Promise<void> {
   await execute(npmCli ? process.execPath : 'npm', npmCli ? [npmCli, ...args] : args, {
     cwd: directory, env: installerEnvironment(), timeout: installationTimeoutMs, windowsHide: true,
   });
-  await rm(cache, { recursive: true, force: true });
 }
 
-async function installVersion(directory: string, version: string, launch: ApplicationLaunch): Promise<string> {
-  const destination = path.join(directory, version);
-  if (await entryStat(destination)) return installedApplicationEntry(destination, version, launch);
-  const staging = await mkdtemp(path.join(directory, '.install-'));
+async function installVersion(storage: UpdateStorage, version: string, existing: InstallIdentity | undefined): Promise<InstallIdentity> {
+  const staging = await storage.createStaging();
+  let published = false;
   try {
-    await download(staging, version);
-    await installedApplicationEntry(staging, version, launch);
-    await rename(staging, destination);
-    return installedApplicationEntry(destination, version, launch);
-  } finally { await rm(staging, { recursive: true, force: true }); }
+    await download(staging.target, version);
+    await storage.verify();
+    await staging.verify();
+    await verifyUpdateRuntime(staging.target, version);
+    await storage.discardStaging(staging, true);
+    const receipt = await storage.receipt(staging, version);
+    if (existing) await storage.retire(existing);
+    const install = await storage.publish(staging, receipt);
+    published = true;
+    return install;
+  } finally {
+    if (!published) await storage.discardStaging(staging).catch(() => process.stderr.write('helpra_design_update_cache_cleanup_failed\n'));
+    await staging.close();
+  }
 }
 
 export async function activeApplicationVersion(stateDir: string, mode: UpdateMode): Promise<string | undefined> {
@@ -88,7 +106,8 @@ function tsLoader(): string[] {
 }
 
 async function relaunch(args: string[]): Promise<void> {
-  if (process.execve) process.execve(process.execPath, [process.execPath, ...args]);
+  // Keep a managed parent's slot leased while its successor starts from that package.
+  if (process.execve && !managedApplicationState) process.execve(process.execPath, [process.execPath, ...args]);
   const child = spawn(process.execPath, args, { stdio: 'inherit', windowsHide: true });
   const interrupt = () => child.kill('SIGINT');
   const stop = () => child.kill('SIGTERM');
@@ -104,6 +123,10 @@ async function relaunch(args: string[]): Promise<void> {
 }
 
 export async function startInstalledApplication(stateDir: string, mode: UpdateMode, launch: ApplicationLaunch): Promise<boolean> {
+  if (process.env[applicationRecoveryEnvironment] === '1') {
+    Reflect.deleteProperty(process.env, applicationRecoveryEnvironment);
+    return false;
+  }
   const version = await activeApplicationVersion(stateDir, mode);
   if (version === undefined) return false;
   const entry = await installedApplicationEntry(path.join(updatesDirectory(stateDir), version), version, launch);
@@ -111,30 +134,60 @@ export async function startInstalledApplication(stateDir: string, mode: UpdateMo
   return true;
 }
 
-export function startupUpdates(stateDir: string, mode: UpdateMode, prepareRestart?: () => {
+type PrepareRestart = () => {
   launch: ApplicationLaunch;
   close(): Promise<void>;
-}): ApplicationUpdates {
-  return createApplicationUpdates({ mode, update: prepareRestart && (version => installApplicationUpdate(stateDir, version, prepareRestart)) });
+};
+
+export function startupUpdates(stateDir: string, mode: UpdateMode, prepareRestart?: PrepareRestart): ApplicationUpdates {
+  return createApplicationUpdates({ mode,
+    prepareUpdate: prepareRestart && (version => prepareApplicationUpdate(stateDir, version, prepareRestart)) });
 }
 
-export async function installApplicationUpdate(stateDir: string, rawVersion: string, prepareRestart: () => {
-  launch: ApplicationLaunch;
-  close(): Promise<void>;
-}): Promise<void> {
+export async function prepareApplicationUpdate(stateDir: string, rawVersion: string, prepareRestart: PrepareRestart): Promise<() => Promise<void>> {
   const version = releaseVersionSchema.parse(rawVersion);
-  const directory = updatesDirectory(await realpath(stateDir));
   const supervisor = fileURLToPath(new URL(sourceMode ? './application-update-entry.ts' : './application-update-entry.js', import.meta.url));
   if (!(await entryStat(supervisor))?.isFile()) throw new DesignError('update_unavailable', 'The application update launcher is missing.');
-  await ensurePrivateDirectory(directory);
-  const unlock = await tryAcquireFileLease(path.join(directory, 'install.lease'));
-  if (!unlock) throw new DesignError('update_conflict', 'Another application update is in progress.');
-  let launch: ApplicationLaunch;
+  const storage = await UpdateStorage.open(await realpath(stateDir));
+  let releaseInstall: (() => void) | undefined;
+  let releaseVersion: (() => void) | undefined;
+  const release = async () => {
+    try { releaseVersion?.(); }
+    finally { try { releaseInstall?.(); } finally { await storage.close(); } }
+  };
   try {
-    await installVersion(directory, version, prepareRestart().launch);
-    const restart = prepareRestart();
-    launch = restart.launch;
-    await restart.close();
-  } finally { unlock(); }
-  await relaunch([...(sourceMode ? tsLoader() : []), supervisor, directory, version, launch.entry, ...launch.args]);
+    releaseInstall = await storage.installLease();
+    if (!releaseInstall) throw new DesignError('update_conflict', 'Another application update is in progress.');
+    const existing = await storage.readInstall(version).catch(() => { throw unverifiedSlot(); });
+    if (!existing && await storage.hasSlot(version)) throw unverifiedSlot();
+    releaseVersion = await storage.versionLease(version, 'exclusive').catch(() => { throw unverifiedSlot(); });
+    if (!releaseVersion) throw unverifiedSlot();
+    const selected = await storage.inactiveSelection(version).catch(() => { throw unverifiedSlot(); });
+    return async () => {
+      let args: string[];
+      let releaseStartup: (() => void) | undefined;
+      try {
+        const install = await installVersion(storage, version, existing);
+        if (!sameInstall(await storage.readInstall(version), install) || await storage.selected() !== selected) throw unverifiedSlot();
+        const { launch, close } = prepareRestart();
+        const handoff: UpdateHandoff = { ...storage.handoffLocation, install, selected };
+        args = [...(sourceMode ? tsLoader() : []), supervisor, JSON.stringify(handoff), launch.entry, ...launch.args];
+        releaseStartup = await tryAcquireTrialStartup(storage.state);
+        if (!releaseStartup) throw unverifiedSlot();
+        await close();
+      } finally {
+        try { releaseStartup?.(); } catch { reportUpdateStorageCleanupFailure(); }
+        await release().catch(reportUpdateStorageCleanupFailure);
+      }
+      await relaunch(args);
+    };
+  } catch (error) {
+    await release();
+    throw error;
+  }
+}
+
+export async function installApplicationUpdate(stateDir: string, version: string, prepareRestart: PrepareRestart): Promise<void> {
+  const install = await prepareApplicationUpdate(stateDir, version, prepareRestart);
+  await install();
 }

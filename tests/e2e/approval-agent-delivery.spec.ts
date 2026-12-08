@@ -1,6 +1,7 @@
 import { test, expect } from './fixture.js';
 import { alpha, beta } from '../fixtures/t3code.js';
 import { canvasUrl, chooseT3, desktopBoard, requireT3 } from './agent-delivery-steps.js';
+import { boardDiscussions, chooseMode, openReview, savedRevision } from './revision-steps.js';
 
 test.use({ t3Enabled: true });
 
@@ -63,12 +64,29 @@ test('inline approval keeps a note while switching target and links its one queu
   const t3 = requireT3(design);
   await page.goto(canvasUrl(design));
   const chip = page.locator('article.artboard.active .artboard-approval-chip');
-  await chip.click();
   const inline = page.getByRole('dialog', { name: 'Статус одобрения макета' });
-  await inline.getByRole('button', { name: 'В работе', exact: true }).click();
-  expect(await t3.sends()).toEqual([]);
-  await chip.click();
-  await inline.getByRole('button', { name: 'Заметка…', exact: true }).click();
+  const approval = '**/api/operations/design_set_artboard_approval';
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(approval, async route => {
+    await held;
+    await route.continue();
+  }, { times: 1 });
+  const received = page.waitForRequest(approval);
+  try {
+    await chip.click();
+    await inline.getByRole('button', { name: 'В работе', exact: true }).click();
+    await received;
+    await expect(chip).toHaveAttribute('data-approval-status', 'in_progress');
+    expect(await t3.sends()).toEqual([]);
+    await chip.click();
+    const openNote = inline.getByRole('button', { name: 'Заметка…', exact: true });
+    await openNote.click();
+    await expect(openNote).toBeDisabled();
+    await expect(inline.getByRole('textbox')).toHaveCount(0);
+  } finally {
+    release();
+  }
   const note = inline.getByRole('textbox', { name: 'Заметка к статусу' });
   await note.fill('Inline approval note for the busy thread');
   await chooseT3(page, inline, beta);
@@ -82,6 +100,50 @@ test('inline approval keeps a note while switching target and links its one queu
   await expect(inline.getByRole('link', { name: 'Открыть обсуждение' })).toBeVisible();
   await expect(inline.getByText('В очереди · T3 Code · Design review')).toBeVisible();
   await expect(inline.getByRole('button', { name: 'Повторить', exact: true })).toHaveCount(0);
+});
+
+test('inline rework honours the saved opt-out after reload and still allows explicit agent delivery', async ({ design, page }) => {
+  const t3 = requireT3(design);
+  const { panel } = await openReview(page, design);
+  await panel.getByTestId('approval-quick-rework-' + desktopBoard).click();
+  const quick = page.getByTestId('approval-quick-rework-popover');
+  await chooseT3(page, quick, alpha);
+  const requested = page.waitForResponse(response => response.url().endsWith('/agent-targets/select') &&
+    response.request().postDataJSON()?.requested === false);
+  await quick.getByRole('checkbox', { name: 'Отправить агенту' }).uncheck();
+  expect((await requested).ok()).toBe(true);
+  await page.reload();
+
+  const chip = page.locator('article.artboard.active .artboard-approval-chip');
+  const inline = page.getByRole('dialog', { name: 'Статус одобрения макета' });
+  async function openRework() {
+    await chip.click();
+    await inline.getByRole('button', { name: 'На переделку', exact: true }).click();
+  }
+  await openRework();
+  const note = inline.getByRole('textbox', { name: 'Что поправить?' });
+  await note.fill('Keep this revision local');
+  await inline.getByRole('button', { name: 'Способ отправки' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Отправить агенту' })).toBeEnabled();
+  await expect(page.getByRole('menuitemradio', { name: 'Только на переделку' })).toBeChecked();
+  await page.keyboard.press('Escape');
+  await note.press('Enter');
+  await expect(inline).toBeHidden();
+  expect((await savedRevision(design))?.note).toBe('Keep this revision local');
+  expect(await t3.sends()).toEqual([]);
+  expect(await boardDiscussions(design)).toEqual([]);
+
+  await openRework();
+  await note.fill('');
+  await chooseMode(inline, 'Сохранить в пул');
+  await expect(inline.getByRole('button', { name: 'В пул', exact: true })).toBeDisabled();
+  await chooseMode(inline, 'Отправить агенту');
+  await expect(inline.getByRole('button', { name: 'Отправить', exact: true })).toBeDisabled();
+  await note.fill('Send a revision when explicitly requested');
+  await note.press('Enter');
+  await expect(inline).toBeHidden();
+  await expect.poll(async () => (await t3.sends()).map(item => item.id)).toEqual([alpha]);
+  expect(await boardDiscussions(design)).toHaveLength(1);
 });
 
 test('reuses the saved approval operation and original target after its response is lost', async ({ design, page }) => {

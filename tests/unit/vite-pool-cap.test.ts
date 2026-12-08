@@ -1,6 +1,15 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 
+const params = {
+  inputRoot: 'input', outDir: 'output', entryFile: 'index.html', inputKeys: ['index.html'],
+  staging: {
+    buildsRoot: 'builds',
+    buildId: 'render-11111111-1111-4111-8111-111111111111',
+    manifestHash: 'sha256:' + 'a'.repeat(64),
+  },
+};
+
 class FakeChild extends EventEmitter {
   pid: number | undefined;
   connected = true;
@@ -55,11 +64,9 @@ describe('VitePool live child cap on IPC error (Delta #3)', () => {
   it('retains a live-PID slot on IPC error until OS exit/close, and cleans up spawn failure without PID immediately', async () => {
     const { VitePool } = await import('../../src/render/vite-pool.js');
     const pool = new VitePool();
-    const dummyParams = {} as never;
-
-    const b1 = pool.build(dummyParams).catch((e: unknown) => e);
-    const b2 = pool.build(dummyParams).catch((e: unknown) => e);
-    const b3 = pool.build(dummyParams).catch((e: unknown) => e);
+    const b1 = pool.build(params).catch((e: unknown) => e);
+    const b2 = pool.build(params).catch((e: unknown) => e);
+    const b3 = pool.build(params).catch((e: unknown) => e);
     expect(spawned).toHaveLength(2);
 
     // Emit IPC error on child 0 while it still has a PID and has NOT exited yet.
@@ -82,7 +89,7 @@ describe('VitePool live child cap on IPC error (Delta #3)', () => {
 
     // Spawn failure without a PID cleans up immediately without hanging close().
     spawnWithoutPidNext = true;
-    const b4 = pool.build(dummyParams).catch((e: unknown) => e);
+    const b4 = pool.build(params).catch((e: unknown) => e);
     const c3 = spawned[3];
     if (!c3) throw new Error('expected child 3');
     expect(c3.pid).toBeUndefined();
@@ -95,7 +102,6 @@ describe('VitePool live child cap on IPC error (Delta #3)', () => {
 it('retires a cancelled active build and starts queued work after its worker exits', async () => {
   const { VitePool } = await import('../../src/render/vite-pool.js');
   const pool = new VitePool();
-  const params = { inputRoot: 'input', outDir: 'output', entryFile: 'index.html', inputKeys: ['index.html'] };
   const firstIndex = spawned.length;
   const controller = new AbortController();
   const cancelled = pool.build(params, controller.signal).catch((error: unknown) => error);
@@ -123,18 +129,17 @@ it('retires a cancelled active build and starts queued work after its worker exi
 it('releases an idle compiler under cache pressure while another build completes', async () => {
   const { VitePool } = await import('../../src/render/vite-pool.js');
   const pool = new VitePool();
-  const params = { inputRoot: 'input', outDir: 'output', entryFile: 'index.html', inputKeys: ['index.html'] };
   const start = spawned.length;
   const first = pool.build(params), second = pool.build(params);
   const idle = spawned[start], working = spawned[start + 1];
   if (!idle || !working) throw new Error('Expected two build workers');
   try {
-    idle.emit('message', { id: 1, ok: true });
+    idle.emit('message', { protocol: 1, id: 1, ok: true, rssBytes: 100 });
     await first;
     pool.releaseIdle();
     expect(idle.connected).toBe(false);
     expect(working.connected).toBe(true);
-    working.emit('message', { id: 2, ok: true });
+    working.emit('message', { protocol: 1, id: 2, ok: true, rssBytes: 100 });
     await second;
   } finally { idle.finishExit(); working.finishExit(); await pool.close(); }
 });

@@ -37,7 +37,8 @@ export async function chooseT3(page: Page, form: Locator, id: string) {
   if (await t3Tab.count()) await t3Tab.click();
   await destination.click();
   await expect(picker).toBeHidden();
-  await expect(trigger).toHaveAttribute('data-tooltip', /^T3 Code · /);
+  const tooltip = /^T3 Code · /;
+  await expect(trigger).toHaveAttribute(await trigger.getAttribute('data-connection-picker') ? 'aria-description' : 'data-tooltip', tooltip);
 }
 
 export function t3Target(picker: Locator, id: string) {

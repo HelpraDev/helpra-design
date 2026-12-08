@@ -19,6 +19,8 @@ export type UpdateStatus = z.infer<typeof updateStatusSchema>;
 export const updateApplyInputSchema = z.strictObject({ version: releaseVersionSchema });
 export const updateApplyResultSchema = z.strictObject({ phase: z.literal('updating') });
 export type UpdateApplyResult = z.infer<typeof updateApplyResultSchema>;
+export const unverifiedUpdateSlot = 'unverified_update_slot';
+export const updateSlotConflictDetails = z.strictObject({ reason: z.literal(unverifiedUpdateSlot) });
 
 export function isNewerRelease(candidate: string, current: string): boolean {
   if (!releaseVersionSchema.safeParse(candidate).success) return false;

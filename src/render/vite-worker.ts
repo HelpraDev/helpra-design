@@ -1,22 +1,9 @@
+import '../service/application-slot-lease.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { DesignError } from '../contracts/common.js';
-import { executeViteBuild, type ViteBuildParams } from './vite-build.js';
+import { viteWorkerMessageSchema, viteWorkerResponseSchema, type ViteWorkerResponse } from './vite-protocol.js';
 
-export interface ViteWorkerRequest {
-  readonly id: number;
-  readonly params: ViteBuildParams;
-}
-
-export interface ViteWorkerShutdown {
-  readonly type: 'shutdown';
-}
-
-export type ViteWorkerMessage = ViteWorkerRequest | ViteWorkerShutdown;
-
-export type ViteWorkerResponse =
-  | { readonly id: number; readonly ok: true; readonly rssBytes?: number }
-  | { readonly id: number; readonly ok: false; readonly code?: string; readonly message: string; readonly rssBytes?: number };
-
+const buildsRoot = process.argv[2];
 let activeBuilds = 0;
 let shuttingDown = false;
 let finishingShutdown = false;
@@ -86,30 +73,36 @@ function beginShutdown(): void {
   finishShutdownIfIdle();
 }
 
-function onMessage(message: ViteWorkerMessage): void {
-  if ('type' in message) {
-    if (message.type === 'shutdown') beginShutdown();
+function onMessage(message: unknown): void {
+  const parsed = viteWorkerMessageSchema.safeParse(message);
+  if (!parsed.success || !buildsRoot) {
+    beginShutdown();
     return;
   }
-  if (shuttingDown) return;
-  const request: ViteWorkerRequest = message;
+  const request = parsed.data;
+  if ('type' in request) {
+    beginShutdown();
+    return;
+  }
+  if (shuttingDown || activeBuilds) {
+    beginShutdown();
+    return;
+  }
   activeBuilds++;
   void (async () => {
+    const reply = (response: ViteWorkerResponse) => {
+      if (process.connected) process.send?.(viteWorkerResponseSchema.parse(response));
+    };
     try {
-      await executeViteBuild(request.params);
-      const reply: ViteWorkerResponse = { id: request.id, ok: true, rssBytes: process.memoryUsage().rss };
-      if (process.connected) process.send?.(reply);
+      const { executeStagedViteBuild } = await import('./vite-build.js');
+      await executeStagedViteBuild(buildsRoot, request.params);
+      reply({ protocol: 1, id: request.id, ok: true, rssBytes: process.memoryUsage().rss });
     } catch (error) {
-      const reply: ViteWorkerResponse =
-        error instanceof DesignError
-          ? { id: request.id, ok: false, code: error.code, message: error.message, rssBytes: process.memoryUsage().rss }
-          : {
-              id: request.id,
-              ok: false,
-              message: error instanceof Error ? error.message : 'Controlled preview build failed.',
-              rssBytes: process.memoryUsage().rss,
-            };
-      if (process.connected) process.send?.(reply);
+      reply({
+        protocol: 1, id: request.id, ok: false, rssBytes: process.memoryUsage().rss,
+        code: error instanceof DesignError ? error.code : 'build_failed',
+        message: error instanceof DesignError ? error.message : 'Controlled preview build failed. Check the entrypoint and supported imports.',
+      });
     } finally {
       activeBuilds--;
       finishShutdownIfIdle();

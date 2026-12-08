@@ -26,3 +26,9 @@ export function renderPreviewMember(record: RenderRecord): string | undefined {
  const member = previewPath.slice(prefix.length);
  if (permittedFile(member)) return member;
 }
+
+/** Validate a saved URL against the manifest actually read from the selected generation. */
+export async function verifySavedPreviewMember(stateDir: string, record: RenderRecord): Promise<string> {
+ const { loadVerifiedPreviewOutput } = await import('./preview-output-store.js');
+ return (await loadVerifiedPreviewOutput(stateDir, record)).entryFile;
+}

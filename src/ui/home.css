@@ -78,7 +78,7 @@
 
 /* Recents */
 .home-recents {
-  margin-bottom: 36px;
+  margin-bottom: var(--space-5);
 }
 .home-section-label {
   margin: 0 0 var(--space-4);
@@ -326,11 +326,6 @@
 @media (max-width: 640px) {
   .home-main {
     padding-block-start: var(--space-6);
-  }
-}
-@media (max-width: 620px) {
-  .home-recents {
-    margin-bottom: var(--space-6);
   }
 }
 @media (max-width: 540px) {

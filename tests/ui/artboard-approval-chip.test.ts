@@ -18,7 +18,7 @@ it('uses the same size hooks for the accessible static status and the editable a
       canEdit: true, canManageQueue: true, busy: false, error: '', workingCopyId: 'demo',
       client: new DesignClient('synthetic', 'http://127.0.0.1:4444'), clearError: vi.fn(), setStatus: vi.fn(), saveNoteWithDelivery: vi.fn(),
       displayItems: new Map(), statuses: undefined,
-      cancelAdvanceForInlineDraft: vi.fn(), trackInlineDraft: vi.fn(),
+      cancelAdvanceForInlineDraft: vi.fn(), trackInlineDraft: vi.fn(), approvalWriteFor: vi.fn(),
     },
   };
   const chip = (disabled: boolean) => renderToStaticMarkup(createElement(ArtboardApprovalChip, { artboard, menu, disabled }));

@@ -142,7 +142,6 @@ const messages = {
   stale: { ru: "Источник текста изменился. Черновик сохранён. Проверьте привязку повторно или отмените правку.", en: "The text source changed. Your draft is preserved. Retry verification or cancel the edit." },
   // Home H01/H02 & Standalone DS Reader
   signOut: { ru: "Выйти", en: "Sign out" },
-  serviceConnected: { ru: "Сервис подключён", en: "Service connected" },
   readOnlyServer: { ru: "Просмотр · только чтение", en: "View · read only" },
   switchToLight: { ru: "Переключить на светлую тему", en: "Switch to light theme" },
   switchToDark: { ru: "Переключить на тёмную тему", en: "Switch to dark theme" },

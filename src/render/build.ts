@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readFile, readdir, realpath, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { DesignError, jsonValueSchema, type Diagnostic, type JsonValue } from '../contracts/common.js';
 import { injectPreviewHead } from './html-head.js';
@@ -10,16 +10,30 @@ import { tokenCssName } from '../system/token-values.js';
 import { expandHtmlFragments } from '../project/html-fragments.js';
 import { inputReferences } from './input-references.js';
 import { assertAssetClosure } from './asset-safety.js';
-import { contained, validateCanonicalDirectory } from '../project/paths.js';
+import { contained, isMissing } from '../project/paths.js';
+import { frameworkAdapterRegistry } from './adapters/registry.js';
+import { WAVE0_ENABLED_ADAPTERS, renderEntryModule } from '../contracts/render-adapters.js';
+import { hashBytes } from '../project/paths.js';
+import { writeBuildStaging } from './vite-protocol.js';
 import { permittedFile, previewBuildsRoot } from './preview-build-paths.js';
 import { renderIdPattern } from './render-keys.js';
 import type { ViteBuildParams } from './vite-build.js';
 import type { BuildInput, BuiltOutput } from './build.types.js';
 
+const enabled = new Set(WAVE0_ENABLED_ADAPTERS);
 const scriptJson = (value: unknown): string => JSON.stringify(value).replaceAll('<', '\\u003c');
 async function outputFiles(root: string, prefix = ''): Promise<string[]> {
  const entries = await readdir(path.join(root, prefix), { withFileTypes: true });
  return (await Promise.all(entries.map((entry) => entry.isDirectory() ? outputFiles(root, `${prefix}${entry.name}/`) : [`${prefix}${entry.name}`]))).flat();
+}
+
+async function reopenOwnedDirectories(root: string): Promise<void> {
+ const stat = await lstat(root).catch((error: unknown) => { if (!isMissing(error)) throw error; });
+ if (!stat || !stat.isDirectory()) return;
+ if (process.platform !== 'win32') await chmod(root, 0o700);
+ for (const child of await readdir(root, { withFileTypes: true })) {
+  if (child.isDirectory()) await reopenOwnedDirectories(path.join(root, child.name));
+ }
 }
 
 export async function buildPreview(input: BuildInput, runBuild: (params: ViteBuildParams) => Promise<void> = async (params) => (await import('./vite-build.js')).executeViteBuild(params), signal?: AbortSignal): Promise<BuiltOutput> {
@@ -43,10 +57,9 @@ export async function buildPreview(input: BuildInput, runBuild: (params: ViteBui
  if (!renderIdPattern.test(record.renderId) || !renderIdPattern.test(buildId)) throw new DesignError('invalid_input', 'Invalid build identity');
  const buildsRoot = await previewBuildsRoot(input.stateDir, true);
  const buildRoot = path.join(buildsRoot, buildId);
- const inputRoot = path.join(buildRoot, 'input');
  const outDir = path.join(buildRoot, 'output');
  // Exclusive ownership precedes cleanup: existing previews or active jobs are never ours.
- await mkdir(buildRoot);
+ await mkdir(buildRoot, { mode: 0o700 });
  let complete = false;
  try {
   for (const file of inputs.keys()) {
@@ -54,13 +67,6 @@ export async function buildPreview(input: BuildInput, runBuild: (params: ViteBui
   }
   const references = assertAssetClosure(inputs, input.componentDirs, input.importSpecifier);
   const staticFiles = staticAssetFiles({ ...input, inputs }, references);
-  if (!staticFiles) {
-   await mkdir(inputRoot);
-   for (const [file, bytes] of inputs) {
-    await mkdir(path.dirname(path.join(inputRoot, file)), { recursive: true });
-    await writeFile(path.join(inputRoot, file), bytes, { signal });
-   }
-  }
   const sources = sourceMap(input.inputs);
   let fixture: JsonValue = {};
   const diagnostics: Diagnostic[] = replayLimitations(inputs);
@@ -85,20 +91,15 @@ export async function buildPreview(input: BuildInput, runBuild: (params: ViteBui
     : input.emptySketch ? `html{background-color:${defaultSurface}}
 ` : '';
   const init = `<style>${backgroundCss}${input.tokenCss.replace(/<\/style/gi, '<\\/style')}</style><script>window.__HELPRA_SCENARIO__=${scriptJson({ id: record.scenario, fixture })};document.documentElement.dataset.theme=${scriptJson(record.theme)};document.documentElement.dataset.scenario=${scriptJson(record.scenario)};${staticReady}</script>`;
-  let html: string;
-  if (artboard.entrypoint.kind === 'html') {
-   const bytes = inputs.get(artboard.entrypoint.path);
-   if (!bytes) throw new DesignError('missing_reference', 'Entrypoint is missing from verified inputs');
-   html = new TextDecoder().decode(bytes);
-  }
-  else {
-   const exportName = artboard.entrypoint.exportName ?? 'default';
-   if (!/^(?:default|[A-Za-z_$][A-Za-z0-9_$]*)$/.test(exportName)) throw new DesignError('invalid_input', 'Invalid React export name');
-   const module = `import React from 'react';import{createRoot}from'react-dom/client';import*as entry from ${JSON.stringify('./' + artboard.entrypoint.path)};const Component=entry[${JSON.stringify(exportName)}];const root=createRoot(document.getElementById('root'));const draw=(props)=>root.render(React.createElement(Component,{...window.__HELPRA_SCENARIO__.fixture,...props,scenario:window.__HELPRA_SCENARIO__.id}));draw({});addEventListener('helpra-scenario-props',event=>draw(event.detail));`;
-   await writeFile(path.join(inputRoot, '__helpra-entry.js'), module);
-   html = '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div><script type="module" src="./__helpra-entry.js"></script></body></html>';
-  }
-  const entryFile = artboard.entrypoint.kind === 'html' ? artboard.entrypoint.path : 'index.html';
+  const entrypoint = artboard.entrypoint;
+  const adapter = frameworkAdapterRegistry.require(entrypoint.kind, enabled);
+  const fixturePath = artboard.scenario.fixturePath;
+  const fixtureBytes = fixturePath ? inputs.get(fixturePath) : undefined;
+  const { html, module, outputEntry: entryFile } = adapter.entry({
+   kind: 'artboard', artboardId: artboard.id, entry: entrypoint, scenarioId: record.scenario,
+   fixture: fixturePath ?? null, fixtureHash: fixtureBytes ? hashBytes(fixtureBytes) : null,
+   themeId: record.theme, viewport: record.viewport, background: artboard.background ?? null,
+  }, inputs);
   const navigation = { archiveWorkspaceNavigation: input.archiveWorkspaceNavigation };
   const sdk = `<script data-helpra-sdk>${runtimeScript({ ...navigation, renderId: record.renderId, channelId: record.channelId, controlOrigin: input.controlOrigin, scenario: record.scenario, sources, tokenPaths: input.tokenPaths })}</script>`;
   const document = injectPreviewHead(html, sdk + init);
@@ -108,15 +109,29 @@ export async function buildPreview(input: BuildInput, runBuild: (params: ViteBui
    complete = true;
    return { ...navigation, root: outDir, files: staticFiles, entryFile, sources, tokenPaths: input.tokenPaths, diagnostics };
   }
-  await writeFile(path.join(inputRoot, entryFile), document);
-  const canonicalDesignSystemRoot = input.designSystemRoot ? await validateCanonicalDirectory(input.designSystemRoot) : undefined;
-  await runBuild({ inputRoot, outDir, entryFile, inputKeys: [...inputs.keys()], componentDirs: input.componentDirs, importSpecifier: input.importSpecifier, designSystemRoot: canonicalDesignSystemRoot });
+  const generated = new Map<string, Uint8Array>([[entryFile, Buffer.from(document)]]);
+  if (module !== undefined) generated.set(renderEntryModule, Buffer.from(module));
+  const params = await writeBuildStaging(buildsRoot, buildId, {
+   entryFile, framework: adapter.id === 'react' ? 'react' : 'html',
+   encodedReactEntry: entrypoint.kind === 'react' && entrypoint.path.includes('%') ? entrypoint.path : undefined,
+   componentDirs: input.componentDirs && [...input.componentDirs], importSpecifier: input.importSpecifier,
+   fixture: fixturePath ?? undefined, descriptors: [...(input.descriptors ?? [])],
+  }, input.inputs, generated, signal);
+  await runBuild(params);
   signal?.throwIfAborted();
   const files = await outputFiles(outDir);
   signal?.throwIfAborted();
   complete = true;
   return { ...navigation, root: outDir, files, entryFile, sources, tokenPaths: input.tokenPaths, diagnostics };
- } finally { await rm(complete ? inputRoot : buildRoot, { recursive: true, force: true }); }
+ } finally {
+  if (complete) {
+   for (const name of ['snapshot', 'generated', 'job.json']) await rm(path.join(buildRoot, name), { force: true, recursive: true });
+  } else {
+   // A cancelled worker may have left its sealed runtime tree read-only.
+   await reopenOwnedDirectories(buildRoot);
+   await rm(buildRoot, { recursive: true, force: true });
+  }
+ }
 }
 
 export async function readBuiltFile(output: BuiltOutput, file: string): Promise<Uint8Array> {

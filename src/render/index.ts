@@ -19,7 +19,7 @@ import { prepareRenderInputs, readRenderSelection, RenderTokenCache, withRenderR
 import { createCapture } from './capture.js';
 import { previewHandler } from './preview.js';
 import { createReplayOutput } from './replay-output.js';
-import { assertOutputExists, cloneBuiltOutput, loadPreviewOutput, saveOutputManifest } from './preview-output-store.js';
+import { assertOutputExists, cloneBuiltOutput, loadVerifiedPreviewOutput, saveOutputManifest } from './preview-output-store.js';
 import { ReplayBrowser } from './replay.js';
 import { ResourceStore } from './resources.js';
 import { RenderHistory } from './render-history.js';
@@ -91,7 +91,7 @@ export function createRendererService(options: RendererOptions): LocalRendererSe
  };
  let annotationProvider: AnnotationProvider | undefined;
  const renderMetadata = (id: string, output = false): string => path.join(options.stateDir, 'renders', id + (output ? '.output.json' : '.json'));
- const getRender = async (id: string): Promise<RenderRecord> => {
+ const readRender = async (id: string): Promise<RenderRecord> => {
   if (!renderIdPattern.test(id)) throw new DesignError('render_not_found', 'Render unavailable');
   let record = records.get(id);
   if (!record) {
@@ -101,23 +101,26 @@ export function createRendererService(options: RendererOptions): LocalRendererSe
     remember(records, id, record, 512);
    } catch { throw new DesignError('render_not_found', 'Render unavailable'); }
   }
-  const member = renderPreviewMember(record);
-  if (!member) throw new DesignError('render_not_found', 'Persisted preview path is invalid');
-  return { ...record, ...(record.status === 'ready' ? { previewUrl: `${origins.previewOrigin}/renders/${id}/${member}` } : {}) };
+  if (!renderPreviewMember(record)) throw new DesignError('render_not_found', 'Persisted preview path is invalid');
+  return record;
  };
+ const withPreviewUrl = (record: RenderRecord, member: string): RenderRecord =>
+  ({ ...record, previewUrl: `${origins.previewOrigin}/renders/${record.renderId}/${member}` });
  const getOutput = async (id: string): Promise<BuiltOutput> => {
-  const record = await getRender(id);
-  const output = outputs.get(id);
-  if (output) return output;
+  const record = await readRender(id);
+  const load = () => loadVerifiedPreviewOutput(options.stateDir, record);
   try {
-   return await withQuarantineEntry(await previewBuildsRoot(options.stateDir), id, async () => {
-    const current = outputs.get(id);
-    if (current) return current;
-    const restored = await loadPreviewOutput(options.stateDir, record);
-    remember(outputs, id, restored, 128);
-    return restored;
-   });
+   // A reader can verify the selected generation while replay publishes its replacement.
+   return await builds.use(id, () => load().catch(async (error: unknown) => {
+    if (!(error instanceof DesignError) || error.code !== 'symlink_escape') throw error;
+    // The pointer may have been replaced between opening it and checking its inode.
+    return withQuarantineEntry(await previewBuildsRoot(options.stateDir), id, load);
+   }));
   } catch { throw new DesignError('render_not_found', 'Rendered output metadata is missing or corrupt'); }
+ };
+ const getRender = async (id: string): Promise<RenderRecord> => {
+  const record = await readRender(id);
+  return record.status === 'ready' ? withPreviewUrl(record, (await getOutput(id)).entryFile) : { ...record };
  };
  const ensureOutput = async (id: string) => {
   const output = await getOutput(id);
@@ -141,9 +144,9 @@ export function createRendererService(options: RendererOptions): LocalRendererSe
    try {
     await access(renderMetadata(id));
     recordExists = true;
-    const record = await getRender(id);
+    const record = await readRender(id);
     if (record.status !== 'ready' || readyRenderKeys(record)[kind] !== key) continue;
-    const output = await loadPreviewOutput(options.stateDir, record).then(async output => {
+    const output = await loadVerifiedPreviewOutput(options.stateDir, record).then(async output => {
      await assertOutputExists(output, signal);
      return output;
     }).catch((error: unknown) => {
@@ -151,7 +154,7 @@ export function createRendererService(options: RendererOptions): LocalRendererSe
      if (!isMissing(error) && !(error instanceof DesignError) && !(error instanceof SyntaxError)) throw error;
     });
     if (!output) { outputs.delete(id); await history.forgetBuilds([id]); continue; }
-    const result = await apply(record, output);
+    const result = await apply(withPreviewUrl(record, output.entryFile), output);
     if (result !== undefined) { await builds.markUsed(id); return result; }
    } catch (error) {
     signal?.throwIfAborted();
@@ -337,7 +340,7 @@ export function createRendererService(options: RendererOptions): LocalRendererSe
    remember(inspectCache, record.renderId, inspection, INSPECT_CACHE_LIMIT);
   },
  });
- const servePreview = previewHandler({ origin: () => origins.previewOrigin, controlOrigin: () => origins.controlOrigin, getOutput, getRender, cache: previewCache, builds,
+ const servePreview = previewHandler({ origin: () => origins.previewOrigin, controlOrigin: () => origins.controlOrigin, getOutput, getRender: readRender, cache: previewCache, builds,
   forgetOutput(id, root) {
    if (outputs.get(id)?.root === root) outputs.delete(id);
   },

@@ -1,3 +1,4 @@
+import './application-slot-lease.js';
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

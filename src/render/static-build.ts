@@ -6,6 +6,8 @@ import type { BuildInput } from './build.types.js';
 import { passiveSvg } from './static-svg.js';
 import type { VerifiedReference } from './asset-safety.js';
 import { previewOutputStagingSuffix } from './preview-build-paths.js';
+import { cssModulesAdapter } from './adapters/css-modules.js';
+import { legacyStyleSource } from './adapters/css.js';
 
 const passiveAsset = /\.(?:css|svg|png|apng|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|mp[34]|webm|ogg|ogv|wav)$/i;
 const activeTags = new Set(['base', 'iframe', 'frame', 'frameset', 'embed', 'object', 'applet', 'noscript', 'foreignobject', 'animate', 'animatemotion', 'animatetransform', 'set']);
@@ -91,7 +93,7 @@ export function staticAssetFiles(input: BuildInput, references: ReadonlyMap<stri
    let source: string;
    try { source = decoder.decode(bytes); } catch { return undefined; }
    if (/\.css$/i.test(file)) {
-    if (/\.module\.css$/i.test(file) || !plainCss(source)) return undefined;
+    if (cssModulesAdapter.matches(legacyStyleSource(file, source)) || !plainCss(source)) return undefined;
    } else if (!(/\.svg$/i.test(file) ? passiveSvg(source) : passiveMarkup(source, file === entry.path && input.standardPublicScreen === true))) return undefined;
   }
   files.add(file);

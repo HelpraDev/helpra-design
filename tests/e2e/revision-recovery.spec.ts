@@ -303,7 +303,7 @@ test.describe('revision recovery with an agent', () => {
           await selected.locator('.artboard-approval-chip').press('Enter');
           await menu.getByRole('button', { name: entry, exact: true }).click();
         }
-        const draft = entry === 'Review' ? note : menu.getByRole('textbox', { name: 'Заметка к статусу' });
+        const draft = entry === 'Review' ? note : menu.getByRole('textbox', { name: 'Что поправить?' });
         await draft.fill('A different draft typed after the first send');
         releaseDeliveryRead();
         await expect(panel.locator('.comment-delivery-status')).toHaveAttribute('data-delivery-status', 'accepted');

@@ -1,3 +1,4 @@
+import './application-slot-lease.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { fileURLToPath } from 'node:url';
 import { createServiceClient } from './client.js';

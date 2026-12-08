@@ -239,6 +239,8 @@ export async function prepareRenderInputs(reader: SnapshotReader, selection: Ren
  return {
   dependencies: [...new Set([...selection.metadata.keys(), selection.manifest.designSystem, ...Object.keys(tokenFiles), ...verified.keys()])],
   inputs, componentDirs, importSpecifier: system.importSpecifier, tokenCss: tokens.css, tokenPaths,
+  descriptors: [...new Set([...selection.descriptors, selection.manifest.designSystem,
+   ...[...inputs.keys()].filter(file => componentDirs?.some(dir => file.startsWith(dir + '/') && /^[^/]+\/component\.json$/.test(file.slice(dir.length + 1))))])],
   dependencyDigest: hashBytes(JSON.stringify([
    CONTROLLED_DEPENDENCIES, entrypoint, scenario, background, componentDirs, system.importSpecifier,
    dependencies, tokens.css, tokens.sortedTokenPathEntries,

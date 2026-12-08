@@ -1,6 +1,7 @@
 import { FloatingPill, Modal } from "@helpra/ui/primitives";
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
-import type { UpdateStatus } from '../contracts/application-update.js';
+import { updateSlotConflictDetails, type UpdateStatus } from '../contracts/application-update.js';
+import { ApiError } from './ApiError.js';
 import type { DesignClient } from './api.js';
 import { hasActiveUpdateDraft, installApplicationUpdate, useApplicationUpdateStatus } from './application-update-client.js';
 import { Button } from './primitives.js';
@@ -20,6 +21,7 @@ const copy = {
     admin: 'Обратитесь к системному администратору для обновления',
     editing: 'Завершите редактирование, затем повторите обновление.',
     failed: 'Не удалось обновить Helpra Design. Повторите попытку.',
+    unverified: (version: string) => `Не удалось подтвердить установку версии ${version}. Перезапустите сервис и повторите попытку. Если ошибка останется, остановите все экземпляры и переместите неактивную папку этой версии из application-updates в каталоге состояния этого запуска.`,
   },
   en: {
     title: 'New version available', pill: 'Update available',
@@ -28,6 +30,7 @@ const copy = {
     admin: 'Contact your system administrator to update',
     editing: 'Finish editing, then try the update again.',
     failed: 'Could not update Helpra Design. Try again.',
+    unverified: (version: string) => `Could not verify the installation of version ${version}. Restart the service and try again. If the error persists, stop all instances and move the inactive folder for this version out of application-updates in this instance's state directory.`,
   },
 } as const;
 
@@ -53,7 +56,8 @@ function VersionNotice({ client, status, version, onInstall }: {
   const [presentation, setPresentation] = useState(() => updatePresentation(version));
   const [hover, setHover] = useState(false);
   const [hasFocus, setHasFocus] = useState(false);
-  const [feedback, setFeedback] = useState<'editing' | 'failed'>();
+  const [feedback, setFeedback] = useState<'editing' | 'failed' | 'unverified'>();
+  const message = feedback === 'unverified' ? text.unverified(version) : feedback && text[feedback];
   const [busy, setBusy] = useState(false);
   const job = useRef<AbortController | undefined>(undefined);
   const capturedDraft = useRef(false);
@@ -89,11 +93,12 @@ function VersionNotice({ client, status, version, onInstall }: {
     setFeedback(undefined);
     setBusy(true);
     onInstall(status);
-    void installApplicationUpdate(client, version, controller.signal).then(() => location.reload()).catch(() => {
+    void installApplicationUpdate(client, version, controller.signal).then(() => location.reload()).catch((error: unknown) => {
       if (controller.signal.aborted) return;
       job.current = undefined;
       setBusy(false);
-      setFeedback('failed');
+      setFeedback(error instanceof ApiError && error.status === 409 && error.code === 'update_conflict' &&
+        updateSlotConflictDetails.safeParse(error.details).success ? 'unverified' : 'failed');
       onInstall(undefined);
     });
   }
@@ -112,7 +117,7 @@ function VersionNotice({ client, status, version, onInstall }: {
         <Button variant="ghost" icon="close" className="update-close" aria-label={text.close} onClick={collapse} />
       </div>
       {managed && <p className="update-message">{text.admin}</p>}
-      {feedback && <p className="update-message" role="status">{text[feedback]}</p>}
+      {message && <p className="update-message" role="status">{message}</p>}
       <div className="update-actions">
         {!managed && <Button variant="primary" onPointerDown={captureDraft} onClick={update} disabled={busy}>{text.update}</Button>}
         <Button variant="ghost" onClick={collapse}>{text.later}</Button>
@@ -124,7 +129,7 @@ function VersionNotice({ client, status, version, onInstall }: {
           <div className="update-versions"><span>{text.current} <b>v{status.currentVersion}</b></span><span>{text.target} <b>v{version}</b></span></div>
           <p className="update-message">{text.admin}</p>
         </div>}
-        {feedback && <p className="update-popover update-feedback" role="status">{text[feedback]}</p>}
+        {message && <p className="update-popover update-feedback" role="status">{message}</p>}
         <FloatingPill surface="float" elevation="fab" className="update-pill" data-testid="update-pill">
           <Button variant="ghost" className="update-pill-action" data-tooltip={`v${version}`} {...(managed ? popover.trigger : {
             onPointerDown: captureDraft, onClick: update, disabled: busy,

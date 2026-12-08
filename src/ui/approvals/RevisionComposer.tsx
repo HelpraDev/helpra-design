@@ -12,6 +12,7 @@ import { Button, Icon, IconButton, type IconName } from "../primitives.js";
 import { publicSandbox } from "../publicSandbox.js";
 import { AttachmentComposerStrip, AttachmentDraftPreviews, AttachmentUploadProblems, ReviewAttachmentFeedback } from "../ReviewAttachments.js";
 import { submitCommentOnEnter } from "../submitCommentOnEnter.js";
+import { localized } from "../localizedCopy.js";
 import { useWorkbenchLanguage } from "../workbenchI18n.js";
 import { openNativePopover } from "../usePopover.js";
 import type { DeliveryIntent } from "../commentDeliveryFailures.js";
@@ -36,7 +37,7 @@ const copy = {
 };
 
 export function RevisionComposer({ client, workingCopyId, pool, initialText, savedApproval, pending, error, busy, deliveryStatus,
-  onRecovered, onClearError, onSave, onClose }: {
+  inline, lightboxPortal, onRecovered, onClearError, onSave, onClose }: {
   client?: DesignClient;
   workingCopyId?: string;
   pool?: RevisionPool;
@@ -46,17 +47,23 @@ export function RevisionComposer({ client, workingCopyId, pool, initialText, sav
   error?: string;
   busy: boolean;
   deliveryStatus?: ReactNode;
-  onRecovered: (completed: Extract<ApprovalHandoff, { phase: 'discussion' }>) => void;
+  inline?: "rework" | "note";
+  lightboxPortal?: HTMLElement;
+  onRecovered?: (completed: Extract<ApprovalHandoff, { phase: 'discussion' }>) => void;
   onClearError: () => void;
   onSave: (text: string, attachmentIds: readonly string[], intent: DeliveryIntent | "pool" | undefined, draft: ReviewSaveDraft) => Promise<boolean>;
   onClose: () => void;
 }) {
   const { language, t } = useWorkbenchLanguage();
   const headingId = useId();
+  const note = inline === "note";
+  const label = note ? localized("Заметка к статусу") : inline ? localized("Что поправить?") : t("whatToChange");
   const recovered = recoveryDraft(pending);
   const [text, setText] = useState(recovered?.text ?? initialText);
+  const [hadSavedContent, setHadSavedContent] = useState(() =>
+    revisionHasContent(initialText, savedApproval.approval?.attachmentIds?.length ?? 0));
   const [conflict, setConflict] = useState(false);
-  const [requested, setRequested] = useState<RevisionMode>("send");
+  const [requested, setRequested] = useState<RevisionMode>();
   const saving = useRef(false);
   const editedText = useRef(false);
   const mounted = useRef(false);
@@ -67,18 +74,24 @@ export function RevisionComposer({ client, workingCopyId, pool, initialText, sav
   const media = useRevisionAttachments({
     client, workingCopyId, approval: savedApproval, recovering: Boolean(pending), recoveryImages: recovered?.images,
     onLoaded: (item, mode) => {
-      if (mode === "replace" || (mode === "open" && !editedText.current && item.status === "needs_rework")) setText(item.comment ?? "");
+      setHadSavedContent(revisionHasContent(item.comment ?? "", item.approval?.attachmentIds?.length ?? 0));
+      if (mode === "replace" || (mode === "open" && !editedText.current && (note || item.status === "needs_rework"))) {
+        setText(item.comment ?? "");
+      }
     },
   });
   const delivery = useAgentDelivery(client, workingCopyId, Boolean(workingCopyId));
-  const { available, mode, intent } = revisionDeliveryModes(requested, delivery.prepareSend(true), pool);
+  const defaultMode = inline && !delivery.checked ? "save" : "send";
+  const { available, mode, intent } = revisionDeliveryModes(requested ?? defaultMode, delivery.prepareSend(true), pool);
   const locked = Boolean(pending) || (busy && saving.current);
   const mediaDisabled = locked || media.loading || media.loadError;
   const tooManyImages = media.attachments.length > MAX_REVIEW_ATTACHMENTS;
+  const canSaveEmpty = mode === "save" && (note || (inline === "rework" && hadSavedContent));
   const disabled = busy || mediaDisabled || delivery.selecting || media.uploading || media.rejected.length > 0
-    || tooManyImages || !revisionHasContent(text, media.attachments.length);
-  const sections = [{ id: "revision", items: modes.map(({ id, icon }) => ({
-    id, icon: <Icon name={icon} size={14} />, label: copy[language][id], checked: mode === id,
+    || tooManyImages || (!canSaveEmpty && !revisionHasContent(text, media.attachments.length));
+  const sections = [{ id: "revision", items: modes.filter(({ id }) => !note || id !== "pool").map(({ id, icon }) => ({
+    id, icon: <Icon name={icon} size={14} />, label: note && id === "save" ? commentDeliveryModes[language].save : copy[language][id],
+    checked: mode === id,
     disabled: !available[id], onSelect: () => setRequested(id),
   })) }];
 
@@ -91,9 +104,10 @@ export function RevisionComposer({ client, workingCopyId, pool, initialText, sav
     if (!event.repeat) onClose();
   });
   useLayoutEffect(() => {
+    if (inline) return;
     document.addEventListener("keydown", closeOnEscape, true);
     return () => document.removeEventListener("keydown", closeOnEscape, true);
-  }, []);
+  }, [inline]);
 
   async function save() {
     if (disabled || saving.current || media.hasPendingUploads()) return;
@@ -117,10 +131,11 @@ export function RevisionComposer({ client, workingCopyId, pool, initialText, sav
     {notice}
     {!pending && deliveryStatus}
     {conflict && <p className="approvals-error" role="alert">{copy[language].conflict}</p>}
-    <CommentTextarea sizing="draft" autoFocus aria-label={t("whatToChange")} placeholder={t("whatToChange")}
+    <CommentTextarea sizing="draft" autoFocus aria-label={label} placeholder={label} data-local-context-menu={inline ? "" : undefined}
       maxLength={2000} value={recovered?.text ?? text} readOnly={locked || media.loading}
       onChange={event => { editedText.current = true; setText(event.target.value); }} onKeyDown={submitCommentOnEnter} />
-    <AttachmentDraftPreviews attachments={recovered?.images ?? media.attachments} onChange={media.setAttachments} disabled={mediaDisabled} />
+    <AttachmentDraftPreviews attachments={recovered?.images ?? media.attachments} onChange={media.setAttachments} disabled={mediaDisabled}
+      lightboxPortal={lightboxPortal} />
     <AttachmentUploadProblems rejected={media.rejected} disabled={mediaDisabled || media.uploading}
       onRetry={media.retryFailed} onDiscard={media.discardFailed} />
     <ReviewAttachmentFeedback uploading={media.uploading} />
@@ -133,19 +148,21 @@ export function RevisionComposer({ client, workingCopyId, pool, initialText, sav
     {error && !pending && <p className="approvals-error" role="alert">{error}</p>}
   </div>;
 
-  return <form className="approval-revision-composer" aria-labelledby={headingId} data-review-composer
+  return <form className="approval-revision-composer" aria-labelledby={inline ? undefined : headingId} data-review-composer
+    aria-label={inline ? (note ? label : t("statusNeedsRework")) : undefined}
+    aria-busy={media.uploading || undefined}
     onSubmit={event => { event.preventDefault(); void save(); }}
     onPaste={mediaDisabled ? undefined : media.onPaste}
     onDragOver={event => event.preventDefault()}
     onDrop={event => { event.preventDefault(); if (!mediaDisabled) media.onDrop(event); }}>
-    <header className="canvas-comment-heading">
+    {!inline && <header className="canvas-comment-heading">
       <h2 id={headingId}>{t("statusNeedsRework")}</h2>
       <IconButton variant="ghost" size="sm" aria-label={copy[language].close} type="button"
         onClick={onClose} icon={<Icon name="close" size={16} />} />
-    </header>
+    </header>}
     {pending && client && workingCopyId ? <PendingApprovalDelivery client={client} workingCopyId={workingCopyId} item={pending} busy={busy}
       onDismiss={() => { onClearError(); media.replace(); }}
-      onComplete={completed => { if (mounted.current) onClose(); onRecovered(completed); }}>
+      onComplete={completed => { if (mounted.current) onClose(); onRecovered?.(completed); }}>
       {(notice, action) => <>{body(notice)}<div className="comment-composer-footer approval-recovery-actions">{action}</div></>}
     </PendingApprovalDelivery> : <>
       {body()}

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { access, cp, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { RenderRecord } from '../contracts/render.js';
+import { observedEntry, selectPreviewOutput } from '../contracts/render-adapters.js';
 import type { BuiltOutput } from './build.types.js';
 import { DesignError } from '../contracts/common.js';
 import { isMissing, readProjectFile, resolveProjectPath, sameFilesystemPath, validateCanonicalDirectory } from '../project/paths.js';
@@ -77,14 +78,32 @@ export async function cloneBuiltOutput(
  }
 }
 
-export async function loadPreviewOutput(state: string, record: RenderRecord): Promise<BuiltOutput> {
+async function readPreviewOutput(state: string, record: RenderRecord) {
  const builds = await previewBuildsRoot(state);
  const root = await resolvePreviewOutput(path.join(builds, record.renderId));
  const options = { requireCanonicalRoot: true, maxBytes: 2 * 1024 ** 2 };
  const replay = await readProjectFile(root, replayOutputManifest, { ...options, internal: true }, decodeManifest)
   .catch((error: unknown) => { if (!isMissing(error)) throw error; });
  const manifest = replay ?? await readProjectFile(path.join(path.dirname(builds), 'renders'), record.renderId + '.output.json', options, decodeManifest);
+ return { manifest, root, replay: replay !== undefined };
+}
+
+/** Historical diagnostic reader. Server issuance and serving use the provenance-checked reader. */
+export async function loadPreviewOutput(state: string, record: RenderRecord): Promise<BuiltOutput> {
+ const { manifest, root } = await readPreviewOutput(state, record);
  if (!matchesOutputManifest(record, manifest)) throw new DesignError('render_not_found', 'Output identity differs from the render');
+ return { ...manifest, root };
+}
+
+function verifyOutputManifest(record: RenderRecord, manifest: PersistedBuiltOutput, root: string, replay: boolean): void {
+ const selected = selectPreviewOutput(record.renderId, root);
+ const source = replay ? { manifestSource: 'replay' as const, manifestRoot: root } : { manifestSource: 'legacy-output' as const };
+ observedEntry(record, { ...manifest, root, ...source }, selected);
+}
+
+export async function loadVerifiedPreviewOutput(state: string, record: RenderRecord): Promise<BuiltOutput> {
+ const { manifest, root, replay } = await readPreviewOutput(state, record);
+ verifyOutputManifest(record, manifest, root, replay);
  return { ...manifest, root };
 }
 
@@ -92,12 +111,15 @@ export function hasCompletePreviewOutput(state: string, record: RenderRecord): b
  try {
   const root = resolvePreviewOutputSync(path.join(state, 'builds', record.renderId));
   let manifest;
+  let replay = true;
   try { manifest = decodeManifest(readPreviewManifestSync(path.join(root, replayOutputManifest))); }
   catch (error) {
    if (!isMissing(error)) throw error;
    manifest = decodeManifest(readPreviewManifestSync(path.join(state, 'renders', record.renderId + '.output.json')));
+   replay = false;
   }
-  return matchesOutputManifest(record, manifest) && manifest.files.every(member => {
+  verifyOutputManifest(record, manifest, root, replay);
+  return manifest.files.every(member => {
    const filename = path.join(root, member);
    return lstatSync(filename).isFile() && sameFilesystemPath(realpathSync(filename), filename);
   });

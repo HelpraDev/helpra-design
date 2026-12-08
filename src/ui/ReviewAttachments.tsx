@@ -1,4 +1,4 @@
-import { Button as UiButton } from "@helpra/ui/primitives";
+import { Button as UiButton, useOverlayDismissal } from "@helpra/ui/primitives";
 import { useCanvasSurface } from './external/canvas-surface.js';
 import { localized } from "./localizedCopy.js";
 import { useCallback, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
@@ -264,12 +264,13 @@ export function ReviewAttachmentFeedback({ uploading, error }: { uploading: bool
   </>;
 }
 
-export function AttachmentDraftPreviews({ attachments, onChange, lockedId, pending, disabled }: {
+export function AttachmentDraftPreviews({ attachments, onChange, lockedId, pending, disabled, lightboxPortal }: {
   attachments: ReviewImage[];
   onChange(next: ReviewImage[]): void;
   lockedId?: string;
   pending?: string;
   disabled?: boolean;
+  lightboxPortal?: HTMLElement;
 }) {
   const [lightbox, setLightbox] = useState<ReviewImage | null>(null);
   if (!attachments.length && !pending) return null;
@@ -290,7 +291,7 @@ export function AttachmentDraftPreviews({ attachments, onChange, lockedId, pendi
             onClick={() => onChange(attachments.filter((entry) => entry.attachmentId !== item.attachmentId))} icon={<Icon name="close" size={11} />} />}
         </div>
       ))}
-      {lightbox && <AttachmentLightbox image={lightbox} onClose={() => setLightbox(null)} />}
+      {lightbox && <AttachmentLightbox image={lightbox} owner={lightboxPortal} onClose={() => setLightbox(null)} />}
     </div>
   );
 }
@@ -319,15 +320,29 @@ export function ReviewAttachmentGallery({ attachments }: { attachments?: readonl
   );
 }
 
-function AttachmentLightbox({ image, onClose }: { image: ReviewImage; onClose: () => void }) {
+function AttachmentLightbox({ image, onClose, owner }: { image: ReviewImage; onClose: () => void; owner?: HTMLElement }) {
   const { portal } = useCanvasSurface();
   const previewButton = useRef(document.activeElement);
+  const panel = useRef<HTMLDivElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   function close() {
     onClose();
     if (previewButton.current instanceof HTMLElement) previewButton.current.focus();
   }
+  useLayoutEffect(() => {
+    const element = panel.current;
+    if (!element || !owner) return;
+    element.showPopover?.();
+    closeButton.current?.focus({ preventScroll: true });
+    return () => { if (element.matches(":popover-open")) element.hidePopover(); };
+  }, [owner]);
+  useOverlayDismissal({
+    document: owner?.ownerDocument ?? null,
+    contains: target => panel.current?.contains(target) === true,
+    onDismiss: close,
+  });
   return createPortal(
-    <div className="review-lightbox" role="dialog" aria-label={image.fileName} data-canvas-overlay=""
+    <div ref={panel} popover={owner ? "manual" : undefined} className="review-lightbox" role="dialog" aria-label={image.fileName} data-canvas-overlay=""
       onClick={close} onKeyDown={event => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
@@ -336,11 +351,12 @@ function AttachmentLightbox({ image, onClose }: { image: ReviewImage; onClose: (
       <div className="review-lightbox-inner" onClick={event => event.stopPropagation()}>
         <header className="review-lightbox-head">
           <span className="truncate">{image.fileName}</span>
-          <IconButton size="sm" autoFocus type="button" className="review-lightbox-close" aria-label={localized("Закрыть просмотр")} onClick={close} icon={<Icon name="close" size={16} />} />
+          <IconButton ref={closeButton} size="sm" autoFocus={!owner} type="button" className="review-lightbox-close"
+            aria-label={localized("Закрыть просмотр")} onClick={close} icon={<Icon name="close" size={16} />} />
         </header>
         <img src={image.url} alt={image.fileName} />
       </div>
     </div>,
-    portal ?? document.body,
+    owner ?? portal ?? document.body,
   );
 }

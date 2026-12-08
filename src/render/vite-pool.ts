@@ -2,8 +2,8 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DesignError } from '../contracts/common.js';
-import type { ViteBuildParams } from './vite-build.js';
-import type { ViteWorkerRequest, ViteWorkerResponse, ViteWorkerShutdown } from './vite-worker.js';
+import { viteBuildRequestSchema, viteWorkerMessageSchema, viteWorkerResponseSchema,
+  type ViteBuildParams, type ViteWorkerRequest } from './vite-protocol.js';
 
 const MAX_WORKERS = 2;
 const DEFAULT_MAX_BUILDS = 48;
@@ -26,6 +26,7 @@ export interface VitePoolOptions {
   readonly idleMultiWorkerMs?: number;
   readonly idleSingleWorkerMs?: number;
   readonly gracefulRetireMs?: number;
+  readonly buildTimeoutMs?: number;
 }
 
 interface Job {
@@ -90,6 +91,8 @@ export class VitePool {
   private readonly idleMultiWorkerMs: number;
   private readonly idleSingleWorkerMs: number;
   private readonly gracefulRetireMs: number;
+  private readonly buildTimeoutMs: number;
+  private buildsRoot?: string;
   private nextId = 0;
   private totalSpawns = 0;
   private closed = false;
@@ -101,6 +104,7 @@ export class VitePool {
     this.idleMultiWorkerMs = options.idleMultiWorkerMs ?? DEFAULT_IDLE_MULTI_WORKER_MS;
     this.idleSingleWorkerMs = options.idleSingleWorkerMs ?? DEFAULT_IDLE_SINGLE_WORKER_MS;
     this.gracefulRetireMs = options.gracefulRetireMs ?? DEFAULT_GRACEFUL_RETIRE_MS;
+    this.buildTimeoutMs = options.buildTimeoutMs ?? BUILD_MS;
   }
 
   stats(): { readonly liveWorkers: number; readonly totalSpawns: number; readonly queued: number } {
@@ -110,10 +114,18 @@ export class VitePool {
   async build(params: ViteBuildParams, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     if (this.closed) throw new DesignError('service_unavailable', 'Renderer is closed');
+    if (!params.staging) throw new DesignError('invalid_input', 'Renderer build requires an owned staging receipt');
+    const { buildsRoot, ...receipt } = params.staging;
+    if (this.buildsRoot !== undefined && this.buildsRoot !== buildsRoot) {
+      throw new DesignError('forbidden_path', 'Renderer worker pool belongs to a different build root');
+    }
+    const parsed = viteBuildRequestSchema.safeParse({ protocol: 1, id: ++this.nextId, params: receipt });
+    if (!parsed.success) throw new DesignError('invalid_input', 'Invalid renderer build request');
+    this.buildsRoot = buildsRoot;
     let abort: (() => void) | undefined;
     try {
       await new Promise<void>((resolve, reject) => {
-        const job = { request: { id: ++this.nextId, params }, resolve, reject };
+        const job = { request: parsed.data, resolve, reject };
         if (signal) {
           abort = () => {
             const waiting = this.queue.indexOf(job);
@@ -158,7 +170,8 @@ export class VitePool {
 
   private spawn(): WorkerSlot {
     const detached = process.platform !== 'win32';
-    const child = fork(workerPath, [], {
+    if (!this.buildsRoot) throw new Error('Missing renderer worker root');
+    const child = fork(workerPath, [this.buildsRoot], {
       execArgv: ['--max-old-space-size=' + WORKER_HEAP_MIB, ...loader],
       stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
       detached,
@@ -186,7 +199,7 @@ export class VitePool {
       this.rescheduleIdleTimers();
       this.pump();
     };
-    child.on('message', (reply: ViteWorkerResponse) => this.receive(slot, reply));
+    child.on('message', (reply: unknown) => this.receive(slot, reply));
     child.once('error', () => {
       this.retire(slot, new DesignError('build_failed', 'Controlled preview build worker could not run'));
       // Retain the worker slot until OS exit/close when a child PID exists so live workers
@@ -231,7 +244,7 @@ export class VitePool {
     slot.error = error;
     if (slot.child.pid === undefined) return;
     if (graceful && slot.child.connected) {
-      const shutdownMsg: ViteWorkerShutdown = { type: 'shutdown' };
+      const shutdownMsg = viteWorkerMessageSchema.parse({ protocol: 1, type: 'shutdown' });
       try {
         slot.child.send(shutdownMsg, () => {
           if (slot.child.connected) {
@@ -256,17 +269,21 @@ export class VitePool {
     signalWorker(slot.child, slot.detached, 'SIGKILL');
   }
 
-  private receive(slot: WorkerSlot, reply: ViteWorkerResponse): void {
+  private receive(slot: WorkerSlot, message: unknown): void {
+    if (slot.retiring) return;
     const job = slot.job;
-    if (slot.retiring || !job || job.request.id !== reply.id) return;
+    const parsed = viteWorkerResponseSchema.safeParse(message);
+    if (!parsed.success || !job || job.request.id !== parsed.data.id) {
+      this.retire(slot, new DesignError('build_failed', 'Invalid renderer worker response'));
+      return;
+    }
+    const reply = parsed.data;
     clearTimeout(slot.timer);
     slot.job = undefined;
     slot.builds++;
-    if (typeof reply.rssBytes === 'number' && Number.isFinite(reply.rssBytes)) {
-      slot.lastRssBytes = reply.rssBytes;
-    }
+    slot.lastRssBytes = reply.rssBytes;
     if (reply.ok) job.resolve();
-    else job.reject(reply.code ? new DesignError(reply.code, reply.message) : new Error(reply.message));
+    else job.reject(new DesignError(reply.code, reply.message));
     if (slot.builds >= this.maxBuilds || slot.lastRssBytes >= this.maxRssBytes) {
       this.retire(slot, undefined, true);
     }
@@ -292,7 +309,7 @@ export class VitePool {
   private dispatch(slot: WorkerSlot, job: Job): void {
     clearTimeout(slot.timer);
     slot.job = job;
-    slot.timer = setTimeout(() => this.retire(slot, new DesignError('build_failed', 'Controlled preview build timed out')), BUILD_MS);
+    slot.timer = setTimeout(() => this.retire(slot, new DesignError('build_failed', 'Controlled preview build timed out')), this.buildTimeoutMs);
     slot.child.send(job.request, (error) => {
       if (error && slot.job === job) this.retire(slot, error);
     });

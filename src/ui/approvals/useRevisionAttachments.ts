@@ -36,7 +36,7 @@ export function useRevisionAttachments({
   const [reviewSequence, setReviewSequence] = useState<number>();
   const [baseline, setBaseline] = useState(source.approval?.attachmentIds ?? []);
   const [load, setLoad] = useState<Load | undefined>(() => recovering ? undefined : { mode: 'open' });
-  const canLoad = Boolean(client && workingCopyId);
+  const canLoad = Boolean(client?.can('design_list_artboard_approvals') && workingCopyId);
   const [loading, setLoading] = useState(canLoad && !recovering);
   const [loadError, setError] = useState(false);
   const media = useReviewAttachments(client, workingCopyId, { retainRejected: true,
@@ -45,7 +45,7 @@ export function useRevisionAttachments({
   const loaded = useEffectEvent(onLoaded);
 
   useEffect(() => {
-    if (!load || !client || !workingCopyId) return;
+    if (!load || !canLoad || !client || !workingCopyId) return;
     const controller = new AbortController();
     void client.operation('design_list_artboard_approvals', { workingCopyId, pageId: source.pageId },
       listArtboardApprovalsOutputSchema, controller.signal).then(result => {
@@ -67,7 +67,7 @@ export function useRevisionAttachments({
       setLoading(false);
     });
     return () => controller.abort();
-  }, [client, load, setAttachments, source, workingCopyId]);
+  }, [canLoad, client, load, setAttachments, source, workingCopyId]);
 
   function read(next: Load) {
     if (!canLoad) return;

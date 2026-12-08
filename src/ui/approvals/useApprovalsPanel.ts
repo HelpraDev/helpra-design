@@ -87,6 +87,7 @@ export function useApprovalsPanel({
   const scopeRef = useRef({
     workingCopyId: project.workingCopyId,
     generation: 0,
+    pendingWrites: new Map<string, Promise<boolean>>(),
   });
   const topologyRef = useRef(topology);
   topologyRef.current = topology;
@@ -103,6 +104,7 @@ export function useApprovalsPanel({
     scopeRef.current = {
       workingCopyId: project.workingCopyId,
       generation: scopeRef.current.generation + 1,
+      pendingWrites: new Map(),
     };
     optimisticRef.current = new Map();
   }
@@ -229,6 +231,16 @@ export function useApprovalsPanel({
 
       const trimmed = note?.trim();
       let statusSaved = false;
+      const { pendingWrites } = scopeRef.current;
+      let confirmStatusWrite: (confirmed: boolean) => void = () => {};
+      const confirmation = new Promise<boolean>(resolve => { confirmStatusWrite = resolve; });
+      for (const id of artboardIds) pendingWrites.set(id, confirmation);
+      function settleStatusWrite(confirmed: boolean) {
+        for (const id of artboardIds) {
+          if (pendingWrites.get(id) === confirmation) pendingWrites.delete(id);
+        }
+        confirmStatusWrite(confirmed);
+      }
       return enqueueMutation(async (expectedRevision, isCurrent) => {
         const payload = {
           workingCopyId, expectedRevision, operationId,
@@ -259,6 +271,7 @@ export function useApprovalsPanel({
           else onApplyApproval(saved.result);
           clearOptimistic();
         }
+        settleStatusWrite(current);
         if (saved.handoff) {
           const completed = await resumeApprovalDelivery(client, workingCopyId, saved.handoff);
           if (completed && "poolCanvasId" in completed.intent && isCurrent() && errorScope.accepts(attempt)) {
@@ -281,6 +294,7 @@ export function useApprovalsPanel({
         if (enabled) reload();
         return false;
       }).finally(() => {
+        settleStatusWrite(false);
         setPendingCount((count) => Math.max(0, count - 1));
       });
     },
@@ -320,6 +334,7 @@ export function useApprovalsPanel({
     focusArtboard,
     consumeFlyTo,
     setStatus,
+    approvalWriteFor: (artboardId: string) => scopeRef.current.pendingWrites.get(artboardId),
     setBatchStatus,
     saveNoteWithDelivery,
     completeApprovalDelivery,

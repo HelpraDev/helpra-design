@@ -1,0 +1,1688 @@
+{
+  "schemaVersion": 1,
+  "gitSha": "5511e0cb5634918131069b84a76c41eca44d9b3a",
+  "rendererVersion": "helpra-web/0.5.7",
+  "digest": {
+    "implementation": "src/render/inputs.ts",
+    "serialization": "hashBytes(JSON.stringify(tuple))",
+    "tuple": [
+      "CONTROLLED_DEPENDENCIES",
+      "entrypoint",
+      "scenario",
+      "background",
+      "componentDirs",
+      "system.importSpecifier",
+      "dependencies",
+      "tokens.css",
+      "tokens.sortedTokenPathEntries",
+      "standardScreenBuild",
+      "emptySketch",
+      "archiveWorkspaceNavigation"
+    ]
+  },
+  "node": "v24.22.1",
+  "platform": "linux",
+  "architecture": "x64",
+  "packages": {
+    "version": "0.1.7",
+    "roots": {
+      "vite": {
+        "declared": "8.3.8",
+        "locator": "node_modules/vite"
+      },
+      "react": {
+        "declared": "19.3.1",
+        "locator": "node_modules/react"
+      },
+      "react-dom": {
+        "declared": "19.3.1",
+        "locator": "node_modules/react-dom"
+      },
+      "lightningcss": {
+        "declared": "1.33.0",
+        "locator": "node_modules/lightningcss"
+      },
+      "lucide-react": {
+        "declared": "0.555.0",
+        "locator": "node_modules/lucide-react"
+      },
+      "scheduler": {
+        "declared": null,
+        "locator": "node_modules/scheduler"
+      },
+      "@playwright/test": {
+        "declared": "1.65.0",
+        "locator": "node_modules/@playwright/test"
+      },
+      "sharp": {
+        "declared": "0.35.5",
+        "locator": "node_modules/sharp"
+      },
+      "typescript": {
+        "declared": "6.0.3",
+        "locator": "node_modules/typescript"
+      }
+    },
+    "locators": {
+      "node_modules/vite": {
+        "version": "8.3.8",
+        "integrity": "sha512-LzOn3h9rG/0vhLdXrV4yJ4QFA9eEoqCl+Yx+kGJd7aB9w6nfNgVHKSYwLPZUHrz4ZGa+t+kXjV9itvcHDLQouA==",
+        "dependencies": {
+          "lightningcss": "^1.33.0",
+          "picomatch": "^4.0.7",
+          "postcss": "^8.5.32",
+          "rolldown": "~1.2.18",
+          "tinyglobby": "^0.2.17"
+        },
+        "optionalDependencies": {
+          "fsevents": "~2.3.3"
+        },
+        "peerDependencies": {
+          "@types/node": "^20.19.0 || >=22.12.0",
+          "@vitejs/devtools": "^0.7.1 || ^0.8.0",
+          "esbuild": "^0.27.0 || ^0.28.0",
+          "jiti": ">=1.21.0",
+          "less": "^4.0.0",
+          "sass": "^1.70.0",
+          "sass-embedded": "^1.70.0",
+          "stylus": ">=0.54.8",
+          "sugarss": "^5.0.0",
+          "terser": "^5.16.0",
+          "tsx": "^4.8.1",
+          "yaml": "^2.4.2"
+        }
+      },
+      "node_modules/lightningcss": {
+        "version": "1.33.0",
+        "integrity": "sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==",
+        "dependencies": {
+          "detect-libc": "^2.0.3"
+        },
+        "optionalDependencies": {
+          "lightningcss-android-arm64": "1.33.0",
+          "lightningcss-darwin-arm64": "1.33.0",
+          "lightningcss-darwin-x64": "1.33.0",
+          "lightningcss-freebsd-x64": "1.33.0",
+          "lightningcss-linux-arm-gnueabihf": "1.33.0",
+          "lightningcss-linux-arm64-gnu": "1.33.0",
+          "lightningcss-linux-arm64-musl": "1.33.0",
+          "lightningcss-linux-x64-gnu": "1.33.0",
+          "lightningcss-linux-x64-musl": "1.33.0",
+          "lightningcss-win32-arm64-msvc": "1.33.0",
+          "lightningcss-win32-x64-msvc": "1.33.0"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/detect-libc": {
+        "version": "2.1.2",
+        "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lightningcss-android-arm64": {
+        "version": "1.33.0",
+        "integrity": "sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lightningcss-darwin-arm64": {
+        "version": "1.33.0",
+        "integrity": "sha512-Sciaz8eenNTKn9b3t7+xr0ipTp9YxKQY4npwQ3mrRuL0BAVHBLyZxofhaKBAVtzmtRZ/zTyo0/to4B1uWG/Djg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lightningcss-darwin-x64": {
+        "version": "1.33.0",
+        "integrity": "sha512-Z5UPAxzrjlWNNyGy6i65cJzzvgJ5D3T6wMvs+gWpY9d7qRhANrxqAp6LhxIgZhWEw18RfJTGcRxjuLIBr+m8XQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lightningcss-freebsd-x64": {
+        "version": "1.33.0",
+        "integrity": "sha512-QQM/Ti/hQajJwCY+RiWuCZ9sdtI/XQk7nDK5vC8kkdwixezOlDgvDx7+RT+QjK6FcFT4MpsuoBnHIo/O3StRRg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lightningcss-linux-arm-gnueabihf": {
+        "version": "1.33.0",
+        "integrity": "sha512-N7FVBe6iS24MlM6R/4RBTxGhQheZGs7tiQ9U32UtF75NzP5Q7xWPRqLBCKxlRQRk3rY1jCIPLzx7WzOhuUIRLQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lightningcss-linux-arm64-gnu": {
+        "version": "1.33.0",
+        "integrity": "sha512-j2v/itmy4HlNxlc6voKXYgBqNi0Ng2LShg4z7GufpEgs05P+2suBVyi9I6YHq5uoVFx9ETin3eCEhLVyXGQnKg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lightningcss-linux-arm64-musl": {
+        "version": "1.33.0",
+        "integrity": "sha512-yiO5ROMuYQgXbC60yjZU5CYSFZGKXL0HFATXt9mHJn1+zW55oCtMI9NfcVhYLMFDL7gV7oBPon/EmMMGg2OvtQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lightningcss-linux-x64-gnu": {
+        "version": "1.33.0",
+        "integrity": "sha512-ar+Ju7LmcN0Jo4FpL4hpFybwNG9/3A/Br5KW2n2jyODg3MEZXaDYADdemoNS+BDNfMgKvylJLj4S5tyRActuAg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lightningcss-linux-x64-musl": {
+        "version": "1.33.0",
+        "integrity": "sha512-RYiYbkokw0trfKqqzfF55lginwEPrD3OJDfTuJzFs1MK6iFnDenaz1fqLLtX4ITG3OktJQXOeTaw1awrBAlZPw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lightningcss-win32-arm64-msvc": {
+        "version": "1.33.0",
+        "integrity": "sha512-1K+MPfLSFVpphzpdbfkhlWk6wBrTObBzS2T6db10PNOZgR9GoVsAWzwNyuhUYYbTp23j+4RrncfujZ4uAzXvwA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lightningcss-win32-x64-msvc": {
+        "version": "1.33.0",
+        "integrity": "sha512-OlEICDx/Xl0FqSp4bry8zFnCvGpig3Gl4gCquvYwHuqJKEC1+n9NgDniFvqHGmMv1ZkqDJrDqKKSykTDX+ehuA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/picomatch": {
+        "version": "4.0.7",
+        "integrity": "sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/postcss": {
+        "version": "8.5.32",
+        "integrity": "sha512-LJlKCCAUFKOuZxipUdYw1NzIITEsPcgyOG9LkvRJvuKj/bRzbuRY0ARXvL0pWGpsZvn8jku+LMep2eU0seHp8g==",
+        "dependencies": {
+          "nanoid": "^3.3.20",
+          "picocolors": "^1.1.1",
+          "source-map-js": "^1.2.2"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/nanoid": {
+        "version": "3.3.20",
+        "integrity": "sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/picocolors": {
+        "version": "1.1.1",
+        "integrity": "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/source-map-js": {
+        "version": "1.2.2",
+        "integrity": "sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/rolldown": {
+        "version": "1.2.19",
+        "integrity": "sha512-QIiV1J9d0pzN4jeeTH4sjPy0AZ6cAy2cG0ExeoE1+U8Rvj+hR3gYkokx0YbeUNGlZqiQJJ2utcETe0oKXwzsuA==",
+        "dependencies": {
+          "@oxc-project/types": "=0.156.0",
+          "@rolldown/pluginutils": "^1.0.0"
+        },
+        "optionalDependencies": {
+          "@rolldown/binding-android-arm-eabi": "1.2.19",
+          "@rolldown/binding-android-arm64": "1.2.19",
+          "@rolldown/binding-darwin-arm64": "1.2.19",
+          "@rolldown/binding-darwin-x64": "1.2.19",
+          "@rolldown/binding-freebsd-x64": "1.2.19",
+          "@rolldown/binding-linux-arm-gnueabihf": "1.2.19",
+          "@rolldown/binding-linux-arm64-gnu": "1.2.19",
+          "@rolldown/binding-linux-arm64-musl": "1.2.19",
+          "@rolldown/binding-linux-ppc64-gnu": "1.2.19",
+          "@rolldown/binding-linux-s390x-gnu": "1.2.19",
+          "@rolldown/binding-linux-x64-gnu": "1.2.19",
+          "@rolldown/binding-linux-x64-musl": "1.2.19",
+          "@rolldown/binding-openharmony-arm64": "1.2.19",
+          "@rolldown/binding-wasm32-wasi": "1.2.19",
+          "@rolldown/binding-win32-arm64-msvc": "1.2.19",
+          "@rolldown/binding-win32-x64-msvc": "1.2.19"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@oxc-project/types": {
+        "version": "0.156.0",
+        "integrity": "sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/pluginutils": {
+        "version": "1.1.1",
+        "integrity": "sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-android-arm-eabi": {
+        "version": "1.2.19",
+        "integrity": "sha512-e+Ebe0WT+9tbXmNKPIiC8YrWAHYwug3m6i4p3rZGGulfZri1jtI4HslT+OZnFf/OIHowWF71DTlHwXBP2SiA7A==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-android-arm64": {
+        "version": "1.2.19",
+        "integrity": "sha512-hOombrTJ+szt2ciEzS7oCA78lMPBgF5UMQWCJIyNfnrI7GLl8HYoFqCnpL2gcPOaXMqryGCU5ExdQKyDDcC+yA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-darwin-arm64": {
+        "version": "1.2.19",
+        "integrity": "sha512-XoMA2pwCKGTQzUjPgtRwkedH4WmXhdIPKT6l6oOxd1PUbNodGI6DcBekgN7EC//+x3pfBYX/qL1gNmZAqivw5g==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-darwin-x64": {
+        "version": "1.2.19",
+        "integrity": "sha512-zo8EsSSwMZCY/e+fRnGaX02YGgvJD0yvhNi/9hpGPA2MJ9ZF8dPCw75UGfpI6OpQ/myR/dIYmogRvqiZD0TrXg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-freebsd-x64": {
+        "version": "1.2.19",
+        "integrity": "sha512-O8ISAOfI1nj7AuBPd30FSF47z7f7lzlk5poQVGgiikvQuGEBFYvW8ki+UEnT+YJPnNGjQzn304klt4O9FUE7mA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-linux-arm-gnueabihf": {
+        "version": "1.2.19",
+        "integrity": "sha512-/lYCba5NO0yq4S0jGMH8QTBtkvQxoXjoQWzF5BcWp9MjB9jxVRD1GQDNofkVjcOj30DWyhLIN/4Oe60JKzaONw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-linux-arm64-gnu": {
+        "version": "1.2.19",
+        "integrity": "sha512-pm/apFMBnSbFb3O6nG5pHO1iqHhZrjGDFEjSm+ot9J17XXPvH9L90y5h+jgfHCE+Qdlsvy8qKEcU4VKxgjD+vA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-linux-arm64-musl": {
+        "version": "1.2.19",
+        "integrity": "sha512-K1SmQp3FFichn8oqrNIwvFoZ5wcvjC7goBzpaMNvLf9FZc+QB/QvLmnpJZgAAGHiD980tP8FZZnXk2K94rvlxg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-linux-ppc64-gnu": {
+        "version": "1.2.19",
+        "integrity": "sha512-I0xwD57jP/3A7+5UPZin2w8Y7XHEmEM5zqpYZOcQ45MlNW6tUJUziymV3yRr7rL4vwyfEcRsRksC4a7Kc08p5Q==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-linux-s390x-gnu": {
+        "version": "1.2.19",
+        "integrity": "sha512-BrtEHT24SNXj9HiXqy+s/kXiSiQGt6EKCPUlRirAoIioVxKGnbXBUEkbZASAei7iZJB0/Ynm+0JP00Ipx7AnSw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-linux-x64-gnu": {
+        "version": "1.2.19",
+        "integrity": "sha512-rm75/9DkHKeU2WnA8w4X94WGYgLlDCFCfkQC+4bguVJmC/jvDRv2B+2wLOYhyE0fVuv7//Ckk39OoOufyCu76Q==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-linux-x64-musl": {
+        "version": "1.2.19",
+        "integrity": "sha512-irh/4+iYFM4GAzpluDErgjz89bj6NDtqqMAG/6O1LG38Ed3NpyebzCpcVNkFW8uhy+/3/BocUvnXDR33CXWe9A==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-openharmony-arm64": {
+        "version": "1.2.19",
+        "integrity": "sha512-+KWTWNoPt+CfSq94CiceWu3yPE+QzkaG+phPyz9G60tmZLwfQkcA4AeksafzvJAw4pvg1mcd5a1TkUqVv0s4JA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-wasm32-wasi": {
+        "version": "1.2.19",
+        "integrity": "sha512-7EH+skOsl5qpWnK0vzamgJFhOv1cwxQpsxm8tI883K9fur5c27p8q87fzEO6BbBPabA2/+s/zR63/pLc137iOg==",
+        "dependencies": {
+          "@emnapi/core": "2.0.0-beta.2",
+          "@emnapi/runtime": "2.0.0-beta.2",
+          "@napi-rs/wasm-runtime": "1.2.6"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@emnapi/core": {
+        "version": "2.0.0-beta.2",
+        "integrity": "sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==",
+        "dependencies": {
+          "@emnapi/wasi-threads": "2.2.0",
+          "tslib": "^2.4.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@emnapi/wasi-threads": {
+        "version": "2.2.0",
+        "integrity": "sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw==",
+        "dependencies": {
+          "tslib": "^2.4.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@emnapi/wasi-threads/node_modules/tslib": {
+        "version": "2.9.1",
+        "integrity": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@emnapi/core/node_modules/tslib": {
+        "version": "2.9.1",
+        "integrity": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@emnapi/runtime": {
+        "version": "2.0.0-beta.2",
+        "integrity": "sha512-JcrSPzPvZuNZvJqPTF9Fw25LbOJ8avzFVlaf2grmH4Cku0oGP47tRgqPZadcfj3YoZMHkFVnCYFbQM8I+i5QEw==",
+        "dependencies": {
+          "tslib": "^2.4.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@emnapi/runtime/node_modules/tslib": {
+        "version": "2.9.1",
+        "integrity": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@napi-rs/wasm-runtime": {
+        "version": "1.2.6",
+        "integrity": "sha512-mRyDmEw9/fCDXCGfL1sbgIw/GUK0PVxRW4YwgPN61F3LQ+fSyoBFarJVzgGyhF6kRzEQZ0FejDqm4WLXSeqQmw==",
+        "dependencies": {
+          "@tybys/wasm-util": "^0.10.3"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {
+          "@emnapi/core": "^1.7.1 || 2.0.0-beta.2",
+          "@emnapi/runtime": "^1.7.1 || 2.0.0-beta.2"
+        }
+      },
+      "node_modules/@tybys/wasm-util": {
+        "version": "0.10.4",
+        "integrity": "sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==",
+        "dependencies": {
+          "tslib": "^2.4.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@tybys/wasm-util/node_modules/tslib": {
+        "version": "2.9.1",
+        "integrity": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-win32-arm64-msvc": {
+        "version": "1.2.19",
+        "integrity": "sha512-3Q1Yg1Q7tEvBWoZf5rFvG/GKZQPgwfru+p4wBajDfJFBs0SHCpL++dfTjW9gyAKd1T7ZpIYvdaUax7Pa/IhFVQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@rolldown/binding-win32-x64-msvc": {
+        "version": "1.2.19",
+        "integrity": "sha512-y/sqRRc6d7hECzOFc5n3LSeqctmIp9mMjY1Kq4s14uLPd/LZ4z7i1zrW6fMtp2mPeuQIC4e6ULMcwQzMomqQag==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/tinyglobby": {
+        "version": "0.2.17",
+        "integrity": "sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==",
+        "dependencies": {
+          "fdir": "^6.5.0",
+          "picomatch": "^4.0.4"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/fdir": {
+        "version": "6.5.0",
+        "integrity": "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {
+          "picomatch": "^3 || ^4"
+        }
+      },
+      "node_modules/fsevents": {
+        "version": "2.3.3",
+        "integrity": "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@types/node": {
+        "version": "26.6.6",
+        "integrity": "sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog==",
+        "dependencies": {
+          "undici-types": "~8.9.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/undici-types": {
+        "version": "8.9.0",
+        "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/esbuild": {
+        "version": "0.28.2",
+        "integrity": "sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==",
+        "dependencies": {},
+        "optionalDependencies": {
+          "@esbuild/aix-ppc64": "0.28.2",
+          "@esbuild/android-arm": "0.28.2",
+          "@esbuild/android-arm64": "0.28.2",
+          "@esbuild/android-x64": "0.28.2",
+          "@esbuild/darwin-arm64": "0.28.2",
+          "@esbuild/darwin-x64": "0.28.2",
+          "@esbuild/freebsd-arm64": "0.28.2",
+          "@esbuild/freebsd-x64": "0.28.2",
+          "@esbuild/linux-arm": "0.28.2",
+          "@esbuild/linux-arm64": "0.28.2",
+          "@esbuild/linux-ia32": "0.28.2",
+          "@esbuild/linux-loong64": "0.28.2",
+          "@esbuild/linux-mips64el": "0.28.2",
+          "@esbuild/linux-ppc64": "0.28.2",
+          "@esbuild/linux-riscv64": "0.28.2",
+          "@esbuild/linux-s390x": "0.28.2",
+          "@esbuild/linux-x64": "0.28.2",
+          "@esbuild/netbsd-arm64": "0.28.2",
+          "@esbuild/netbsd-x64": "0.28.2",
+          "@esbuild/openbsd-arm64": "0.28.2",
+          "@esbuild/openbsd-x64": "0.28.2",
+          "@esbuild/openharmony-arm64": "0.28.2",
+          "@esbuild/sunos-x64": "0.28.2",
+          "@esbuild/win32-arm64": "0.28.2",
+          "@esbuild/win32-ia32": "0.28.2",
+          "@esbuild/win32-x64": "0.28.2"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/aix-ppc64": {
+        "version": "0.28.2",
+        "integrity": "sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/android-arm": {
+        "version": "0.28.2",
+        "integrity": "sha512-kXXoiPVVGQcnIYGOeaovwOURpniDBpSq4A03qkQ+BMQqtGG6HYap3xne9C1O1yo4TR3qxlCX5IqqmX6fFo2Lqg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/android-arm64": {
+        "version": "0.28.2",
+        "integrity": "sha512-5YfKeeI8qWfBZIX+u2xZC3Zlb3Os/gLS2sbEKM+I4ZOcsWmHS2WLysCcQZDAFRslDUU5Oiq44gf6PYN1vGwG5A==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/android-x64": {
+        "version": "0.28.2",
+        "integrity": "sha512-O387ite7SzUyCcy3JQX4P4bLtEA7bLLkx+esve5JHnyYfNTxcVpXZo9jhdB0lTKN44gztELTdU7nS8Nr16Fs1Q==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/darwin-arm64": {
+        "version": "0.28.2",
+        "integrity": "sha512-n4KqkOQrraxHJcgjM1RvwbigfQKIKJVpM7xp+KsxiyUSrRdIXnt73VhrPAx0fV44hgfmIVKjxMN9J1t5jySVkw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/darwin-x64": {
+        "version": "0.28.2",
+        "integrity": "sha512-uq6suIWYP37qzGddBKPw5QEQPi6HiLGsO7UmkpfyaYNQ3D+rN6w6WfwH+nuqcGXWvawGwxOEroO4YGnFh95azw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/freebsd-arm64": {
+        "version": "0.28.2",
+        "integrity": "sha512-n+I0BTSRIoy+d6RPKnEVwql5UwBJolytvY4mAOIEJorKlqgPII8ix6slVVrfZ5Tnj7glIZvloylbB/EJPMWEXw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/freebsd-x64": {
+        "version": "0.28.2",
+        "integrity": "sha512-78XJTJkvPs0kz2w61301PJjXl4g7q3JqiYMZ/M/yVI73EHBrCRTgkhu9oqG7vPqq+a/yadEW8aD+agKlk5xrmg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/linux-arm": {
+        "version": "0.28.2",
+        "integrity": "sha512-XlDnu2q5yoqems+xay6wSAcg9DDD7K9RLKZEBOMZm3ckNpJBvOX20tSfby8KfrrhINDyv9V2YVZKY/SpoGJI8w==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/linux-arm64": {
+        "version": "0.28.2",
+        "integrity": "sha512-pW4AC0P3it8c7do9MVM4p51FzHzdM/TZrerurgRcHJ2WTa1VQ1CIq18xncfpBJw4ojkiZZrKW2yIBWBP92j6Ug==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/linux-ia32": {
+        "version": "0.28.2",
+        "integrity": "sha512-CYbnj78HsIeA+DhgUKgFCfvNsTHFhMMrinUrMZpDXJXKN8T3XViTZ/+wtHeVxEWY8ewSzTFN+nRmSwO2tZaLUQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/linux-loong64": {
+        "version": "0.28.2",
+        "integrity": "sha512-buwkd8nsph4R+ajRvw0qM5Hja/TXQow3ptzWO2EbG/cqcIkHloRrdlBtQlshyYGTNFvfkfJ5tpPLVkY4DtsPfQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/linux-mips64el": {
+        "version": "0.28.2",
+        "integrity": "sha512-ZVykbDyk7519VwiNb9Lcj9m8XM6v5V9uKPvrEMkkEedVewf+0itkhahp4HDpgERXhwLRpWFypsGbG/J8s0QjJA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/linux-ppc64": {
+        "version": "0.28.2",
+        "integrity": "sha512-CAXl+Dtd9UUuJd8pKKdwh6MLm3MUMiqMPmhZ3tTSXPqfyQ3vDl6R5hZdZ/kYojK4ofXtdfSv1tFq8XzWx3heNQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/linux-riscv64": {
+        "version": "0.28.2",
+        "integrity": "sha512-GeXCej4IQtU1B+QlDV8W/RRvbzI3O/Stss+/bCXv4lZls5WGRtu2a+3JkA3i4qIUlMXpcHebWpF8AkJhATowuA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/linux-s390x": {
+        "version": "0.28.2",
+        "integrity": "sha512-3H1weTYZPxt/WOhByszQZybS9w5lKzUn1FDMsgEChbHWQwHYQQRfBxgCcZvPhjHfKyJjIievvMmEUawJrdY9Dg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/linux-x64": {
+        "version": "0.28.2",
+        "integrity": "sha512-4xTZr1FUmSoQW4XIWmit3tzQrUTZM+N3P0XV8xROKYF50XfI7xeO90+1bZvNwxIufQ9hDQVRJH5YhgPVF8A/HQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/netbsd-arm64": {
+        "version": "0.28.2",
+        "integrity": "sha512-sSATRjPeDBg3pdgHoQfoYBob11Kk1FGa9lui5RIHZCoCkJa9QKlvl3/vKz2usCmYYjs7ymJR/2Nnsqe+Hjt5nw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/netbsd-x64": {
+        "version": "0.28.2",
+        "integrity": "sha512-lqnzCV+mM0gIADaKihiCg6ifgfU2L3h5E33rNQBN1Y4MaVGnzryzmvvf7UHxprpQdE8hpqLolJ9Rl+SkIRDpyw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/openbsd-arm64": {
+        "version": "0.28.2",
+        "integrity": "sha512-AL2qJILH7lNjrDmCQDvdxMfAUIv8KMNZOvrwAQ8i8//ntL9FflhOyMJ8OZSMBb8/AWXe3/5v5S20y3zCoZWKoQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/openbsd-x64": {
+        "version": "0.28.2",
+        "integrity": "sha512-QtiuPytchRyC4rwUKhexJdQKvDuZ6hWloi3igqPQNUJCS1/v9EiO3UTOXR6A3FoMo4fnAKbWJdqaIwhOzh8qEw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/openharmony-arm64": {
+        "version": "0.28.2",
+        "integrity": "sha512-WkhYDmpTjLvGlScA1rwjRUmhl4k8oXR3cIbtqWmELgU/dFeHHlEllxDvdWcNJV9rbzCexB5vz8gtNewWLgCT7Q==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/sunos-x64": {
+        "version": "0.28.2",
+        "integrity": "sha512-GPMSkTOtMnv2U2F8gxe4Io6qmVs+YKyp832Etqqxr0hFngmXQ3rzwytelm3GIn7T4VviRUlf3sOgBOiTdvaf7g==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/win32-arm64": {
+        "version": "0.28.2",
+        "integrity": "sha512-PIhhEkE9uPBleRBrQEJpUn7MBnibZzbGzYWPmY3x+YoVg/95zbjB4CxPPOQ8l5tYYM4mMaCthF8/1DIfBQQyWQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/win32-ia32": {
+        "version": "0.28.2",
+        "integrity": "sha512-YmJbfTlvU7Sdn9BB+4PRES4oB6pxgS37MAONj+hBr/cpXS1aBPKXxNnDbu+QCWPj0o9dgyxeq79g6c5P8KeuYA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@esbuild/win32-x64": {
+        "version": "0.28.2",
+        "integrity": "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/tsx": {
+        "version": "4.23.15",
+        "integrity": "sha512-Yiex1Ovn8z2xPpOWckIiysV1SSyRMY9BkLF++q0yKiDxCqRhosKfMg3janKkiLBwZ5c/YryloKwGZcrEmtwxKw==",
+        "dependencies": {
+          "esbuild": "~0.28.0"
+        },
+        "optionalDependencies": {
+          "fsevents": "~2.3.3"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/yaml": {
+        "version": "2.9.1",
+        "integrity": "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/react": {
+        "version": "19.3.1",
+        "integrity": "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/react-dom": {
+        "version": "19.3.1",
+        "integrity": "sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==",
+        "dependencies": {
+          "scheduler": "^0.28.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {
+          "react": "^19.3.1"
+        }
+      },
+      "node_modules/scheduler": {
+        "version": "0.28.0",
+        "integrity": "sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/lucide-react": {
+        "version": "0.555.0",
+        "integrity": "sha512-D8FvHUGbxWBRQM90NZeIyhAvkFfsh3u9ekrMvJ30Z6gnpBHS6HC6ldLg7tL45hwiIz/u66eKDtdA23gwwGsAHA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {
+          "react": "^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0"
+        }
+      },
+      "node_modules/@playwright/test": {
+        "version": "1.65.0",
+        "integrity": "sha512-iGURLGuKDLakSEl7Pgfv8h7f+XLT+V861Wfhz0zlEl5nyFuKUopdkFBPKqTllTUp06aOwPuH8iuUEb3yp3MpbQ==",
+        "dependencies": {
+          "playwright": "1.65.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/playwright": {
+        "version": "1.65.0",
+        "integrity": "sha512-F3AMWcR44qMBt4kq+6Kb6mX7bjGXshktKFOPULd7reED6ZJWevjbNRqysP7q+AATE9kdPEZBibex1BYsvpVoeA==",
+        "dependencies": {
+          "playwright-core": "1.65.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/playwright-core": {
+        "version": "1.65.0",
+        "integrity": "sha512-vNSKgH6YqtN7cdT/L334zo0a+YwkrpicyrHJlWWPIm/Q+Nn2SWInil01oT0mbu96U4GgoRtCYQD9CzJQgju+lA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/sharp": {
+        "version": "0.35.5",
+        "integrity": "sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==",
+        "dependencies": {
+          "@img/colour": "^1.1.0",
+          "detect-libc": "^2.1.2",
+          "semver": "^7.8.5"
+        },
+        "optionalDependencies": {
+          "@img/sharp-darwin-arm64": "0.35.5",
+          "@img/sharp-darwin-x64": "0.35.5",
+          "@img/sharp-freebsd-wasm32": "0.35.5",
+          "@img/sharp-libvips-darwin-arm64": "1.3.4",
+          "@img/sharp-libvips-darwin-x64": "1.3.4",
+          "@img/sharp-libvips-linux-arm": "1.3.4",
+          "@img/sharp-libvips-linux-arm64": "1.3.4",
+          "@img/sharp-libvips-linux-ppc64": "1.3.4",
+          "@img/sharp-libvips-linux-riscv64": "1.3.4",
+          "@img/sharp-libvips-linux-s390x": "1.3.4",
+          "@img/sharp-libvips-linux-x64": "1.3.4",
+          "@img/sharp-libvips-linuxmusl-arm64": "1.3.4",
+          "@img/sharp-libvips-linuxmusl-x64": "1.3.4",
+          "@img/sharp-linux-arm": "0.35.5",
+          "@img/sharp-linux-arm64": "0.35.5",
+          "@img/sharp-linux-ppc64": "0.35.5",
+          "@img/sharp-linux-riscv64": "0.35.5",
+          "@img/sharp-linux-s390x": "0.35.5",
+          "@img/sharp-linux-x64": "0.35.5",
+          "@img/sharp-linuxmusl-arm64": "0.35.5",
+          "@img/sharp-linuxmusl-x64": "0.35.5",
+          "@img/sharp-webcontainers-wasm32": "0.35.5",
+          "@img/sharp-win32-arm64": "0.35.5",
+          "@img/sharp-win32-ia32": "0.35.5",
+          "@img/sharp-win32-x64": "0.35.5"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@img/colour": {
+        "version": "1.1.0",
+        "integrity": "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/semver": {
+        "version": "7.8.6",
+        "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-darwin-arm64": {
+        "version": "0.35.5",
+        "integrity": "sha512-QRUlFQ0WxvdWyqqG/WtI3iupfD5rBzmCHXSdPsY91sAtVtTo7Q4cb6zOccZ3gqEqkr0f1As1ehLqmEpDsRf+lg==",
+        "dependencies": {},
+        "optionalDependencies": {
+          "@img/sharp-libvips-darwin-arm64": "1.3.4"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-libvips-darwin-arm64": {
+        "version": "1.3.4",
+        "integrity": "sha512-5R89nBYiRdUlSWJxPhO+GVtaXzXSxKnRu/xqMn3KTA3L9EB9Oy/P+Nn2f2vlhPuUdy/Zusb2DarbyTpGCfEDuw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-darwin-x64": {
+        "version": "0.35.5",
+        "integrity": "sha512-+BR255RhDlpygUpOc/Jdt1nT6DQ3XG/ERo5wbcdOf5Q320dKtPCKPLR1LJs9VGXRaMa8l1uUa0tkCNOXiAxZUw==",
+        "dependencies": {},
+        "optionalDependencies": {
+          "@img/sharp-libvips-darwin-x64": "1.3.4"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-libvips-darwin-x64": {
+        "version": "1.3.4",
+        "integrity": "sha512-iR2OKH80yi0U+dUplyh3/xdpFvps6YkCwsXenIJxqxR1v9o+xtKTGbS9H7cps+2Vxjc8B1j96p75NmTGjIhtpQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-freebsd-wasm32": {
+        "version": "0.35.5",
+        "integrity": "sha512-Y/z91nEZ4uIBX5X3nfTovjU9lHNKFYbL2lpHCLVNmXQK03VIZvXBBt0KxbPGp2SdGSF+2mQU4e+hQaWOt86iAw==",
+        "dependencies": {
+          "@img/sharp-wasm32": "0.35.5"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-wasm32": {
+        "version": "0.35.5",
+        "integrity": "sha512-Ptsga1su4tQx+LLF1ECS9U6nz5kmrXKo6XVbtR48Ke3ZRxxgaWBu7IDtEe1quo8hiupwm6WFqxVlXaSf7IINGQ==",
+        "dependencies": {
+          "@emnapi/runtime": "^1.11.3"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-wasm32/node_modules/@emnapi/runtime": {
+        "version": "1.11.3",
+        "integrity": "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==",
+        "dependencies": {
+          "tslib": "^2.4.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-wasm32/node_modules/tslib": {
+        "version": "2.9.1",
+        "integrity": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-libvips-linux-arm": {
+        "version": "1.3.4",
+        "integrity": "sha512-LmRtTsOHuvM2+wlO2Db37dx5MiZhB0FvSunciw48YjdOkZz9KAiRbm8ujeMOA1INqmei5NapFxYEK1D1ZSidmw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-libvips-linux-arm64": {
+        "version": "1.3.4",
+        "integrity": "sha512-Y3dgX/6lE2QhQb+Gxy0WZxfg9MEm/JBjamZpS2IklP7xIQoKN4hzAm7KcMVGtaVDt3neE9OKBC7vAfonA/Lr1A==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-libvips-linux-ppc64": {
+        "version": "1.3.4",
+        "integrity": "sha512-Le6boB8Tai0Nis+gIxIpKx68UDVVIqdR8Tin5Yf1z2LJJQLDJvCDRqRu+jC2qCoD+eIomonmOwB4smBRxfVpYQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-libvips-linux-riscv64": {
+        "version": "1.3.4",
+        "integrity": "sha512-aHkkIEHPRdQEegJN20MLmGtxYD9R2wQr3Cwpddnu5+YKMt6Uzax7S9h5gpZTo8wyrGuZSlfQ63OevL5mTyOC7Q==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-libvips-linux-s390x": {
+        "version": "1.3.4",
+        "integrity": "sha512-ra/mB6MikESDUO7Yg+Mi95bFBb9GsObURuhnOv3OqknjGe9sZrG8tCe9q0xSIGrtLgvgw0gKnFWcK4blSgQOuQ==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-libvips-linux-x64": {
+        "version": "1.3.4",
+        "integrity": "sha512-GJ//SSXbnwSDes02umB3nDJLFcQzw8a18V8fyhqr6tV515tOEMdImjjxj1AoafMRz56F3PHgftnj1QEKSU1zkw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-libvips-linuxmusl-arm64": {
+        "version": "1.3.4",
+        "integrity": "sha512-hvulFwtjUcagsis6BBxHwGFwWoNZjgYmULGVrZcyfNbjA8hKILbRxGg15/7w5HDyXHXUos/j6baAWqnCyQ2DWA==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-libvips-linuxmusl-x64": {
+        "version": "1.3.4",
+        "integrity": "sha512-6zXKeE/p39I1AmA3cJG35eyBGNqNddLnUXjhwBnsGjFPWqf5VKkDBEqaEkPDoTEtkxwi2vv8Tcr2mDyP4So7Fg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-linux-arm": {
+        "version": "0.35.5",
+        "integrity": "sha512-LEaXK2WdXVK5ykcw0buWyPMsmLLL2vpHLD6yrNSW+JGEL3BZPA4tpKN6iaMc4AxTTAoaX/sU1rOL51lcIz48ZQ==",
+        "dependencies": {},
+        "optionalDependencies": {
+          "@img/sharp-libvips-linux-arm": "1.3.4"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-linux-arm64": {
+        "version": "0.35.5",
+        "integrity": "sha512-LYVx5JTsOM2CBzmxreh+nl64/3H6Xb09iSLknqH47z2T2DFFxDeFLP5y4dJwe6H7uGQlHPyEEtIqyo3DYsRwdQ==",
+        "dependencies": {},
+        "optionalDependencies": {
+          "@img/sharp-libvips-linux-arm64": "1.3.4"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-linux-ppc64": {
+        "version": "0.35.5",
+        "integrity": "sha512-QVxAAq8evVRI9ia2vqgwrmWucn5Dfv+JdWzj75pD8omHLPSP7f8p20O8jxzjCcuCEQEOtYOZUmX1hkiZ0kdevA==",
+        "dependencies": {},
+        "optionalDependencies": {
+          "@img/sharp-libvips-linux-ppc64": "1.3.4"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-linux-riscv64": {
+        "version": "0.35.5",
+        "integrity": "sha512-LtdreXguaavKODPIfzJ4kffx7UNt1omwtK0rch4EBbbSTXPnxWmYSayXdLJw0fJzQ97kHt1gL/yh4tvU+nCyRQ==",
+        "dependencies": {},
+        "optionalDependencies": {
+          "@img/sharp-libvips-linux-riscv64": "1.3.4"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-linux-s390x": {
+        "version": "0.35.5",
+        "integrity": "sha512-UZasTOFiYzotTsGOCu42BfUzP6Tu6Do/947iRm1RsLKvlllxwGcn4RN27LibGWceix4Y+Pmw3jsnTcCQIgWjqA==",
+        "dependencies": {},
+        "optionalDependencies": {
+          "@img/sharp-libvips-linux-s390x": "1.3.4"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-linux-x64": {
+        "version": "0.35.5",
+        "integrity": "sha512-SxFtLTeJInhAA9Q836kux2vZNeOBQEx658qvbboZScr0wIARym3IcGmW7KpVD5sbVg0Ojy+udFQdayYIZyoNog==",
+        "dependencies": {},
+        "optionalDependencies": {
+          "@img/sharp-libvips-linux-x64": "1.3.4"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-linuxmusl-arm64": {
+        "version": "0.35.5",
+        "integrity": "sha512-9HbMclmI1zlNkFRs3z9/eBtDjfD0sGlrX1z6b1qwmiFY5ElDLh4BC0LPBdVp7z1DXFiKlIcznf+ZlsuZzLxQqg==",
+        "dependencies": {},
+        "optionalDependencies": {
+          "@img/sharp-libvips-linuxmusl-arm64": "1.3.4"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-linuxmusl-x64": {
+        "version": "0.35.5",
+        "integrity": "sha512-4KOphqB035HrVdqLZfCgMzzERrQkkzOwRhl4OAkRO1YCldbaFjySXMaK534Mo0V+LndnlJk+sbUyLeU0ULyD1A==",
+        "dependencies": {},
+        "optionalDependencies": {
+          "@img/sharp-libvips-linuxmusl-x64": "1.3.4"
+        },
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-webcontainers-wasm32": {
+        "version": "0.35.5",
+        "integrity": "sha512-hfhF/FmoQyTUkA0bIKFOtw536BQSeBMe6BF6QyWlrPxT754+TFLaZ7sKKTfvvM0yJgKgaYTwnFCIZ/GuDw5SUA==",
+        "dependencies": {
+          "@img/sharp-wasm32": "0.35.5"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-win32-arm64": {
+        "version": "0.35.5",
+        "integrity": "sha512-X4t7g+7ZA5DKblCBEXGjUqqemj4vczING/5viFwAL8h4N3qYeyjwdCvRLHi4EdOUI+2Z7UFlp1VM+p/AuEtm6Q==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-win32-ia32": {
+        "version": "0.35.5",
+        "integrity": "sha512-5Zm82LoBc43nhwNybZlG7Y1KO//Zhsn306fQl29ZOuStHLGTo3BWL83q3cznX0poxSAMuYL1On/BHBxkBeKr6A==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/@img/sharp-win32-x64": {
+        "version": "0.35.5",
+        "integrity": "sha512-x76eH0vEiHlcMQu8Y8IenntaACtddpT6W0wmXtWrnKcnKI7ME5DdgqhAD6SEWOEl1v2zDvkZDhFA9KnURwpfqg==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      },
+      "node_modules/typescript": {
+        "version": "6.0.3",
+        "integrity": "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {}
+      }
+    },
+    "runtimeVersions": {
+      "vite": "8.3.8",
+      "react": "19.3.1",
+      "react-dom": "19.3.1",
+      "lightningcss": "1.33.0",
+      "lucide-react": "0.555.0",
+      "scheduler": "0.28.0",
+      "@playwright/test": "1.65.0",
+      "sharp": "0.35.5",
+      "typescript": "6.0.3"
+    }
+  },
+  "browser": {
+    "control": {
+      "chromium": "158.0.8127.18",
+      "executable": "Playwright-managed Chromium headless shell",
+      "flags": [
+        "--disable-field-trial-config",
+        "--disable-background-networking",
+        "--disable-background-timer-throttling",
+        "--disable-backgrounding-occluded-windows",
+        "--disable-back-forward-cache",
+        "--disable-breakpad",
+        "--disable-component-extensions-with-background-pages",
+        "--disable-component-update",
+        "--no-default-browser-check",
+        "--disable-default-apps",
+        "--disable-dev-shm-usage",
+        "--disable-edgeupdater",
+        "--disable-extensions",
+        "--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion",
+        "--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies",
+        "--allow-pre-commit-input",
+        "--disable-hang-monitor",
+        "--disable-ipc-flooding-protection",
+        "--disable-popup-blocking",
+        "--disable-prompt-on-repost",
+        "--disable-renderer-backgrounding",
+        "--disable-updater-scheduler",
+        "--force-color-profile=srgb",
+        "--metrics-recording-only",
+        "--no-first-run",
+        "--password-store=basic",
+        "--use-mock-keychain",
+        "--no-service-autorun",
+        "--disable-search-engine-choice-screen",
+        "--unsafely-disable-devtools-self-xss-warnings",
+        "--enable-unsafe-swiftshader",
+        "--edge-skip-compat-layer-relaunch",
+        "--disable-stack-profiler",
+        "--disable-infobars",
+        "--disable-sync",
+        "--do-not-de-elevate",
+        "--headless",
+        "--hide-scrollbars",
+        "--mute-audio",
+        "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+        "--no-sandbox",
+        "--remote-debugging-pipe",
+        "--no-startup-window"
+      ],
+      "contextOptions": {
+        "viewport": {
+          "width": 480,
+          "height": 320
+        },
+        "deviceScaleFactor": 1,
+        "locale": "en-US",
+        "timezoneId": "UTC",
+        "reducedMotion": "reduce",
+        "serviceWorkers": "block"
+      },
+      "context": {
+        "viewport": {
+          "width": 480,
+          "height": 320
+        },
+        "dpr": 1,
+        "locale": "en-US",
+        "intlLocale": "en-US",
+        "timezone": "UTC",
+        "reducedMotion": true,
+        "faces": [
+          {
+            "family": "Fixture Inter",
+            "range": "U+0-FF",
+            "status": "loaded"
+          },
+          {
+            "family": "Fixture Inter",
+            "range": "U+400-52F",
+            "status": "loaded"
+          }
+        ]
+      },
+      "paintedFonts": [
+        {
+          "familyName": "Inter",
+          "postScriptName": "Inter-Regular",
+          "isCustomFont": true,
+          "glyphCount": 27
+        }
+      ],
+      "fontSha256": [
+        "88df0b5a7bc397dbc13a26bb8b3742cc62cd1c9b0dded57da7832416d6f52f42",
+        "eba9487840439a0fa53c9be0541c524bb84b590a7af8c86573ceb1fe19c4bda9"
+      ]
+    },
+    "replay": {
+      "chromium": "158.0.8127.18",
+      "executable": "Playwright-managed Chromium headless shell",
+      "flags": [
+        "--disable-field-trial-config",
+        "--disable-background-networking",
+        "--disable-background-timer-throttling",
+        "--disable-backgrounding-occluded-windows",
+        "--disable-back-forward-cache",
+        "--disable-breakpad",
+        "--disable-component-extensions-with-background-pages",
+        "--disable-component-update",
+        "--no-default-browser-check",
+        "--disable-default-apps",
+        "--disable-dev-shm-usage",
+        "--disable-edgeupdater",
+        "--disable-extensions",
+        "--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion",
+        "--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies",
+        "--allow-pre-commit-input",
+        "--disable-hang-monitor",
+        "--disable-ipc-flooding-protection",
+        "--disable-popup-blocking",
+        "--disable-prompt-on-repost",
+        "--disable-renderer-backgrounding",
+        "--disable-updater-scheduler",
+        "--force-color-profile=srgb",
+        "--metrics-recording-only",
+        "--no-first-run",
+        "--password-store=basic",
+        "--use-mock-keychain",
+        "--no-service-autorun",
+        "--disable-search-engine-choice-screen",
+        "--unsafely-disable-devtools-self-xss-warnings",
+        "--enable-unsafe-swiftshader",
+        "--edge-skip-compat-layer-relaunch",
+        "--disable-stack-profiler",
+        "--disable-infobars",
+        "--disable-sync",
+        "--do-not-de-elevate",
+        "--headless",
+        "--hide-scrollbars",
+        "--mute-audio",
+        "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+        "--no-sandbox",
+        "--remote-debugging-pipe",
+        "--no-startup-window"
+      ],
+      "contextOptions": {
+        "viewport": {
+          "width": 480,
+          "height": 320
+        },
+        "deviceScaleFactor": 1,
+        "serviceWorkers": "block",
+        "reducedMotion": "reduce"
+      },
+      "context": {
+        "viewport": {
+          "width": 480,
+          "height": 320
+        },
+        "dpr": 1,
+        "locale": "en-US",
+        "intlLocale": "en-US",
+        "timezone": "UTC",
+        "reducedMotion": true,
+        "faces": [
+          {
+            "family": "Fixture Inter",
+            "range": "U+0-FF",
+            "status": "loaded"
+          },
+          {
+            "family": "Fixture Inter",
+            "range": "U+400-52F",
+            "status": "loaded"
+          }
+        ]
+      },
+      "paintedFonts": [
+        {
+          "familyName": "Inter",
+          "postScriptName": "Inter-Regular",
+          "isCustomFont": true,
+          "glyphCount": 27
+        }
+      ],
+      "fontSha256": [
+        "88df0b5a7bc397dbc13a26bb8b3742cc62cd1c9b0dded57da7832416d6f52f42",
+        "eba9487840439a0fa53c9be0541c524bb84b590a7af8c86573ceb1fe19c4bda9"
+      ]
+    },
+    "dsCapture": [
+      {
+        "themeIds": [
+          "light"
+        ],
+        "profile": {
+          "chromium": "158.0.8127.18",
+          "executable": "Playwright-managed Chromium headless shell",
+          "flags": [
+            "--disable-field-trial-config",
+            "--disable-background-networking",
+            "--disable-background-timer-throttling",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-back-forward-cache",
+            "--disable-breakpad",
+            "--disable-component-extensions-with-background-pages",
+            "--disable-component-update",
+            "--no-default-browser-check",
+            "--disable-default-apps",
+            "--disable-dev-shm-usage",
+            "--disable-edgeupdater",
+            "--disable-extensions",
+            "--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion",
+            "--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies",
+            "--allow-pre-commit-input",
+            "--disable-hang-monitor",
+            "--disable-ipc-flooding-protection",
+            "--disable-popup-blocking",
+            "--disable-prompt-on-repost",
+            "--disable-renderer-backgrounding",
+            "--disable-updater-scheduler",
+            "--force-color-profile=srgb",
+            "--metrics-recording-only",
+            "--no-first-run",
+            "--password-store=basic",
+            "--use-mock-keychain",
+            "--no-service-autorun",
+            "--disable-search-engine-choice-screen",
+            "--unsafely-disable-devtools-self-xss-warnings",
+            "--enable-unsafe-swiftshader",
+            "--edge-skip-compat-layer-relaunch",
+            "--disable-stack-profiler",
+            "--disable-infobars",
+            "--disable-sync",
+            "--do-not-de-elevate",
+            "--headless",
+            "--hide-scrollbars",
+            "--mute-audio",
+            "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+            "--no-sandbox",
+            "--remote-debugging-pipe",
+            "--no-startup-window"
+          ],
+          "contextOptions": {
+            "viewport": {
+              "width": 1280,
+              "height": 720
+            },
+            "reducedMotion": "reduce",
+            "offline": true,
+            "serviceWorkers": "block"
+          },
+          "context": {
+            "viewport": {
+              "width": 1280,
+              "height": 720
+            },
+            "dpr": 1,
+            "locale": "en-US",
+            "intlLocale": "en-US",
+            "timezone": "UTC",
+            "reducedMotion": true,
+            "faces": [
+              {
+                "family": "Fixture Inter",
+                "range": "U+0-FF",
+                "status": "loaded"
+              },
+              {
+                "family": "Fixture Inter",
+                "range": "U+400-52F",
+                "status": "loaded"
+              }
+            ]
+          },
+          "paintedFonts": [
+            {
+              "familyName": "Inter",
+              "postScriptName": "Inter-Regular",
+              "isCustomFont": true,
+              "glyphCount": 17
+            }
+          ],
+          "fontSha256": [
+            "88df0b5a7bc397dbc13a26bb8b3742cc62cd1c9b0dded57da7832416d6f52f42",
+            "eba9487840439a0fa53c9be0541c524bb84b590a7af8c86573ceb1fe19c4bda9"
+          ]
+        },
+        "transpile": [
+          {
+            "fileName": "components/legacy-badge.js",
+            "jsx": "ReactJSX",
+            "module": "ESNext",
+            "target": "ES2022"
+          }
+        ]
+      },
+      {
+        "themeIds": [
+          "dark"
+        ],
+        "profile": {
+          "chromium": "158.0.8127.18",
+          "executable": "Playwright-managed Chromium headless shell",
+          "flags": [
+            "--disable-field-trial-config",
+            "--disable-background-networking",
+            "--disable-background-timer-throttling",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-back-forward-cache",
+            "--disable-breakpad",
+            "--disable-component-extensions-with-background-pages",
+            "--disable-component-update",
+            "--no-default-browser-check",
+            "--disable-default-apps",
+            "--disable-dev-shm-usage",
+            "--disable-edgeupdater",
+            "--disable-extensions",
+            "--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion",
+            "--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies",
+            "--allow-pre-commit-input",
+            "--disable-hang-monitor",
+            "--disable-ipc-flooding-protection",
+            "--disable-popup-blocking",
+            "--disable-prompt-on-repost",
+            "--disable-renderer-backgrounding",
+            "--disable-updater-scheduler",
+            "--force-color-profile=srgb",
+            "--metrics-recording-only",
+            "--no-first-run",
+            "--password-store=basic",
+            "--use-mock-keychain",
+            "--no-service-autorun",
+            "--disable-search-engine-choice-screen",
+            "--unsafely-disable-devtools-self-xss-warnings",
+            "--enable-unsafe-swiftshader",
+            "--edge-skip-compat-layer-relaunch",
+            "--disable-stack-profiler",
+            "--disable-infobars",
+            "--disable-sync",
+            "--do-not-de-elevate",
+            "--headless",
+            "--hide-scrollbars",
+            "--mute-audio",
+            "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+            "--no-sandbox",
+            "--remote-debugging-pipe",
+            "--no-startup-window"
+          ],
+          "contextOptions": {
+            "viewport": {
+              "width": 1280,
+              "height": 720
+            },
+            "reducedMotion": "reduce",
+            "offline": true,
+            "serviceWorkers": "block"
+          },
+          "context": {
+            "viewport": {
+              "width": 1280,
+              "height": 720
+            },
+            "dpr": 1,
+            "locale": "en-US",
+            "intlLocale": "en-US",
+            "timezone": "UTC",
+            "reducedMotion": true,
+            "faces": [
+              {
+                "family": "Fixture Inter",
+                "range": "U+0-FF",
+                "status": "loaded"
+              },
+              {
+                "family": "Fixture Inter",
+                "range": "U+400-52F",
+                "status": "loaded"
+              }
+            ]
+          },
+          "paintedFonts": [
+            {
+              "familyName": "Inter",
+              "postScriptName": "Inter-Regular",
+              "isCustomFont": true,
+              "glyphCount": 17
+            }
+          ],
+          "fontSha256": [
+            "88df0b5a7bc397dbc13a26bb8b3742cc62cd1c9b0dded57da7832416d6f52f42",
+            "eba9487840439a0fa53c9be0541c524bb84b590a7af8c86573ceb1fe19c4bda9"
+          ]
+        },
+        "transpile": [
+          {
+            "fileName": "components/legacy-badge.js",
+            "jsx": "ReactJSX",
+            "module": "ESNext",
+            "target": "ES2022"
+          }
+        ]
+      }
+    ]
+  },
+  "fonts": {
+    "assets/fonts/inter-latin-wght-normal.woff2": "88df0b5a7bc397dbc13a26bb8b3742cc62cd1c9b0dded57da7832416d6f52f42",
+    "assets/fonts/inter-cyrillic-wght-normal.woff2": "eba9487840439a0fa53c9be0541c524bb84b590a7af8c86573ceb1fe19c4bda9"
+  },
+  "build": {
+    "fixtureStatePath": "node_modules/.helpra-legacy-render-parity",
+    "preview": {
+      "mode": "production",
+      "base": "./",
+      "configFile": false,
+      "publicDir": false,
+      "envDir": false,
+      "envPrefix": [],
+      "resolve": {
+        "preserveSymlinks": false
+      },
+      "css": {
+        "transformer": "lightningcss",
+        "postcss": {
+          "plugins": []
+        }
+      },
+      "define": {
+        "process.env.NODE_ENV": "\"production\""
+      },
+      "oxc": {
+        "jsx": {
+          "runtime": "automatic",
+          "importSource": "react",
+          "development": false
+        }
+      },
+      "modulePreload": false,
+      "emptyOutDir": true,
+      "sourcemap": false,
+      "minify": false,
+      "assetsInlineLimit": 0,
+      "cssCodeSplit": false,
+      "reportCompressedSize": false,
+      "target": "Vite default"
+    },
+    "dsCapture": {
+      "configFile": false,
+      "publicDir": false,
+      "envDir": false,
+      "envPrefix": [],
+      "esbuild": false,
+      "write": false,
+      "minify": false,
+      "target": "es2022",
+      "format": "iife",
+      "codeSplitting": false,
+      "offline": true
+    },
+    "worker": {
+      "slots": 2,
+      "heapMiB": 512,
+      "timeoutMs": 60000
+    }
+  },
+  "cases": [
+    {
+      "name": "passive",
+      "scenario": "default",
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "inline",
+      "scenario": "default",
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "named",
+      "scenario": "selected",
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "default",
+      "scenario": "selected",
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "component",
+      "scenario": "default",
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "collision-reached",
+      "scenario": "default",
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "collision-unreached",
+      "scenario": "default",
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "generated-react",
+      "scenario": "selected",
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "standard",
+      "scenario": "default",
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "design-system-capture",
+      "componentId": "component-legacy",
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "offline",
+      "artboards": [
+        "passive",
+        "inline"
+      ],
+      "scenario": "default",
+      "themes": [
+        "light"
+      ]
+    },
+    {
+      "name": "retained-named",
+      "scenario": "selected",
+      "themes": [
+        "light"
+      ]
+    },
+    {
+      "name": "retained-collision-reached",
+      "scenario": "default",
+      "themes": [
+        "light"
+      ]
+    },
+    {
+      "name": "retained-collision-unreached",
+      "scenario": "default",
+      "themes": [
+        "light"
+      ]
+    },
+    {
+      "name": "retained-generated-react",
+      "scenario": "selected",
+      "themes": [
+        "light"
+      ]
+    }
+  ]
+}

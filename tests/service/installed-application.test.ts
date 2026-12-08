@@ -10,6 +10,7 @@ import { externalStateFiles } from '../../src/project/design-workspace.js';
 import { initializeExternalAdmin } from '../../src/service/external/bootstrap.js';
 import { migrations } from '../../src/service/external/migrations.js';
 import { openExternalStore } from '../../src/service/external/store.js';
+import { copyStagedRuntime } from '../fixtures/application-update.js';
 import { freePort, request, stopCli, writeAdminFixture } from '../fixtures/external-network.js';
 
 const exec = promisify(execFile);
@@ -24,46 +25,66 @@ const launcher = `
   }));
 `;
 
-const crashingMigration = `
-  import { DatabaseSync } from 'node:sqlite';
-  import path from 'node:path';
-  const state = process.argv[process.argv.indexOf('--state-dir') + 1];
-  const database = new DatabaseSync(path.join(state, '${externalStateFiles.database}'));
-  database.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; ALTER TABLE roles ADD COLUMN trial_column TEXT; "
-    + "UPDATE roles SET description = 'Trial release'; PRAGMA user_version = ${migrations.length + 1}; COMMIT;");
+const trialMigration = `
+  {
+    const { DatabaseSync } = await import('node:sqlite');
+    const { join } = await import('node:path');
+    const state = process.argv[process.argv.indexOf('--state-dir') + 1];
+    const database = new DatabaseSync(join(state, '${externalStateFiles.database}'));
+    database.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; ALTER TABLE roles ADD COLUMN trial_column TEXT; "
+      + "UPDATE roles SET description = 'Trial release'; PRAGMA user_version = ${migrations.length + 1}; COMMIT;");
+    database.close();
+  }
+`;
+
+const crashingMigration = `${trialMigration}
   process.stdout.write('candidate-committed-schema-${migrations.length + 1}\\n', () => process.exit(1));
 `;
 
 const healthyCandidate = `
-  import { readFileSync, readdirSync } from 'node:fs';
+  import { readFileSync, readdirSync, renameSync } from 'node:fs';
   import path from 'node:path';
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   if (process.argv.includes('--external')) {
     const state = process.argv[process.argv.indexOf('--state-dir') + 1];
-    if (!readdirSync(path.join(state, 'application-updates')).some(entry => entry.startsWith('.database-snapshot-'))) {
+    if (!readdirSync(state).some(entry => entry.startsWith('.database-snapshot-'))) {
       throw new Error('The updater started without a database snapshot');
     }
     process.stdout.write('candidate-observed-snapshot\\n');
+    if (version === '1.10.4') {
+      renameSync(path.join(state, 'application-updates'), path.join(state, 'moved-updates'));
+    }
   }
-  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   process.send({ event: 'application-ready', version });
   process.stdout.write('new-runtime-ready\\n');
   setInterval(() => {}, 1000);
 `;
 
 const npmFixture = `#!/usr/bin/env node
-const { mkdirSync, writeFileSync } = require('node:fs');
+const fs = require('node:fs');
+const { mkdirSync, writeFileSync } = fs;
 const path = require('node:path');
+${copyStagedRuntime}
 const args = process.argv.slice(2);
 const prefix = args[args.indexOf('--prefix') + 1];
-const version = /^@helpra\\/design@(1\\.10\\.[012])$/.exec(args.at(-1))?.[1];
+const version = /^@helpra\\/design@(1\\.10\\.[01234])$/.exec(args.at(-1))?.[1];
 if (!prefix || !version || !args.includes('--ignore-scripts') || !args.includes('https://registry.npmjs.org')) process.exit(2);
 const root = path.join(prefix, 'node_modules', '@helpra', 'design');
 mkdirSync(path.join(root, 'bin'), { recursive: true });
-writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: '@helpra/design', version }));
+copyStagedRuntime(root);
+writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: '@helpra/design', version, type: 'module' }));
+const ui = path.join(prefix, 'node_modules', '@helpra', 'ui');
+mkdirSync(path.join(ui, 'dist'), { recursive: true });
+writeFileSync(path.join(ui, 'package.json'), JSON.stringify({ name: '@helpra/ui', exports: { './tokens.css': './dist/tokens.css' } }));
+if (!version.endsWith('.3')) {
+  const tokens = '--shadow-lift: none; --ink: #222; --float-bg: #fff;';
+  writeFileSync(path.join(ui, 'dist', 'tokens.css'), '[data-theme="dark"] {' + tokens + '} [data-theme="light"] {' + tokens + '}');
+}
 const good = ${JSON.stringify(healthyCandidate)};
 const migration = ${JSON.stringify(crashingMigration)};
-const code = version.endsWith('.0') ? good : version.endsWith('.2') ? migration : 'process.exitCode = 1;\\n';
-writeFileSync(path.join(root, 'bin', 'helpra-design.mjs'), code);
+const code = version.endsWith('.4') ? ${JSON.stringify(trialMigration)} + good
+  : version.endsWith('.0') ? good : version.endsWith('.2') ? migration : 'process.exitCode = 1;\\n';
+writeFileSync(path.join(root, 'bin', 'helpra-design.mjs'), "import '../dist/service/application-slot-lease.js';\\n" + code);
 `;
 
 async function startInstaller(root: string, version: string, args: string[]) {
@@ -85,12 +106,26 @@ async function startInstaller(root: string, version: string, args: string[]) {
   return { child, versions, marker, get output() { return output; }, get diagnostics() { return diagnostics; } };
 }
 
+test.skipIf(process.platform === 'win32')('rejects missing UI tokens before stopping the previous application', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'helpra-app-install-'));
+  const install = await startInstaller(root, '1.10.3', ['start', '--state-dir', root, '--port', '0', '--preview-port', '0', '--no-skills']);
+  try {
+    await vi.waitFor(() => expect(install.child.exitCode).toBe(1), { timeout: 4000 });
+    expect(install.output).not.toContain('old-listeners-drained');
+    await expect(stat(path.join(install.versions, '1.10.3'))).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    await stopCli(install.child);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test.skipIf(process.platform === 'win32').each(['1.10.0', '1.10.1'] as const)(
   'installs %s in private state and selects it only when the replacement starts', async version => {
     const root = await mkdtemp(path.join(tmpdir(), 'helpra-app-install-'));
     const install = await startInstaller(root, version, ['start', '--state-dir', root, '--port', '0', '--preview-port', '0']);
     try {
       await vi.waitFor(() => expect(install.output).toContain('old-listeners-drained'), { timeout: 10_000 });
+      let slot: string = version;
       if (version === '1.10.0') {
         await vi.waitFor(async () => expect(await readFile(install.marker, 'utf8')).toBe(version), { timeout: 10_000 });
         expect(install.output).toContain('new-runtime-ready');
@@ -98,8 +133,15 @@ test.skipIf(process.platform === 'win32').each(['1.10.0', '1.10.1'] as const)(
         await vi.waitFor(() => expect(install.output).toMatch(/"event":"ready","service":"helpra-design"/), { timeout: 10_000 });
         expect(install.diagnostics).toContain('helpra_design_update_reverted');
         await expect(readFile(install.marker, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+        await expect(stat(path.join(install.versions, version))).rejects.toMatchObject({ code: 'ENOENT' });
+        const retired = (await readdir(install.versions)).filter(name => name.startsWith('.retired-'));
+        expect(retired).toHaveLength(1);
+        slot = retired[0] ?? '';
       }
-      expect(JSON.parse(await readFile(path.join(install.versions, version, 'node_modules/@helpra/design/package.json'), 'utf8'))).toEqual({ name: '@helpra/design', version });
+      expect(JSON.parse(await readFile(path.join(install.versions, slot, 'node_modules/@helpra/design/package.json'), 'utf8'))).toMatchObject({ name: '@helpra/design', version });
+      expect(JSON.parse(await readFile(path.join(install.versions, slot, 'installation.json'), 'utf8'))).toMatchObject({
+        schemaVersion: 1, version, installId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
+      });
     } finally {
       await stopCli(install.child);
       await rm(root, { recursive: true, force: true });
@@ -107,7 +149,7 @@ test.skipIf(process.platform === 'win32').each(['1.10.0', '1.10.1'] as const)(
   },
 );
 
-test.skipIf(process.platform === 'win32').each(['1.10.2', '1.10.0'] as const)(
+test.skipIf(process.platform === 'win32').each(['1.10.2', '1.10.0', '1.10.4'] as const)(
   'protects the external SQLite state while starting candidate %s', async version => {
     const root = await mkdtemp(path.join(tmpdir(), 'helpra-app-database-'));
     const stateDir = path.join(root, 'state');
@@ -135,10 +177,19 @@ test.skipIf(process.platform === 'win32').each(['1.10.2', '1.10.0'] as const)(
 
       const running = await startInstaller(root, version, ['start', '--external', '--state-dir', stateDir]);
       install = running;
-      if (version === '1.10.2') {
-        await vi.waitFor(() => expect(running.output).toContain(`candidate-committed-schema-${migrations.length + 1}`), { timeout: 10_000 });
+      if (version !== '1.10.0') {
+        const marker = version === '1.10.2' ? `candidate-committed-schema-${migrations.length + 1}` : 'new-runtime-ready';
+        await vi.waitFor(() => expect(running.output).toContain(marker), { timeout: 10_000 });
         await vi.waitFor(() => expect(running.output).toContain('"mode":"external"'), { timeout: 10_000 });
-        expect(running.diagnostics).toContain('helpra_design_update_reverted');
+        if (version === '1.10.2') expect(running.diagnostics).toContain('helpra_design_update_reverted');
+        else {
+          expect(running.diagnostics).toContain('helpra_design_update_selection_failed');
+          expect(running.diagnostics).not.toContain('helpra_design_update_reverted');
+          await expect(stat(running.versions)).rejects.toMatchObject({ code: 'ENOENT' });
+          const moved = path.join(stateDir, 'moved-updates');
+          expect((await readdir(moved)).filter(name => name.startsWith('.retired-'))).toEqual([]);
+          expect(JSON.parse(await readFile(path.join(moved, version, 'installation.json'), 'utf8'))).toMatchObject({ version });
+        }
         await expect(stat(running.marker)).rejects.toMatchObject({ code: 'ENOENT' });
         expect((await request(controlPort, { path: '/api/health', headers: { host: new URL(origin).host } })).status).toBe(200);
       } else {
@@ -153,7 +204,7 @@ test.skipIf(process.platform === 'win32').each(['1.10.2', '1.10.0'] as const)(
         expect(restored.prepare("SELECT description FROM roles WHERE role_id = 'designer'").get()?.description).toBe('Saved before update');
         expect(restored.prepare("SELECT name FROM pragma_table_info('roles') WHERE name = 'trial_column'").get()).toBeUndefined();
       } finally { restored.close(); }
-      await vi.waitFor(async () => expect((await readdir(running.versions)).some(entry => entry.startsWith('.database-snapshot-'))).toBe(false));
+      await vi.waitFor(async () => expect((await readdir(stateDir)).some(entry => entry.startsWith('.database-snapshot-'))).toBe(false));
     } finally {
       if (install) await stopCli(install.child);
       await rm(root, { recursive: true, force: true });

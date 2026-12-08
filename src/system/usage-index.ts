@@ -3,7 +3,7 @@ import { DesignError, type Coverage, type Diagnostic } from '../contracts/common
 import type { Artboard } from '../contracts/project.js';
 import type { Component, Usage, UsageResult } from '../contracts/system.js';
 import { inComponentLibrary } from '../project/component-library.js';
-import { CONTROLLED_MODULES } from '../render/module-policy.constants.js';
+import { isControlledModule } from '../render/module-policy.constants.js';
 import { analyzeFiles, moduleClosure, resolveExport, resolveModule, selectedExports, type ModuleAnalysis, type SourceNode } from './source-analysis.js';
 import { dependentTokenPaths, type CatalogToken, type SourceFiles } from './tokens.js';
 
@@ -86,7 +86,7 @@ export function buildUsageIndex(input: IndexInput, analyses = analyzeFiles(input
         if (dependency.dynamic || !resolved && dependency.specifier.startsWith('.')) {
           warnings.push({ code: dependency.dynamic ? 'unknown_dynamic_usage' : 'missing_import', message: dependency.dynamic ? 'Dynamic import requires runtime coverage' : `Unresolved import ${dependency.specifier}`, severity: 'warning', path: file, targetId: artboard.id });
           add(artboard.id, file, 'dynamic', { line: dependency.line }, 'unknown');
-        } else if (!resolved && !CONTROLLED_MODULES.has(dependency.specifier)) {
+        } else if (!resolved && !isControlledModule(dependency.specifier, artboard.entrypoint.kind)) {
           warnings.push({ code: 'external_dependency_usage', message: `External module ${dependency.specifier} is outside the static source index`, severity: 'warning', path: file, targetId: artboard.id });
           add(artboard.id, file, 'dynamic', { line: dependency.line }, 'unknown');
         }

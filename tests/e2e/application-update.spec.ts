@@ -2,7 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { updateApplyPath, updateStatusPath } from '../../src/contracts/application-update.js';
+import { unverifiedUpdateSlot, updateApplyPath, updateStatusPath } from '../../src/contracts/application-update.js';
+import { DesignError } from '../../src/contracts/design-error.js';
 import { createDemoProject } from '../../src/project/demo.js';
 import { createApplicationUpdates } from '../../src/service/application-update.js';
 import { createService } from '../../src/service/index.js';
@@ -143,7 +144,7 @@ for (const [theme, language] of [['dark', 'ru'], ['light', 'en']] as const) {
     await page.getByRole('menuitem', { name: language === 'ru' ? /^Копировать макет / : /^Copy artboard / }).click();
     const feedback = page.locator('.global-notice');
     const pillBounds = await expectBottomRight(page);
-    await expectCompactPopup(feedback, theme);
+    await expectCompactPopup(feedback, theme, 'lift');
     const feedbackBounds = await feedback.boundingBox();
     expect(feedbackBounds && feedbackBounds.y + feedbackBounds.height <= pillBounds.y - 8).toBe(true);
     await feedback.getByRole('button', { name: language === 'ru' ? 'Скрыть сообщение' : 'Dismiss message' }).click();
@@ -178,21 +179,27 @@ test('defers for a real comment draft, recovers from failure, and reloads the sa
   let service: Awaited<ReturnType<typeof createService>> | undefined;
   let activeUpdate: Promise<void> | undefined;
   let attempts = 0;
+  let admissions = 0;
   let allowRestart = () => {};
   const restartGate = new Promise<void>(resolve => { allowRestart = resolve; });
 
   function start(currentVersion: string, controlPort = 0, previewPort = 0) {
     return createService({ stateDir, controlPort, previewPort, updates: createApplicationUpdates({
       mode: 'self_update', currentVersion, latest: async () => release,
-      update: version => activeUpdate = (async () => {
-        attempts += 1;
-        if (attempts === 1) throw new Error('Fixture download failed');
-        await restartGate;
-        const old = service;
-        if (!old) throw new Error('Fixture has no active service');
-        await old.close();
-        service = await start(version, Number(new URL(old.controlOrigin).port), Number(new URL(old.previewOrigin).port));
-      })(),
+      prepareUpdate: async version => {
+        admissions += 1;
+        if (admissions === 1) throw new DesignError('update_conflict', 'Fixture slot conflict', { reason: unverifiedUpdateSlot });
+        if (admissions === 2) throw new DesignError('update_conflict', 'Another update is in progress.');
+        return () => activeUpdate = (async () => {
+          attempts += 1;
+          if (attempts === 1) throw new Error('Fixture download failed');
+          await restartGate;
+          const old = service;
+          if (!old) throw new Error('Fixture has no active service');
+          await old.close();
+          service = await start(version, Number(new URL(old.controlOrigin).port), Number(new URL(old.previewOrigin).port));
+        })();
+      },
     }) });
   }
 
@@ -211,11 +218,28 @@ test('defers for a real comment draft, recovers from failure, and reloads the sa
     await pill(page).getByRole('button', { name: 'Update available', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Finish editing' })).toBeVisible();
     await expect(draft).toHaveValue('Still editing this comment');
+    expect(admissions).toBe(0);
     expect(attempts).toBe(0);
     await draft.press('Escape');
     await expect(draft).toHaveCount(0);
 
-    await pill(page).getByRole('button', { name: 'Update available', exact: true }).click();
+    const retry = pill(page).getByRole('button', { name: 'Update available', exact: true });
+    const help = page.getByRole('status').filter({ hasText: "application-updates in this instance's state directory" });
+    const unverified = page.waitForResponse(`**${updateApplyPath}`);
+    await retry.click();
+    expect((await unverified).status()).toBe(409);
+    await expect(help).toContainText('Restart the service and try again.');
+    await expect(retry).toBeEnabled();
+    expect(attempts).toBe(0);
+
+    const busy = page.waitForResponse(`**${updateApplyPath}`);
+    await retry.click();
+    expect((await busy).status()).toBe(409);
+    await expect(page.getByRole('status').filter({ hasText: 'Could not update Helpra Design.' })).toBeVisible();
+    await expect(help).toHaveCount(0);
+    await expect(retry).toBeEnabled();
+
+    await retry.click();
     await expect(page.getByRole('dialog', { name: 'Updating…' })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'Could not update Helpra Design.' })).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Updating…' })).toBeHidden();
@@ -243,7 +267,8 @@ test('defers for a real comment draft, recovers from failure, and reloads the sa
     await expect.poll(async () => (await frame(page).boundingBox())?.x).toBeCloseTo(beforeBounds.x, 0);
     await expect.poll(async () => (await frame(page).boundingBox())?.y).toBeCloseTo(beforeBounds.y, 0);
     await expect(pill(page)).toHaveCount(0);
-    expect(errors).toEqual([]);
+    const expectedConflict = 'Failed to load resource: the server responded with a status of 409 (Conflict)';
+    expect(errors.filter(error => error !== expectedConflict)).toEqual([]);
   } finally {
     allowRestart();
     await activeUpdate?.catch(() => undefined);

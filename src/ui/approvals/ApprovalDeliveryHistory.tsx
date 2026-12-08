@@ -22,12 +22,12 @@ function HandoffStatus({ item, workingCopyId, client }: {
   </div>;
 }
 
-export function ApprovalDeliveryHistory({ client, workingCopyId, artboardId, busy }: {
-  client?: DesignClient; workingCopyId?: string; artboardId?: string; busy?: boolean;
+export function ApprovalDeliveryHistory({ client, workingCopyId, artboardId, busy, excludedOperationId }: {
+  client?: DesignClient; workingCopyId?: string; artboardId?: string; busy?: boolean; excludedOperationId?: string;
 }) {
   const history = useApprovalDelivery(client, workingCopyId);
   if (!client || !workingCopyId) return null;
-  const items = history.filter(item => !artboardId || item.artboardId === artboardId);
+  const items = history.filter(item => (!artboardId || item.artboardId === artboardId) && item.operationId !== excludedOperationId);
   if (!items.length) return null;
   return <div className="approval-delivery-history">
     {items.map(item => item.phase === 'discussion'

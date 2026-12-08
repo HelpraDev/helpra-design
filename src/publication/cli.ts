@@ -1,3 +1,4 @@
+import '../service/application-slot-lease.js';
 import { mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';

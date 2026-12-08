@@ -12,10 +12,26 @@ export const applicationVersion: string = packageMetadata.version;
 export const applicationRegistry: string = registry;
 export const applicationPackage: string = packageMetadata.name;
 export const applicationTrialEnvironment = 'HELPRA_DESIGN_UPDATE_TRIAL';
+export const applicationRecoveryEnvironment = 'HELPRA_DESIGN_UPDATE_RECOVERY';
+export const applicationTrialReserved = 'application-trial-reserved';
+export const applicationTrialStart = 'application-trial-start';
 export const applicationReadySchema = z.strictObject({ event: z.literal('application-ready'), version: releaseVersionSchema });
 
+let releaseTrialStartup: (() => void) | undefined;
+
+export function registerTrialStartup(release: () => void): void {
+  process.once('exit', release);
+  releaseTrialStartup = () => {
+    release();
+    process.off('exit', release);
+  };
+}
+
 export function announceApplicationReady(): void {
-  if (process.env[applicationTrialEnvironment] === '1' && process.send && process.connected) {
+  const trial = releaseTrialStartup !== undefined || process.env[applicationTrialEnvironment] === '1';
+  releaseTrialStartup?.();
+  releaseTrialStartup = undefined;
+  if (trial && process.send && process.connected) {
     process.send({ event: 'application-ready', version: applicationVersion }, () => { /* The parent may have terminated. */ });
   }
 }
@@ -41,7 +57,7 @@ interface UpdateOptions {
   mode: UpdateMode;
   currentVersion?: string;
   latest?: () => Promise<string>;
-  update?: (version: string) => Promise<void>;
+  prepareUpdate?: (version: string) => Promise<() => Promise<void>>;
 }
 
 export interface ApplicationUpdates {
@@ -51,11 +67,11 @@ export interface ApplicationUpdates {
 }
 
 export function createApplicationUpdates({ mode, currentVersion = applicationVersion, latest = latestPackageVersion,
-  update }: UpdateOptions): ApplicationUpdates {
+  prepareUpdate }: UpdateOptions): ApplicationUpdates {
   let pending: Promise<string | null> | undefined;
   let cached: { version: string | null; expiresAt: number } | undefined;
   let phase: UpdateStatus['phase'] = 'idle';
-  let applyingVersion: string | undefined;
+  let attempt: { version: string; admitted: Promise<UpdateApplyResult> } | undefined;
 
   function available(): Promise<string | null> {
     if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.version);
@@ -69,29 +85,36 @@ export function createApplicationUpdates({ mode, currentVersion = applicationVer
     return pending;
   }
 
+  async function admit(version: string, prepare: NonNullable<UpdateOptions['prepareUpdate']>): Promise<UpdateApplyResult> {
+    const failed = () => { phase = 'failed'; attempt = undefined; };
+    try {
+      const install = await Promise.resolve().then(() => prepare(version));
+      setImmediate(() => { void Promise.resolve().then(install).catch(failed); });
+      return { phase: 'updating' };
+    } catch (error) {
+      failed();
+      throw error;
+    }
+  }
+
   return {
     mode,
     async status(eligible) {
-      const visible = eligible && (mode === 'kubernetes' || Boolean(update));
-      return { mode, currentVersion, availableVersion: visible ? applyingVersion ?? await available() : null,
+      const visible = eligible && (mode === 'kubernetes' || Boolean(prepareUpdate));
+      return { mode, currentVersion, availableVersion: visible ? attempt?.version ?? await available() : null,
         phase: visible ? phase : 'idle' };
     },
     async apply(version) {
-      if (mode !== 'self_update' || !update) throw new DesignError('missing_reference', 'Application update action is unavailable.');
-      if (phase !== 'updating') {
+      if (mode !== 'self_update' || !prepareUpdate) throw new DesignError('missing_reference', 'Application update action is unavailable.');
+      if (!attempt) {
         if (await available() !== version) throw new DesignError('update_conflict', 'This release is no longer the available update.');
-        if (phase === 'idle' || phase === 'failed') {
+        if (!attempt) {
           phase = 'updating';
-          applyingVersion = version;
-          // Installation and listener handoff do not hold the HTTP request open.
-          void Promise.resolve().then(() => update(version)).catch(() => {
-            phase = 'failed';
-            applyingVersion = undefined;
-          });
+          attempt = { version, admitted: admit(version, prepareUpdate) };
         }
       }
-      if (applyingVersion !== version) throw new DesignError('update_conflict', 'Another version is being installed.');
-      return { phase: 'updating' };
+      if (attempt.version !== version) throw new DesignError('update_conflict', 'Another version is being installed.');
+      return attempt.admitted;
     },
   };
 }

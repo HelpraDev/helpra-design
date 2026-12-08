@@ -64,12 +64,12 @@ button.artboard-approval-chip[data-approval-status]:hover,
 .inline-approval-popover.helpra-anchored-overlay {
   position: fixed;
   z-index: 220;
-  width: min(236px, calc(100vw - 16px));
+  width: min(280px, calc(100vw - 16px));
   max-height: calc(100dvh - 16px);
-  padding: 4px;
+  padding: var(--space-1);
   overflow: auto;
   overscroll-behavior: contain;
-  border: 0;
+  border: none;
   border-radius: var(--radius-menu);
   background: var(--float-bg);
   color: var(--ink);
@@ -108,9 +108,9 @@ button.artboard-approval-chip[data-approval-status]:hover,
 }
 
 .inline-approval-secondary {
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px solid var(--approvals-line);
+  margin-block-start: var(--space-1);
+  padding-block-start: var(--space-1);
+  border-block-start: 1px solid var(--hairline);
   color: var(--text-muted);
 }
 
@@ -118,8 +118,9 @@ button.artboard-approval-chip[data-approval-status]:hover,
   min-height: 27px;
 }
 
-.inline-approval-popover .approvals-note {
-  margin: 4px 2px;
+.inline-approval-popover .approval-revision-composer {
+  grid-template-rows: minmax(0, 1fr) auto;
+  margin: var(--space-2);
 }
 
 .inline-approval-popover .approvals-error {

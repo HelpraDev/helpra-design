@@ -1,3 +1,4 @@
+import '../service/application-slot-lease.js';
 import path from 'node:path';
 import { openLinkProgress, type PreviewLinkCommand } from './preview-link-progress.js';
 import { tryAcquireFileLease } from '../project/file-lease.js';

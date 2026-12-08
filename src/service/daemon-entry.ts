@@ -1,3 +1,4 @@
+import './application-slot-lease.js';
 import { DesignError } from '../contracts/common.js';
 import { ensureDesignWorkspace, designWorkspace } from '../project/design-workspace.js';
 import { closeOnSignals, launchLocalDaemon } from './local-cli.js';

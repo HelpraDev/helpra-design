@@ -106,6 +106,14 @@
   background: rgba(0, 0, 0, 0.72);
 }
 
+.review-lightbox[popover] {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: none;
+  color: inherit;
+}
+
 .review-lightbox-inner {
   display: flex;
   flex-direction: column;

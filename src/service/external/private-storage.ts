@@ -51,12 +51,13 @@ export async function readPrivateFile(filename: string, maximumBytes: number): P
   } finally { await handle.close(); }
 }
 
-export async function writePrivateFile(filename: string, contents: string): Promise<void> {
+export async function writePrivateFile(filename: string, contents: string, committed?: () => void): Promise<void> {
   const temporary = `${filename}.${randomUUID()}.pending`;
   await inspectPrivateFile(filename);
   try {
     await createPrivateFile(temporary, contents);
     await replaceFile(temporary, filename);
+    committed?.();
     await syncDirectory(path.dirname(filename));
   } finally {
     await rm(temporary, { force: true });
@@ -64,6 +65,10 @@ export async function writePrivateFile(filename: string, contents: string): Prom
 }
 
 export { syncDirectory } from '../../project/paths.js';
+
+export async function verifyPrivateDirectory(directory: string): Promise<void> {
+  await verifyPrivate(directory, await lstat(directory), 'directory');
+}
 
 export async function ensurePrivateDirectory(directory: string): Promise<void> {
   let created = false;

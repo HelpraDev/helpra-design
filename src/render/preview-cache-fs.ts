@@ -22,7 +22,7 @@ export interface VerifiedDirectory {
  address: string;
  stat: EntryIdentity;
  mount: string;
- openChild(target: string, expected: EntryIdentity): Promise<VerifiedDirectory>;
+ openChild(target: string, expected?: EntryIdentity): Promise<VerifiedDirectory>;
  verify(): Promise<void>;
  childRequest(name: string, expected: EntryIdentity, directory: boolean): PreviewDeleteRequest;
  removeChild(name: string, expected: EntryIdentity, directory: boolean, signal?: AbortSignal): Promise<void>;

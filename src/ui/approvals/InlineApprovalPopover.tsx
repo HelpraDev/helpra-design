@@ -1,4 +1,4 @@
-import { Button as UiButton, useAnchoredOverlay, useOverlayDismissal } from "@helpra/ui/primitives";
+import { Button as UiButton, HelpraContextMenuProvider, useAnchoredOverlay, useOverlayDismissal } from "@helpra/ui/primitives";
 import { useCanvasSurface } from '../external/canvas-surface.js';
 import { isTypingTarget } from "../keyboardTarget.js";
 import { localized } from "../localizedCopy.js";
@@ -6,24 +6,28 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ARTBOARD_APPROVAL_STATUSES } from "../../contracts/artboard-approval.js";
 import type { Artboard } from "../../contracts/project.js";
-import { CommentTextarea } from "../CommentTextarea.js";
-import { AgentDeliveryControl } from "../AgentDeliveryControl.js";
-import { useAgentDelivery } from "../agentDelivery.js";
+import { buildTextInputMenu, isEditableElement } from "../contextMenuEditable.js";
 import { ownsNestedPopover } from "../usePopover.js";
 import { Icon } from "../primitives.js";
 import { publicSandbox } from "../publicSandbox.js";
-import { submitCommentOnEnter } from "../submitCommentOnEnter.js";
-import {
-  AttachmentComposerStrip,
-  useReviewAttachments,
-} from "../ReviewAttachments.js";
 import { ApprovalStatusGlyph } from "./ApprovalStatusGlyph.js";
 import { ApprovalDeliveryHistory } from "./ApprovalDeliveryHistory.js";
+import { RevisionComposer } from "./RevisionComposer.js";
 import { approvalStatusLabel } from "./approvalUtils.js";
+import { pendingApprovalFor, useApprovalDelivery } from "./useApprovalDelivery.js";
 import type { InlineApproval } from "./useInlineApproval.js";
 import { StatusPicker } from "../workflow/StatusPicker.js";
 import { canAssignCategory, choiceCategory, choiceStatusId, type ApprovalChoice } from "../workflow/workflowPresentation.js";
 import "./inline-approvals.css";
+
+function ownsComposerMenu(panel: HTMLElement, target: Node): boolean {
+  if (ownsNestedPopover(panel, target)) return true;
+  const element = target instanceof Element ? target : target.parentElement;
+  if (element?.closest(".inline-approval-text-menu")) return true;
+  const menu = element?.closest<HTMLElement>("[data-helpra-floating-menu][id]");
+  return Boolean(menu && Array.from(panel.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"]'))
+    .some(trigger => trigger.getAttribute("aria-controls") === menu.id));
+}
 
 export function InlineApprovalPopover({ artboard, trigger, menu }: {
   artboard: Artboard;
@@ -31,25 +35,25 @@ export function InlineApprovalPopover({ artboard, trigger, menu }: {
   menu: InlineApproval;
 }) {
   const { portal, visible } = useCanvasSurface();
-  const { client, workingCopyId, busy, error, setStatus, saveNoteWithDelivery, displayItems, statuses, canManageQueue } = menu.controls;
+  const { client, workingCopyId, busy, error, clearError, setStatus, saveNoteWithDelivery, displayItems, statuses,
+    canManageQueue, cancelAdvanceForInlineDraft, trackInlineDraft, approvalWriteFor, pool } = menu.controls;
   const { dismiss } = menu;
   const item = displayItems.get(artboard.id);
   const approval = item ? item.approval : artboard.approval;
   const status = approval?.status ?? null;
   const choice = item?.statusDetails?.explicit ? item.statusDetails : status;
   const statusId = choiceStatusId(choice);
-  const [draft, setDraft] = useState<{ choice: ApprovalChoice; text: string } | null>(null);
-  const media = useReviewAttachments(client, workingCopyId);
-  const note = draft && choiceStatusId(draft.choice) === statusId && canAssignCategory(status, canManageQueue) ? draft : null;
-  const delivery = useAgentDelivery(client, workingCopyId, Boolean(note));
+  const [draft, setDraft] = useState<{ choice: ApprovalChoice; text: string; ready: boolean } | null>(null);
+  const note = draft?.ready && choiceStatusId(draft.choice) === statusId && canAssignCategory(status, canManageQueue) ? draft : null;
+  const history = useApprovalDelivery(client, workingCopyId);
+  const rework = status === "needs_rework";
+  const pending = note && rework ? pendingApprovalFor(history, artboard.id) : undefined;
   const panel = useRef<HTMLDivElement>(null);
   const anchor = useMemo(() => ({ current: trigger }), [trigger]);
   const { container, modalOwner } = useAnchoredOverlay({
     open: visible, anchorRef: anchor, popupRef: panel, portalContainer: portal, align: "start", gap: 6,
   });
-  const savingNote = useRef(false);
   const draftOpen = Boolean(draft);
-  const { trackInlineDraft, cancelAdvanceForInlineDraft } = menu.controls;
   useLayoutEffect(() => {
     if (!draftOpen) return;
     trackInlineDraft(true);
@@ -64,7 +68,7 @@ export function InlineApprovalPopover({ artboard, trigger, menu }: {
   useOverlayDismissal({
     document: container?.ownerDocument ?? null,
     contains: target => trigger.contains(target) || Boolean(panel.current &&
-      (panel.current.contains(target) || ownsNestedPopover(panel.current, target))),
+      (panel.current.contains(target) || ownsComposerMenu(panel.current, target))),
     onDismiss: reason => { if (reason === "escape") closeAndFocus(); else dismiss(); },
   });
 
@@ -77,12 +81,14 @@ export function InlineApprovalPopover({ artboard, trigger, menu }: {
     const document = container.ownerDocument;
     const outside = (event: FocusEvent) => {
       const target = event.target;
-      if (target instanceof Node && !element.contains(target) && !trigger.contains(target) && !ownsNestedPopover(element, target)) dismiss();
+      if (target instanceof Node && !element.contains(target) && !trigger.contains(target) && !ownsComposerMenu(element, target)) dismiss();
     };
 
     document.addEventListener("focusin", outside, true);
     const onWindowBlur = () => {
-      if (!element.contains(document.activeElement) || !isTypingTarget(document.activeElement)) dismiss();
+      const active = document.activeElement;
+      if (active && ownsComposerMenu(element, active)) return;
+      if (!element.contains(active) || !(isTypingTarget(active) || active?.closest(".review-attach-btn"))) dismiss();
     };
     window.addEventListener("blur", onWindowBlur);
     return () => {
@@ -91,42 +97,35 @@ export function InlineApprovalPopover({ artboard, trigger, menu }: {
     };
   }, [container, trigger, dismiss]);
 
-  function openDraft(choice: ApprovalChoice, text: string) {
+  function openDraft(next: ApprovalChoice) {
+    const isCurrent = choiceStatusId(next) === statusId;
+    if (draft && choiceStatusId(draft.choice) === choiceStatusId(next)) return;
     cancelAdvanceForInlineDraft(artboard.id);
-    setDraft({ choice, text });
+    const write = isCurrent ? approvalWriteFor(artboard.id) : setStatus(artboard.id, next);
+    const nextDraft = { choice: next, text: isCurrent ? (approval?.note ?? "") : "", ready: !write };
+    setDraft(nextDraft);
+    if (write) {
+      // The chip can already show the pending status before its approval version is saved.
+      void write.then(ok => {
+        setDraft(current => current === nextDraft ? (ok ? { ...nextDraft, ready: true } : null) : current);
+      });
+    }
   }
 
   function choose(next: ApprovalChoice) {
     const isCurrent = choiceStatusId(next) === statusId;
     if (choiceCategory(next) === "needs_rework") {
-      openDraft(next, isCurrent ? (approval?.note ?? "") : "");
-      if (!isCurrent) {
-        void setStatus(artboard.id, next).then(ok => {
-          if (!ok) setDraft(current => current?.choice === next ? null : current);
-        });
-      }
+      openDraft(next);
       return;
     }
     if (!isCurrent) void setStatus(artboard.id, next);
     if (panel.current) closeAndFocus();
   }
 
-  async function saveNote() {
-    if (!note || savingNote.current || media.uploading) return;
-    savingNote.current = true;
-    const ids = media.attachments.map((entry) => entry.attachmentId);
-    try {
-      const result = await saveNoteWithDelivery(artboard.id, note.choice, note.text, ids.length ? ids : undefined, delivery.prepareSend());
-      if (result.saved && panel.current) closeAndFocus();
-    } finally {
-      savingNote.current = false;
-    }
-  }
-
   return container && createPortal(
     <div ref={panel} id={menu.id} popover="manual" className="inline-approval-popover helpra-anchored-overlay" role="dialog"
       data-modal-portal={modalOwner} data-canvas-overlay=""
-      aria-label={localized("Статус одобрения макета")} aria-busy={busy || media.uploading || undefined} tabIndex={-1}>
+      aria-label={localized("Статус одобрения макета")} aria-busy={busy || undefined} tabIndex={-1}>
       {statuses ? <StatusPicker statuses={statuses} current={statusId} canEditCanvas={canManageQueue} onChoose={choose} /> :
         <div className="inline-approval-options">
         {ARTBOARD_APPROVAL_STATUSES.filter(option => canManageQueue || option === "approved" || option === "needs_rework").map((option) => (
@@ -140,48 +139,31 @@ export function InlineApprovalPopover({ artboard, trigger, menu }: {
           </UiButton>
         ))}
         </div>}
-      {note && (
-        <div
-          className="approvals-note-wrap" data-review-composer
-          onPaste={media.onPaste}
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={media.onDrop}
-        >
-          <form className="approvals-note" onSubmit={(event) => {
-            event.preventDefault();
-            void saveNote();
-          }}>
-            <CommentTextarea autoFocus aria-label={localized("Заметка к статусу")}
-              placeholder={status === "needs_rework" ? localized("Что поправить? (Enter)") : localized("Заметка к статусу (Enter)")}
-              maxLength={2000} value={note.text}
-              onKeyDown={submitCommentOnEnter}
-              onChange={(event) => setDraft({ choice: note.choice, text: event.target.value })} />
-          </form>
-          {client && workingCopyId && (
-            <AttachmentComposerStrip
-              client={client}
-              workingCopyId={workingCopyId}
-              attachments={media.attachments}
-              onChange={media.setAttachments}
-              onAddFiles={media.addFiles}
-              uploading={media.uploading}
-              uploadError={media.uploadError}
-              disabled={busy}
-              compact
-            />
-          )}
-          {!publicSandbox && (delivery.available || delivery.t3) && <AgentDeliveryControl delivery={delivery} />}
-        </div>
-      )}
-      {status && canAssignCategory(status, canManageQueue) && (
+      {note && <HelpraContextMenuProvider resolveItems={target => {
+        if (!panel.current?.contains(target) || !isEditableElement(target)) return null;
+        const actions = buildTextInputMenu(target).flatMap(entry => "onSelect" in entry
+          ? [{ id: entry.id, label: entry.label, disabled: entry.disabled, shortcut: entry.shortcut, run: entry.onSelect }]
+          : []);
+        return { actions, className: "inline-approval-text-menu", title: localized("Текст") };
+      }}>
+        <RevisionComposer key={statusId} inline={rework ? "rework" : "note"}
+          lightboxPortal={panel.current ?? undefined}
+          client={client} workingCopyId={workingCopyId} pool={item?.canvasId ? pool : undefined}
+          initialText={note.text} savedApproval={item ?? { artboardId: artboard.id, pageId: artboard.pageId, approval: approval ?? null }}
+          pending={pending} error={error} busy={busy} onClearError={clearError} onClose={closeAndFocus}
+          onSave={(text, attachmentIds, intent, context) => saveNoteWithDelivery(artboard.id, note.choice, text, attachmentIds,
+            intent === "pool" ? (item?.canvasId ? { poolCanvasId: item.canvasId } : undefined) : intent, context).then(result => result.saved)} />
+      </HelpraContextMenuProvider>}
+      {error && !note && <p className="approvals-error" role="alert">{error}</p>}
+      {!publicSandbox && <ApprovalDeliveryHistory client={client} workingCopyId={workingCopyId} artboardId={artboard.id}
+        busy={busy} excludedOperationId={pending?.operationId} />}
+      {status && canAssignCategory(status, canManageQueue) && (!note || canManageQueue) && (
         <div className="inline-approval-secondary">
-          {!note && <UiButton variant="ghost" size="sm" type="button"
-            onClick={() => openDraft(choice, approval?.note ?? "")}>{localized("Заметка…")}</UiButton>}
+          {!note && <UiButton variant="ghost" size="sm" type="button" disabled={draft?.ready === false}
+            onClick={() => openDraft(choice)}>{localized("Заметка…")}</UiButton>}
           {canManageQueue && <UiButton variant="ghost" size="sm" type="button" onClick={() => choose(null)}>{localized("Снять статус")}</UiButton>}
         </div>
       )}
-      {error && <p className="approvals-error" role="alert">{error}</p>}
-      {!publicSandbox && <ApprovalDeliveryHistory client={client} workingCopyId={workingCopyId} artboardId={artboard.id} busy={busy} />}
     </div>,
     container,
   );

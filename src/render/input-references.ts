@@ -1,15 +1,13 @@
-import { resolveComponentAlias } from '../project/component-aliases.js';
-import path from 'node:path';
 import { cssCompiler } from '../project/compilers.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type ts from 'typescript';
 import { loadTypeScript } from '../project/compilers.js';
 import { cssFragmentAttr, htmlFragmentAttr } from '../project/html-fragments.js';
 import { DesignError } from '../contracts/common.js';
-import { parseProjectScript, COMPONENT_BARREL, COMPONENT_LIBRARY } from '../project/component-library.js';
-import { hashBytes, isForbiddenSourcePath } from '../project/paths.js';
-import { resolveModuleMember } from '../project/module-resolution.js';
-import { CONTROLLED_MODULES } from './module-policy.constants.js';
+import { parseProjectScript, COMPONENT_LIBRARY } from '../project/component-library.js';
+import { hashBytes } from '../project/paths.js';
+import { resolveReferenceTarget } from '../project/module-resolution.js';
+import type { FrameworkId } from '../contracts/render-adapters.js';
 import type { InputReference } from './input-references.types.js';
 
 function cssReferences(source: string, owner: string): InputReference[] {
@@ -40,29 +38,47 @@ function typeOnlyDeclaration(node: ts.ImportDeclaration | ts.ExportDeclaration):
  return clause.isTypeOnly || Boolean(!clause.name && bindings && ts.isNamedImports(bindings) && bindings.elements.length && bindings.elements.every((element) => element.isTypeOnly));
 }
 
-function scriptReferences(source: string, owner: string): InputReference[] {
+export interface InputSite extends InputReference {
+ importKind?: 'esm' | 'require';
+ generated?: true;
+ lazy?: true;
+}
+
+export function scriptInputSites(source: string, owner: string): InputSite[] {
  const ts = loadTypeScript();
- const references: InputReference[] = [];
+ const references: InputSite[] = [];
  const parsed = parseProjectScript(owner, source);
- const literal = (node: ts.Node | undefined, kind: InputReference['kind']): void => {
+ let jsx = false;
+ const literal = (node: ts.Node | undefined, kind: InputReference['kind'], importKind?: InputSite['importKind']): InputSite => {
   if (!node || !(ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))) throw new DesignError('unsupported_asset_reference', 'Computed dependencies require an explicit static reference', { path: owner });
-  references.push({ value: node.text, kind });
+  const site = { value: node.text, kind, ...(importKind && { importKind }) };
+  references.push(site);
+  return site;
  };
  const visit = (node: ts.Node): void => {
-  if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && !typeOnlyDeclaration(node)) literal(node.moduleSpecifier, 'module');
+  jsx ||= ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node);
+  if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && !typeOnlyDeclaration(node)) literal(node.moduleSpecifier, 'module', 'esm');
+  if (ts.isImportEqualsDeclaration(node) && !node.isTypeOnly && ts.isExternalModuleReference(node.moduleReference)) {
+   literal(node.moduleReference.expression, 'module', 'require');
+  }
   if (ts.isCallExpression(node)) {
-   if (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require')) literal(node.arguments[0], 'module');
+   if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    const site = literal(node.arguments[0], 'module', 'esm');
+    site.lazy = true;
+   }
+   if (ts.isIdentifier(node.expression) && node.expression.text === 'require') literal(node.arguments[0], 'module', 'require');
    if (importMetaProperty(node.expression, 'glob') || importMetaProperty(node.expression, 'globEager')) throw new DesignError('unsupported_asset_reference', 'Glob dependencies are not supported in a controlled preview', { path: owner });
   }
   if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'URL' && node.arguments?.[1] && importMetaProperty(node.arguments[1], 'url')) literal(node.arguments[0], 'asset');
   ts.forEachChild(node, visit);
  };
  visit(parsed);
+ if (jsx) references.push({ value: 'react/jsx-runtime', kind: 'module', importKind: 'esm', generated: true });
  return references;
 }
 
 const MAX_INPUT_REF_CACHE = 2_048;
-const inputRefCache = new Map<string, readonly InputReference[]>();
+const inputRefCache = new Map<string, readonly InputSite[]>();
 
 export function clearInputReferencesCache(): void {
  inputRefCache.clear();
@@ -71,6 +87,10 @@ export function clearInputReferencesCache(): void {
 export const hasInputReferences = (path: string): boolean => /\.(?:css|[cm]?[jt]sx?|html?|svg)$/i.test(path);
 
 export function inputReferences(owner: string, bytes: Uint8Array): InputReference[] {
+ return inputSites(owner, bytes).flatMap(({ value, kind, generated }) => generated ? [] : [{ value, kind }]);
+}
+
+export function inputSites(owner: string, bytes: Uint8Array): InputSite[] {
  if (!hasInputReferences(owner)) return [];
  const cacheKey = `${owner}\0${bytes.byteLength}\0${hashBytes(bytes)}`;
  const cached = inputRefCache.get(cacheKey);
@@ -97,12 +117,34 @@ export function resolveRenderDependency(owner: string, reference: InputReference
  return dependency;
 }
 
-function computeInputReferences(owner: string, bytes: Uint8Array): InputReference[] {
+function classicScriptAssets(source: string, owner: string): InputSite[] {
+ // Vite reads literal dynamic imports in classic HTML scripts as browser assets.
+ if (!/\bimport\s*\(/.test(source)) return [];
+ const ts = loadTypeScript();
+ const parsed = ts.createSourceFile(owner, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+ const references: InputSite[] = [];
+ const visit = (node: ts.Node): void => {
+  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+   const target = node.arguments[0];
+   if (!target || !ts.isStringLiteral(target)) throw new DesignError('unsupported_asset_reference', 'Classic scripts require a literal dynamic import', { path: owner });
+   const literal = target.getText(parsed);
+   if (literal.slice(1, -1) !== target.text || node.getText(parsed).slice('import'.length).trimStart() !== '(' + literal + ')') {
+    throw new DesignError('unsupported_asset_reference', 'Classic script import cannot be rewritten by the pinned Vite HTML renderer', { path: owner });
+   }
+   references.push({ value: target.text, kind: 'asset' });
+  }
+  ts.forEachChild(node, visit);
+ };
+ visit(parsed);
+ return references;
+}
+
+function computeInputReferences(owner: string, bytes: Uint8Array): InputSite[] {
  const source = new TextDecoder().decode(bytes);
  if (/\.css$/i.test(owner)) return cssReferences(source, owner);
- if (/\.[cm]?[jt]sx?$/i.test(owner)) return scriptReferences(source, owner);
+ if (/\.[cm]?[jt]sx?$/i.test(owner)) return scriptInputSites(source, owner);
  if (!/\.(?:html?|svg)$/i.test(owner)) return [];
- const references: InputReference[] = [];
+ const references: InputSite[] = [];
  const add = (value: string, kind: InputReference['kind'] = 'asset'): void => { references.push({ value, kind }); };
  const visit = (node: DefaultTreeAdapterMap['node']): void => {
   if ('attrs' in node) {
@@ -121,7 +163,10 @@ function computeInputReferences(owner: string, bytes: Uint8Array): InputReferenc
    if (node.tagName === 'style' || node.tagName === 'script') {
     const content = node.childNodes.filter((child): child is DefaultTreeAdapterMap['textNode'] => child.nodeName === '#text').map((child) => child.value).join('');
     if (node.tagName === 'style') references.push(...cssReferences(content, owner));
-    else if (module) references.push(...scriptReferences(content, owner));
+    else if (module) references.push(...scriptInputSites(content, owner));
+    else if (!node.attrs.some(attribute => attribute.name === 'src' || attribute.name === 'vite-ignore')) {
+     references.push(...classicScriptAssets(content, owner));
+    }
    }
   }
   if ('childNodes' in node) node.childNodes.forEach(visit);
@@ -131,26 +176,34 @@ function computeInputReferences(owner: string, bytes: Uint8Array): InputReferenc
  return references;
 }
 
-export function resolveInputReference(owner: string, reference: InputReference, members: { has(path: string): boolean }, componentDirs?: readonly string[], importSpecifier = COMPONENT_LIBRARY): string | undefined {
- let value = reference.value;
- if (reference.kind === 'module') {
-  if (CONTROLLED_MODULES.has(value)) return undefined;
-  if (value === importSpecifier || value === COMPONENT_LIBRARY) {
-   if (members.has(COMPONENT_BARREL)) return COMPONENT_BARREL;
-   throw new DesignError('missing_reference', 'Shared library entry is missing from the immutable snapshot', { path: COMPONENT_BARREL });
+export function resolveInputReference(owner: string, reference: InputReference, members: { has(path: string): boolean },
+ componentDirs?: readonly string[], importSpecifier = COMPONENT_LIBRARY, framework: FrameworkId = 'html',
+): string | undefined {
+ const target = resolveReferenceTarget(owner, reference, members, { framework, componentDirs, importSpecifier }, 'discovery');
+ return target.kind === 'snapshot' ? target.member : undefined;
+}
+
+/** The pinned Vite HTML compiler numbers inline requests within each document. */
+export function htmlProxySites(owner: string, text: string): ReadonlyMap<string, readonly InputSite[]> {
+ const proxies = new Map<string, readonly InputSite[]>();
+ let index = -1;
+ const walk = (node: DefaultTreeAdapterMap['node']): void => {
+  if ('attrs' in node) {
+   const attr = (name: string) => node.attrs.find(item => !item.prefix && item.name === name)?.value;
+   const body = node.childNodes.findLast((child): child is DefaultTreeAdapterMap['textNode'] => child.nodeName === '#text');
+   if (node.tagName === 'script' && attr('type') === 'module' && attr('vite-ignore') === undefined) {
+    index++;
+    if (!attr('src') && body) proxies.set(`?html-proxy&index=${index}.js`, scriptInputSites(body.value, owner));
+   }
+   const style = attr('style');
+   if (style && (style.includes('url(') || style.includes('image-set('))) {
+    proxies.set(`?html-proxy&inline-css&style-attr&index=${++index}.css`, cssReferences(`x{${style}}`, owner));
+   }
+   if (node.tagName === 'style' && body) proxies.set(`?html-proxy&inline-css&index=${++index}.css`, cssReferences(body.value, owner));
   }
-  const alias = resolveComponentAlias(value, componentDirs);
-  if (alias) value = '/' + alias;
-  if (!value.startsWith('.') && !value.startsWith('/')) throw new DesignError('unresolved_dependency', 'Module is not in the controlled renderer', { path: owner, dependency: value });
- }
- try { for (let count = 0; count < 3; count++) value = decodeURIComponent(value); }
- catch { throw new DesignError('forbidden_path', 'Invalid asset URL encoding'); }
- if (reference.kind !== 'module' && (!value || value.startsWith('#') || /^(?:data:|blob:|https?:|\/\/)/i.test(value))) return undefined;
- if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.includes('\\') || Array.from(value).some((character) => character.charCodeAt(0) < 32)) throw new DesignError('forbidden_path', 'Host asset URL is not supported');
- const pathname = value.split(/[?#]/)[0] ?? '';
- const resolved = path.posix.normalize(value.startsWith('/') ? pathname.slice(1) : path.posix.join(path.posix.dirname(owner), pathname));
- if (resolved === '..' || resolved.startsWith('../') || isForbiddenSourcePath(resolved)) throw new DesignError('path_outside_root', 'Asset reference escapes immutable source inputs');
- const match = reference.kind === 'module' ? resolveModuleMember(resolved, members) : members.has(resolved) ? resolved : undefined;
- if (!match) throw new DesignError('missing_reference', 'Referenced dependency is not part of the immutable snapshot', { path: owner, dependency: resolved });
- return match;
+  if ('content' in node) walk(node.content);
+  if ('childNodes' in node) node.childNodes.forEach(walk);
+ };
+ walk(parse(text));
+ return proxies;
 }

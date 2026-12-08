@@ -239,7 +239,7 @@ export function WorkbenchCanvas({
     busy={editor.current.busy}
     error={editor.current.error}
     commentDraftOpen={placingComment && Boolean(editor.target || detachedCommentTarget)}
-    approvals={approvals}
+    approvals={{ ...approvals, pool: commentPool }}
     transitions={transitions}
     commentLayer={(contexts) => (
       <CommentLayer
