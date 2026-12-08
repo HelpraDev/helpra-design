@@ -22,7 +22,14 @@ export function GhostPlacementOverlay({
           zoom={zoom}
         />
       )}
-      {ghostPlacement && (
+      {ghostPlacement?.kind === 'clone-group' && (
+        <div data-testid="ghost-artboard-group" className="ghost-placement-group">
+          {ghostPlacement.members.map(member => <div key={member.artboardId} className="ghost-artboard-frame" data-ghost-kind="clone-group"
+            style={{ left: ghostPlacement.x + member.x, top: ghostPlacement.y + member.y,
+              width: member.width, height: member.height, borderRadius: ghostPlacement.borderRadius }} />)}
+        </div>
+      )}
+      {ghostPlacement && ghostPlacement.kind !== 'clone-group' && (
         <div
           className="ghost-artboard-frame"
           data-testid="ghost-artboard"

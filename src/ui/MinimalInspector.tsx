@@ -13,6 +13,7 @@ import { ArtboardPropertiesSection } from "./ArtboardPropertiesSection.js";
 import { publicSandbox } from "./publicSandbox.js";
 import type { LiveStyles } from "./useLiveInspection.js";
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
+import type { useArtboardCommands } from "./useArtboardCommands.js";
 
 interface Props {
   client: DesignClient;
@@ -21,6 +22,7 @@ interface Props {
   annotations: ReturnType<typeof useCanvasAnnotations>;
   liveStyles: LiveStyles | null;
   transitions: ReturnType<typeof useScreenTransitions>;
+  onMoveArtboard: ReturnType<typeof useArtboardCommands>["move"];
 }
 
 export function MinimalInspector({
@@ -30,6 +32,7 @@ export function MinimalInspector({
   annotations,
   transitions,
   liveStyles,
+  onMoveArtboard,
 }: Props) {
   const { t } = useWorkbenchLanguage();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -99,6 +102,7 @@ export function MinimalInspector({
             key={artboard.id}
             state={state}
             artboard={artboard}
+            onMove={onMoveArtboard}
           />
         ) : (
           <div className="minimal-inspector-empty">

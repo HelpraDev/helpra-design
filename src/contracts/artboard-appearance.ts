@@ -3,11 +3,14 @@ import { z } from 'zod';
 import { idSchema, revisionSchema, viewportSchema } from './common.js';
 import type { ApplyChangesResult, Artboard } from './project.types.js';
 
-export const ARTBOARD_BORDER_RADII = [0, 8, 16, 24] as const;
-export const artboardBorderRadiusSchema = z.union([z.literal(0), z.literal(8), z.literal(16), z.literal(24)]);
+export const DEFAULT_ARTBOARD_BORDER_RADIUS = 17;
+export const ARTBOARD_BORDER_RADII = [0, 8, 16, DEFAULT_ARTBOARD_BORDER_RADIUS, 24] as const;
+export const artboardBorderRadiusSchema = z.literal(ARTBOARD_BORDER_RADII);
 export type ArtboardBorderRadius = z.infer<typeof artboardBorderRadiusSchema>;
 export const artboardThemeSchema = dsThemeIdSchema;
 export const artboardPositionSchema = z.strictObject({ x: z.number().finite(), y: z.number().finite() });
+export const artboardPositionUpdateSchema = z.strictObject({ artboardId: idSchema, position: artboardPositionSchema });
+export type ArtboardPositionUpdate = z.infer<typeof artboardPositionUpdateSchema>;
 export const artboardPlacementSchema = z.discriminatedUnion('mode', [
   z.strictObject({
     mode: z.literal('exact'), ...artboardPositionSchema.shape,
@@ -58,6 +61,7 @@ export interface ArtboardAppearanceUpdate {
   artboard?: Artboard;
   artboardId: string;
   borderRadius?: ArtboardBorderRadius;
+  position?: Artboard['position'];
 }
 
 export interface SetArtboardAppearanceOutput extends ApplyChangesResult {

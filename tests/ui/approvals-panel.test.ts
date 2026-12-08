@@ -138,6 +138,7 @@ describe('artboard approvals panel utilities and camera flight', () => {
 
   it('centers target artboard inside visible canvas area clear of the open right approvals panel', () => {
     const approvalsDrawer = {
+      closest: () => null,
       matches: () => false,
       getBoundingClientRect: () => ({ left: 1116, top: 60, width: 312, height: 462, right: 1428, bottom: 522 }),
     };

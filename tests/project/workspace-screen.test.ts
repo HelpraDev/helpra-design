@@ -20,7 +20,8 @@ test('the workspace starter uses the two-slot public composition and renders edi
  expect(html.match(/aria-current="page"/g)).toHaveLength(1);
  expect(html).toContain('Обращения');
  expect(html).toContain('Основное пространство');
- expect(html).toContain('Свернуть боковую панель');
+ expect(html).toContain('Свернуть или развернуть боковую панель');
+ expect(html).not.toMatch(/<select\b|\stitle=/i);
  expect(html).toContain('Обновить цены доставки');
  expect(workspaceScreen(Object.keys(publicScreenPool).filter(id => id !== 'helpra.workspace-area'))).toBeUndefined();
 });

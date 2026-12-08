@@ -5,10 +5,14 @@ import { test, expect } from './fixture.js';
 import { applySchema, contextSchema, renderSchema } from './schemas.js';
 import { saveEvidence } from './evidence.js';
 
-async function selectArtboard(page: Page, name: RegExp) {
-  await page.locator('.project-menu-toggle').click();
-  await page.getByRole('button', { name: 'Открыть навигацию', exact: true }).click();
-  await page.getByRole('treeitem', { name }).click();
+async function selectArtboard(page: Page, canvasName: string, name: RegExp) {
+  const nav = page.getByTestId('canvas-nav-panel');
+  const toggle = page.getByRole('button', { name: 'Холст и страница', exact: true });
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await nav.getByRole('button', { name: 'Холсты', exact: true }).click();
+  await nav.getByRole('button', { name: canvasName, exact: true }).click();
+  await nav.getByRole('button', { name }).click();
+  if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
 }
 
 async function zoomAction(page: Page, name: string) {
@@ -61,10 +65,9 @@ test('one canvas shows independent frames across page groups; selection preserve
   };
 
   await page.goto(`${design.controlOrigin}/?workingCopyId=${workingCopyId}&artboardId=artboard-landing-desktop`);
-  await page.getByLabel('Ключ доступа', { exact: true }).fill(design.token);
-  await page.getByRole('button', { name: 'Подключиться', exact: true }).click();
   await page.getByRole('button', { name: 'Холст и страница', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Страница', exact: true }).selectOption('');
+  await page.getByRole('button', { name: 'Холсты', exact: true }).click();
+  await page.getByRole('button', { name: 'Все страницы', exact: true }).click();
   await page.getByRole('button', { name: 'Холст и страница', exact: true }).click();
   const canvas = page.locator('[data-canvas-id="canvas-landing"]');
   const frames = canvas.locator('article.artboard:not(.comparison)');
@@ -75,7 +78,7 @@ test('one canvas shows independent frames across page groups; selection preserve
   await expect(canvas.locator('article.artboard.active iframe')).toHaveCount(1);
   await expect(page.frameLocator('article.artboard.active iframe').getByRole('button', { name: 'Start your workspace', exact: true })).toBeVisible();
 
-  await zoomAction(page, 'Весь холст');
+  await zoomAction(page, 'По экрану');
   const assertAllFit = async (): Promise<void> => {
     const viewport = await canvas.boundingBox();
     if (!viewport) throw new Error('Shared canvas has no viewport bounds');
@@ -97,7 +100,7 @@ test('one canvas shows independent frames across page groups; selection preserve
   const branchBody = page.frameLocator(branchSelector).locator('body');
   await branchBody.evaluate((body) => { body.dataset.previewState = 'preserved'; });
   const rendersBeforeSelection = renderRequests;
-  await selectArtboard(page, /Landing branch frame/);
+  await canvas.locator(`[data-artboard-id="${branch.value.id}"]`).getByRole('button', { name: 'Landing branch frame', exact: true }).click();
   await expect(canvas.locator('article.artboard.active')).toHaveAttribute('data-artboard-id', branch.value.id);
   await expect(frames).toHaveCount(3);
   expect(await canvas.locator('.canvas-space').getAttribute('style')).toBe(camera);
@@ -115,17 +118,17 @@ test('one canvas shows independent frames across page groups; selection preserve
   await zoomAction(page, 'Уместить макет');
   await expect.poll(() => canvas.locator('.canvas-space').getAttribute('style')).not.toBe(camera);
   await expect(frames).toHaveCount(3);
-  await zoomAction(page, 'Весь холст');
+  await zoomAction(page, 'По экрану');
   await assertAllFit();
-  await selectArtboard(page, /admin desktop/);
+  await selectArtboard(page, 'Administration', /admin desktop/);
   const admin = page.locator('[data-canvas-id="canvas-admin"]');
   await expect(admin.locator('article.artboard:not(.comparison)')).toHaveCount(2);
   await expect(page.locator('[data-artboard-id="artboard-landing-desktop"]')).toHaveCount(0);
   await expect(page.locator('article.artboard.active iframe')).toHaveCount(1);
   await expect(page.frameLocator('article.artboard.active iframe').getByRole('button', { name: 'Invite a member', exact: true })).toBeVisible();
-  await selectArtboard(page, /app desktop/);
+  await selectArtboard(page, 'Client app', /app desktop/);
   await expect(page.locator('[data-canvas-id="canvas-app"] article.artboard:not(.comparison)')).toHaveCount(5);
-  await zoomAction(page, 'Весь холст');
+  await zoomAction(page, 'По экрану');
   const statePreviews: Array<z.infer<typeof renderSchema>> = [];
   for (const [id, scenario, text] of [['artboard-app-mobile', 'default', 'Atlas workspace'], ['artboard-app-empty', 'empty', 'No projects yet. Create your first project.'], ['artboard-app-loading', 'loading', 'Loading your workspace…'], ['artboard-app-error', 'error', 'We could not load projects. Please retry.']] as const) {
     const record = await assertRealPreview(id);

@@ -1,0 +1,47 @@
+:root[data-external] {
+  --external-content-motion: var(--motion-base);
+}
+
+:is(.account-employee-list, .account-invitations) .account-skeleton-row { min-height: 67px; }
+.account-projects .account-skeleton-row { min-height: 70px; }
+.account-projects .account-skeleton-row:first-child { min-height: 52px; }
+.account-shell[data-page="profile"] .account-skeleton { min-height: 160px; }
+
+@keyframes external-content-in {
+  from { opacity: 0; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes external-content-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes external-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-external] .account-content[data-enter],
+  [data-external] .ds-feed {
+    animation: external-content-in var(--external-content-motion);
+  }
+  [data-external] .external-auth-card {
+    animation: external-backdrop-in var(--external-content-motion);
+  }
+
+  :root[data-account-transition] { view-transition-name: none; }
+  [data-account-transition] .account-content-scroll { view-transition-name: account-content; }
+  ::view-transition { pointer-events: none; }
+  ::view-transition-group(account-content) { animation-duration: var(--tab-content-duration); }
+  ::view-transition-old(account-content) {
+    animation: external-content-out var(--tab-content-duration) linear both;
+    mix-blend-mode: normal;
+  }
+  ::view-transition-new(account-content) {
+    animation: external-backdrop-in var(--tab-content-duration) linear both;
+    mix-blend-mode: normal;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-external] :is(.external-account-popover a, .account-nav a) { transition: none; }
+}

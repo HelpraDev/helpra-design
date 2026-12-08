@@ -1,16 +1,21 @@
+import { browserUuid } from '../../shared/browser-uuid.js';
 import type { EnqueueWorkingCopyMutation } from "../workingCopyMutations.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { z } from "zod";
-import {
-  artboardApprovalCountsSchema,
-  artboardApprovalItemSchema,
-  type ArtboardApprovalItem,
-  type ArtboardApprovalStatus,
-} from "../../contracts/artboard-approval.js";
-import { revisionSchema } from "../../contracts/common.js";
-import { DesignClient, errorMessage } from "../api.js";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { listArtboardApprovalsOutputSchema } from "../../contracts/artboard-approval.js";
+import { workflowReviewSchema, type WorkflowStatus } from "../../contracts/workflow.js";
+import type { DesignClient } from "../api.js";
+import { ApiError } from "../ApiError.js";
 import type { OpenProject, Topology } from "../models.js";
+import { publicSandbox } from "../publicSandbox.js";
+import { hasProjectPermission } from "../external/useProjectAccess.js";
+import { activeStatuses, canAssignCategory, choiceCategory, choiceStatusId,
+  type ApprovalChoice, type ApprovalRowItem } from "../workflow/workflowPresentation.js";
+import { useWorkflowReview } from "../workflow/useWorkflowReview.js";
+import { useWorkflowText } from "../workflow/workflowCopy.js";
+import { workflowError } from "../workflow/workflowError.js";
 import type { ApprovalCommitUpdate } from "./approvalOrder.js";
+import { createApprovalErrorScope } from "./approvalErrorScope.js";
+import type { ReviewPanelView } from "./reviewPanelView.js";
 import {
   buildOptimisticApprovalItem,
   deriveApprovalSections,
@@ -18,14 +23,13 @@ import {
   type ApprovalSections,
 } from "./approvalUtils.js";
 
-const approvalMutationSchema = z.object({
-  workingCopyId: z.string(),
-  previousRevision: revisionSchema,
-  contentRevision: revisionSchema,
-  reviewSequence: z.number().int().nonnegative(),
-  updated: z.array(artboardApprovalItemSchema),
-  counts: artboardApprovalCountsSchema,
-});
+import { approvalMutationSchema, cancelApprovalAdvance, resumeApprovalDelivery, saveDeliveryNote, takeApprovalAdvance,
+  type ApprovalNoteDraft, type ApprovalNoteIntent } from "./useApprovalDelivery.js";
+
+export type ReviewSaveDraft = ApprovalNoteDraft & { onConflict?: () => void };
+
+export type SaveApprovalNote = (artboardId: string, choice: ApprovalChoice, text: string,
+  attachments?: readonly string[], delivery?: ApprovalNoteIntent, draft?: ReviewSaveDraft) => Promise<{ saved: boolean }>;
 
 export interface FlyToRequest {
   artboardId: string;
@@ -38,37 +42,58 @@ export function useApprovalsPanel({
   client,
   project,
   topology,
+  workflowChanges,
+  view,
+  setView,
   onApplyApproval,
   enqueueMutation,
+  selectedArtboardId,
   onSelectArtboard,
   onFlyTo,
   onBeforeOpen,
+  observedRenderId,
 }: {
   client: DesignClient;
   project: OpenProject;
   topology: Topology;
+  workflowChanges: number;
+  view: ReviewPanelView;
+  setView: (view: ReviewPanelView) => void;
   onApplyApproval: (update: ApprovalCommitUpdate) => void;
   enqueueMutation: EnqueueWorkingCopyMutation;
+  selectedArtboardId: string;
   onSelectArtboard: (id: string) => boolean;
   onFlyTo?: (artboardId: string) => void;
   onBeforeOpen: () => void;
+  observedRenderId?: (artboardId: string) => string | undefined;
 }) {
-  const [open, setOpen] = useState(false);
+  const open = view !== "closed";
+  const text = useWorkflowText();
+  const workflow = useWorkflowReview(client, project.workingCopyId, project.contentRevision, workflowChanges);
+  const { snapshot, enabled, apply, reload } = workflow;
+  const statuses = useMemo(() => snapshot ? activeStatuses(snapshot.catalog) : undefined, [snapshot?.catalog]);
+  const workflowItems = useMemo(() => new Map(snapshot?.review.items.map(item => [item.artboardId, item])), [snapshot?.review.items]);
   const [pendingCount, setPendingCount] = useState(0);
-  const [error, setError] = useState("");
-  const [optimistic, setOptimistic] = useState<Map<string, ArtboardApprovalItem>>(
+  const [error, setError] = useState<{ artboardId: string; message: string }>();
+  const [errorScope] = useState(createApprovalErrorScope);
+  const [inlineDraftOpen, setInlineDraftOpen] = useState(false);
+  const inlineDraftRef = useRef(false);
+  const [optimistic, setOptimistic] = useState<Map<string, ApprovalRowItem>>(
     () => new Map(),
   );
   const optimisticRef = useRef(optimistic);
   const [flyToRequest, setFlyToRequest] = useState<FlyToRequest | null>(null);
   const serialRef = useRef(0);
-  const artboardSerialRef = useRef(new Map<string, number>());
   const scopeRef = useRef({
     workingCopyId: project.workingCopyId,
     generation: 0,
   });
   const topologyRef = useRef(topology);
   topologyRef.current = topology;
+  const itemsRef = useRef(workflowItems);
+  itemsRef.current = workflowItems;
+  const selectedIdRef = useRef(selectedArtboardId);
+  selectedIdRef.current = selectedArtboardId;
   const onSelectArtboardRef = useRef(onSelectArtboard);
   onSelectArtboardRef.current = onSelectArtboard;
   const onFlyToRef = useRef(onFlyTo);
@@ -83,22 +108,36 @@ export function useApprovalsPanel({
   }
 
   const sections: ApprovalSections = useMemo(
-    () => deriveApprovalSections(topology, optimistic),
-    [topology, optimistic],
+    () => deriveApprovalSections(topology, optimistic, workflowItems),
+    [topology, optimistic, workflowItems],
   );
-  const canEdit = client.can("design_set_artboard_approval");
+  const canEdit = enabled ? Boolean(snapshot && client.can("design_set_artboard_workflow")) : client.can("design_set_artboard_approval");
+  const canManageQueue = hasProjectPermission(client, "canvas.edit");
+  const displayItems = useMemo(() => new Map(sections.items.map(item => [item.artboardId, item])), [sections.items]);
   const busy = pendingCount > 0;
-  const clearError = useCallback(() => setError(""), []);
+  const clearError = useCallback(() => {
+    errorScope.clear();
+    setError(undefined);
+  }, [errorScope]);
+  useLayoutEffect(clearError, [clearError, project.workingCopyId, selectedArtboardId, view]);
+
+  const cancelAdvanceForInlineDraft = useCallback((artboardId: string) => {
+    const { workingCopyId } = scopeRef.current;
+    const active = selectedIdRef.current;
+    cancelApprovalAdvance(client, workingCopyId, artboardId);
+    if (active !== artboardId) cancelApprovalAdvance(client, workingCopyId, active);
+  }, [client]);
+  const trackInlineDraft = useCallback((open: boolean) => {
+    inlineDraftRef.current = open;
+    setInlineDraftOpen(open);
+  }, []);
 
   const toggle = useCallback(() => {
-    setOpen((previous) => {
-      const next = !previous;
-      if (next) onBeforeOpen();
-      return next;
-    });
-  }, [onBeforeOpen]);
+    if (!open) onBeforeOpen();
+    setView(open ? "closed" : "review");
+  }, [open, onBeforeOpen, setView]);
 
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => setView("closed"), [setView]);
 
   const focusArtboard = useCallback(
     (artboardId: string) => {
@@ -112,146 +151,180 @@ export function useApprovalsPanel({
     },
     [],
   );
+  const advanceActiveApproval = useCallback((artboardId: string, next?: string | null) => {
+    if (!next || inlineDraftRef.current || selectedIdRef.current !== artboardId ||
+      !deriveApprovalSections(topologyRef.current, optimisticRef.current, itemsRef.current).pending.some(item => item.artboardId === next)) return;
+    focusArtboard(next);
+  }, [focusArtboard]);
+  const completeApprovalDelivery = useCallback((artboardId: string, operationId: string) => {
+    const next = takeApprovalAdvance(client, project.workingCopyId, artboardId, operationId);
+    if (scopeRef.current.workingCopyId === project.workingCopyId) advanceActiveApproval(artboardId, next);
+  }, [advanceActiveApproval, client, project.workingCopyId]);
 
   const consumeFlyTo = useCallback((serial: number) => {
     setFlyToRequest((current) => (current?.serial === serial ? null : current));
   }, []);
 
-  const setStatus = useCallback(
+  const persistStatus = useCallback(
     (
-      artboardId: string,
-      status: ArtboardApprovalStatus | null,
+      artboardIds: string[],
+      choice: ApprovalChoice,
       note?: string,
       attachmentIds?: readonly string[],
+      intent?: ApprovalNoteIntent,
+      nextArtboardId?: string | null,
+      draft?: ReviewSaveDraft,
     ): Promise<boolean> => {
-      if (!canEdit) return Promise.resolve(false);
+      const status = choiceCategory(choice);
+      const statusId = choiceStatusId(choice);
+      const firstId = artboardIds[0];
+      if (!firstId || !canEdit || !canAssignCategory(status, canManageQueue)) return Promise.resolve(false);
       const workingCopyId = scopeRef.current.workingCopyId;
+      const handoffEnabled = !publicSandbox && Boolean(intent && (note?.trim() || attachmentIds?.length));
+      const renderId = handoffEnabled ? observedRenderId?.(firstId) : undefined;
+      const external = client.identity?.mode === "external";
+      const operationId = handoffEnabled || external ? "approval-" + browserUuid() : undefined;
       const generation = scopeRef.current.generation;
-      const requestSerial = (artboardSerialRef.current.get(artboardId) ?? 0) + 1;
-      artboardSerialRef.current.set(artboardId, requestSerial);
+      const selectionAtStart = selectedIdRef.current;
 
-      // Compute next pending queue target synchronously from latest optimistic state
-      // so rapid "Approve -> Approve -> Approve" and submitted rework clicks advance cleanly without races.
-      let nextPendingId: string | null = null;
-      if (status === "approved" || (status === "needs_rework" && (note !== undefined || attachmentIds?.length))) {
+      let nextFocusId: string | null = null;
+      let retainedItem: ApprovalRowItem | undefined;
+      if (artboardIds.length === 1 && (status === "approved" || (status === "needs_rework" && (note !== undefined || attachmentIds?.length)))) {
         const beforeSections = deriveApprovalSections(
           topologyRef.current,
           optimisticRef.current,
+          itemsRef.current,
         );
-        const currentItem = beforeSections.items.find((item) => item.artboardId === artboardId);
-        if (
-          (status === "approved" && currentItem?.status !== "approved") ||
-          (status === "needs_rework" && currentItem?.status !== "needs_rework")
-        ) {
-          nextPendingId = nextPendingArtboardId(beforeSections.pending, artboardId);
+        const currentItem = beforeSections.items.find(item => item.artboardId === firstId);
+        const statusChanged = status === "approved"
+          ? (currentItem?.statusDetails?.statusId ?? currentItem?.status) !== statusId
+          : currentItem?.status !== status;
+        if (statusChanged) {
+          nextFocusId = nextArtboardId === undefined ? nextPendingArtboardId(beforeSections.pending, firstId) : nextArtboardId;
+          if (nextFocusId) retainedItem = currentItem;
         }
       }
 
-      // Optimistic UI update at 0 ms before the network request runs.
-      const optimisticItem = buildOptimisticApprovalItem(
-        topologyRef.current,
-        artboardId,
-        status,
-        note,
-      );
-      if (optimisticItem) {
-        const nextMap = new Map(optimisticRef.current);
-        nextMap.set(artboardId, optimisticItem);
-        optimisticRef.current = nextMap;
-        setOptimistic(nextMap);
+      const targetStatus: WorkflowStatus | undefined = statuses?.find(item => item.statusId === (statusId ?? "in_progress"));
+      const writes = new Map(artboardIds.flatMap(id => {
+        // Keep the selected row and its queue position in sync until the server confirms the move.
+        if (retainedItem) return [[id, { ...retainedItem }] as const];
+        const item = buildOptimisticApprovalItem(topologyRef.current, id, status, note);
+        if (!item) return [];
+        const statusDetails = targetStatus && { ...targetStatus, explicit: statusId !== null };
+        return [[id, { ...item, statusDetails }] as const];
+      }));
+      const nextMap = new Map([...optimisticRef.current, ...writes]);
+      optimisticRef.current = nextMap;
+      setOptimistic(nextMap);
+      function clearOptimistic() {
+        const remaining = new Map(optimisticRef.current);
+        for (const [id, item] of writes) if (remaining.get(id) === item) remaining.delete(id);
+        optimisticRef.current = remaining;
+        setOptimistic(remaining);
       }
-      if (nextPendingId) {
-        focusArtboard(nextPendingId);
-      }
-      setError("");
+      const attempt = errorScope.begin(firstId);
+      setError(undefined);
       setPendingCount((count) => count + 1);
 
       const trimmed = note?.trim();
+      let statusSaved = false;
       return enqueueMutation(async (expectedRevision, isCurrent) => {
-        const result = await client.operation(
-          "design_set_artboard_approval",
-          {
-            workingCopyId,
-            artboardId,
-            status,
-            expectedRevision,
-            ...(trimmed ? { note: trimmed } : {}),
-            ...(attachmentIds?.length ? { attachmentIds: [...attachmentIds] } : {}),
-          },
-          approvalMutationSchema,
-        );
-        if (!isCurrent() || scopeRef.current.generation !== generation) return false;
-        onApplyApproval(result);
-        if (artboardSerialRef.current.get(artboardId) === requestSerial) {
-          if (optimisticRef.current.has(artboardId)) {
-            const nextMap = new Map(optimisticRef.current);
-            nextMap.delete(artboardId);
-            optimisticRef.current = nextMap;
-            setOptimistic(nextMap);
-          }
+        const payload = {
+          workingCopyId, expectedRevision, operationId,
+          expectedArtboardApprovalVersion: draft?.approvalVersion,
+          ...(trimmed ? { note: trimmed } : {}),
+          ...(attachmentIds ? { attachmentIds: [...attachmentIds] } : {}),
+        };
+        const review = snapshot ? await client.operation("design_get_artboard_workflow", { workingCopyId, limit: 1 }, workflowReviewSchema)
+          : external ? await client.operation("design_list_artboard_approvals", { workingCopyId }, listArtboardApprovalsOutputSchema) : undefined;
+        const expectedReviewRevision = review?.reviewRevision;
+        const identity = artboardIds.length > 1 ? { artboardIds: [...artboardIds] } : { artboardId: firstId };
+        const legacy = { ...payload, ...identity, status, expectedReviewRevision,
+          observedApprovalReviewSequence: external ? undefined : draft?.reviewSequence };
+        const request = snapshot && operationId && expectedReviewRevision ? { workflowOperation: {
+          ...payload, operationId, artboardIds, statusId, expectedWorkflowVersion: snapshot.catalog.workflowVersion, expectedReviewRevision,
+        } } : { approvalOperation: legacy };
+        const saved = publicSandbox
+          ? { result: await client.operation("design_set_artboard_approval", legacy, approvalMutationSchema), workflow: undefined, handoff: undefined }
+          : await saveDeliveryNote(client, request, handoffEnabled ? intent : undefined, renderId, {
+            draft, advanceTo: selectionAtStart === firstId && errorScope.accepts(attempt) ? nextFocusId ?? undefined : undefined,
+          });
+        statusSaved = true;
+        const current = isCurrent() && scopeRef.current.generation === generation;
+        const advanceTo = current && selectedIdRef.current === selectionAtStart
+          && optimisticRef.current.get(firstId) === writes.get(firstId) ? nextFocusId : null;
+        if (current) {
+          if (saved.workflow) apply(saved.workflow);
+          else onApplyApproval(saved.result);
+          clearOptimistic();
         }
-        return true;
+        if (saved.handoff) {
+          const completed = await resumeApprovalDelivery(client, workingCopyId, saved.handoff);
+          if (completed && "poolCanvasId" in completed.intent && isCurrent() && errorScope.accepts(attempt)) {
+            completeApprovalDelivery(firstId, completed.operationId);
+          }
+        } else if (advanceTo && !inlineDraftRef.current && isCurrent() && errorScope.accepts(attempt) && selectedIdRef.current === selectionAtStart) {
+          focusArtboard(advanceTo);
+        }
+        return current;
       }).then(result => result ?? false).catch((reason: unknown) => {
         if (scopeRef.current.generation !== generation) return false;
-        if (artboardSerialRef.current.get(artboardId) === requestSerial) {
-          if (optimisticRef.current.has(artboardId)) {
-            const nextMap = new Map(optimisticRef.current);
-            nextMap.delete(artboardId);
-            optimisticRef.current = nextMap;
-            setOptimistic(nextMap);
-          }
-          setError(errorMessage(reason));
+        if (writes.size === 0 || [...writes].some(([id, item]) => optimisticRef.current.get(id) === item)) {
+          clearOptimistic();
         }
+        if (errorScope.accepts(attempt)) {
+          if (!statusSaved && draft?.onConflict && reason instanceof ApiError && reason.status === 409 && reason.code === "review_conflict") {
+            draft.onConflict();
+          } else setError({ artboardId: firstId, message: workflowError(reason, text) });
+        }
+        if (enabled) reload();
         return false;
       }).finally(() => {
         setPendingCount((count) => Math.max(0, count - 1));
       });
     },
-    [canEdit, client, focusArtboard, onApplyApproval, enqueueMutation],
+    [canEdit, canManageQueue, client, completeApprovalDelivery, errorScope, focusArtboard, onApplyApproval, enqueueMutation,
+      observedRenderId, snapshot, statuses, enabled, apply, reload, text],
   );
+  const setStatus = useCallback((artboardId: string, choice: ApprovalChoice, note?: string, ids?: readonly string[], nextArtboardId?: string | null) =>
+    persistStatus([artboardId], choice, note, ids, undefined, nextArtboardId), [persistStatus]);
+  const setBatchStatus = useCallback((ids: string[], choice: ApprovalChoice) => persistStatus(ids, choice), [persistStatus]);
+  const saveNoteWithDelivery: SaveApprovalNote = useCallback(async (artboardId, choice, note, ids, intent, draft) => ({
+    saved: await persistStatus([artboardId], choice, note, ids, intent, undefined, draft),
+  }), [persistStatus]);
 
   useEffect(() => {
-    setError("");
-    artboardSerialRef.current.clear();
-    const empty = new Map<string, ArtboardApprovalItem>();
+    const empty = new Map<string, ApprovalRowItem>();
     optimisticRef.current = empty;
     setOptimistic(empty);
   }, [project.workingCopyId]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        !event.defaultPrevented &&
-        !event.isComposing &&
-        !document.querySelector("dialog[open]") &&
-        !(Object.hasOwn(HTMLElement.prototype, "popover") && document.querySelector(":popover-open"))
-      ) {
-        event.preventDefault();
-        setOpen(false);
-      }
-    };
-    document.addEventListener("keydown", onEscape);
-    return () => document.removeEventListener("keydown", onEscape);
-  }, [open]);
 
   return {
     client,
     workingCopyId: project.workingCopyId,
     open,
-    setOpen,
     toggle,
     close,
     canEdit,
     busy,
-    error,
+    error: error?.message ?? "",
+    errorFor: (artboardId: string) => error?.artboardId === artboardId ? error.message : "",
     clearError,
-    optimisticApprovals: optimistic,
+    displayItems,
+    statuses,
+    workflow,
+    canManageQueue,
     sections,
     flyToRequest,
     focusArtboard,
     consumeFlyTo,
     setStatus,
+    setBatchStatus,
+    saveNoteWithDelivery,
+    completeApprovalDelivery,
+    cancelAdvanceForInlineDraft,
+    trackInlineDraft,
+    inlineDraftOpen,
   };
 }

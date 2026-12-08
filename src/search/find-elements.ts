@@ -1,3 +1,4 @@
+import { localComponentDirs } from '../contracts/project-component-dirs.js';
 import { registeredSnapshot } from '../project/registered-snapshot.js';
 import { fragmentPath, htmlElements } from '../project/html-fragments.js';
 import { DesignError } from '../contracts/common.js';
@@ -100,7 +101,7 @@ export async function findElements(workspace: WorkspaceService, input: FindEleme
   const key = JSON.stringify([entry.path, entry.kind, entry.exportName]);
   let source = sources.get(key);
   if (!source) {
-   source = await scan(reader, entry, query, budget, manifest.componentDirs ?? []);
+   source = await scan(reader, entry, query, budget, localComponentDirs(manifest.componentDirs));
    sources.set(key, source);
   }
   budget.nodes(source.rows.length);

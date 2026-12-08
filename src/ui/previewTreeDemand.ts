@@ -1,14 +1,8 @@
-import type { PreviewMode } from "../contracts/render.js";
-
-/**
- * A negotiated frame walks its DOM only for a consumer: comment markers on every frame, or the
- * open inspector and region work on the selected frame. Selecting a frame alone is not demand.
- */
-export function previewTreeWanted({ mode, selected, inspectorOpen, regionMode }: {
-  mode: PreviewMode;
+/** Comment gestures and pins use point and rect queries. Resume an open inspector after editing. */
+export function previewTreeWanted({ selected, inspectorOpen, commentDraftOpen }: {
   selected: boolean;
   inspectorOpen: boolean;
-  regionMode: boolean;
+  commentDraftOpen?: boolean;
 }): boolean {
-  return mode === "comment" || (selected && (inspectorOpen || regionMode));
+  return selected && inspectorOpen && !commentDraftOpen;
 }

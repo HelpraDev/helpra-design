@@ -24,6 +24,11 @@ export function drainingOperations(dispatcher: OperationDispatcher) {
     if (closing) return Promise.resolve({ ok: false, error: { code: 'service_unavailable', message: 'The local service is shutting down.' } });
     return tasks.track(() => dispatcher.execute(name, input, actor));
   }
-  const operations: OperationDispatcher = { execute, listOperations: (actor) => dispatcher.listOperations(actor) };
+  const listNames = dispatcher.listOperationNames;
+  const operations: OperationDispatcher = {
+    execute,
+    listOperations: (actor) => dispatcher.listOperations(actor),
+    ...(listNames ? { listOperationNames: (actor) => listNames(actor) } : {}),
+  };
   return { operations, stop() { closing = true; }, drain: () => tasks.drain() };
 }

@@ -9,6 +9,7 @@ export function screenPaletteDomainThemeCss(theme: ScreenPaletteTheme): string {
   const panelStrong = theme === 'dark' ? ref('color.composer-panel-strong.dark') : screenPaletteThemedRef('color', 'panel-strong', theme);
   return [
     `--hd-screen-panel-strong:${panelStrong};`,
+    `--hd-screen-switch-off-bg:${ref(`color.switch-off-bg.${theme}`)};`,
     `--hd-screen-panel-edge:${screenPaletteThemedRef('shadow', 'shadow-panel-edge', theme)};`,
     `--hd-screen-bubble-out-bg:${ref(`color.bubble-out-bg.${theme}`)};`,
     `--hd-screen-bubble-out-ink:${ref(`color.bubble-out-ink.${theme}`)};`,
@@ -80,15 +81,21 @@ export const screenPaletteDomainCss = `
 .hd-screen-setting__action{display:flex;align-items:center;gap:var(--hd-screen-space-2);flex:none}
 .hd-screen-switch{display:inline-flex;cursor:pointer}
 .hd-screen-switch input{
-  appearance:none;display:grid;align-items:center;inline-size:${ref('size.switch-width')};block-size:${ref('size.switch-height')};margin:0;padding:${ref('spacing.micro-inset')};
-  border:0;border-radius:var(--hd-screen-radius-pill);background:var(--hd-screen-disabled-bg);cursor:inherit;
+  --hd-screen-switch-inset:${ref('spacing.switch-inset')};
+  appearance:none;box-sizing:border-box;position:relative;inline-size:${ref('size.switch-width')};block-size:${ref('size.switch-height')};
+  margin:0;padding:0;border:none;border-radius:var(--hd-screen-radius-pill);background:var(--hd-screen-switch-off-bg);
+  cursor:inherit;transition:background-color ${ref('motion.switch-track')};
 }
-.hd-screen-switch input::before{
-  content:"";inline-size:${ref('size.switch-thumb')};block-size:${ref('size.switch-thumb')};border-radius:var(--hd-screen-radius-pill);
-  background:var(--hd-screen-primary-contrast);
+.hd-screen-switch input::after{
+  content:"";position:absolute;inset:var(--hd-screen-switch-inset) auto auto var(--hd-screen-switch-inset);
+  inline-size:${ref('size.switch-thumb')};block-size:${ref('size.switch-thumb')};border-radius:var(--hd-screen-radius-pill);
+  background:${ref('color.switch-thumb')};box-shadow:var(--hd-screen-lift);transform:translateX(0);transition:transform ${ref('motion.switch-thumb')};
 }
 .hd-screen-switch input:checked{background:var(--hd-screen-logo-copper)}
-.hd-screen-switch input:checked::before{justify-self:end}
+.hd-screen-switch input:checked::after{transform:translateX(calc(${ref('size.switch-width')} - ${ref('size.switch-height')}))}
+@media(prefers-reduced-motion:reduce){
+  .hd-screen-switch input,.hd-screen-switch input::after{transition:none}
+}
 .hd-screen-chat{
   box-sizing:border-box;display:grid;gap:${ref('spacing.compact-content')};inline-size:100%;min-inline-size:0;
   padding:var(--hd-screen-space-3) ${ref('spacing.content-inset')} var(--hd-screen-space-4);border-radius:var(--hd-screen-radius-card);
@@ -150,8 +157,17 @@ ${fullScreenTable} > .hd-screen-table-scroll{
 .hd-screen-table tbody th{font-weight:${ref('font-weight.selection')}}
 .hd-screen-table tbody tr[aria-current="true"] > :first-child{font-weight:var(--hd-screen-font-weight-label)}
 .hd-screen-table .hd-screen-table__number{text-align:end;font-variant-numeric:tabular-nums}
-:is(.hd-screen-nav-item,.hd-screen-switch input,.hd-screen-composer__shell :is(textarea,button),.hd-screen-table-scroll):focus-visible{
+:is(.hd-screen-nav-item,.hd-screen-switch input,.hd-screen-composer__shell button,.hd-screen-table-scroll):focus-visible{
   outline:${ref('size.focus-ring-width')} solid var(--hd-screen-focus-ring);outline-offset:${ref('size.focus-ring-offset')};
+}
+.hd-screen-composer__shell:has(textarea:focus-visible){
+  box-shadow:var(--hd-screen-lift),0 0 0 ${ref('size.focus-ring-width')} var(--hd-screen-field-focus-ring);
+}
+.hd-screen-composer__shell textarea:focus-visible{outline:none}
+@media(forced-colors:active){
+  .hd-screen-composer__shell:has(textarea:focus-visible){
+    outline:${ref('size.focus-ring-width')} solid Highlight;outline-offset:${ref('size.focus-ring-offset')};
+  }
 }
 @media(max-width:640px){
   .hd-screen-sidebar-layout{grid-template-columns:minmax(0,1fr)}

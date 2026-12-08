@@ -1,6 +1,7 @@
 import path from 'node:path';
 import postcss from 'postcss';
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from './compilers.js';
 import type { z } from 'zod';
 import { DesignError, type Diagnostic } from '../contracts/common.js';
 import type { dsLifecycleSchemas } from '../contracts/design-system-lifecycle.js';
@@ -25,6 +26,7 @@ function isInternalModule(file: string, specifier: string, paths: Set<string>) {
 }
 
 function checkScript(file: string, code: string, paths: Set<string>) {
+  const ts = loadTypeScript();
   const source = parseProjectScript(file, code);
   function visit(node: ts.Node): void {
     let specifier: ts.Expression | undefined;

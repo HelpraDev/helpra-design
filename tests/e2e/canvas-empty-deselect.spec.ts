@@ -195,21 +195,19 @@ test('empty canvas click clears both inner DOM highlight and artboard selection 
   await expect.poll(() => new URL(page.url()).searchParams.has('artboardId')).toBe(false);
 
   // Case D: double-clicking an inactive artboard element selects it cleanly and blank click clears it
-  if ((await mobileFrame.locator('iframe').count()) === 1) {
-    await expect(mobileFrame.locator('.preview-loading')).toHaveCount(0);
-    const mobileTarget = mobileFrame
-      .locator('iframe')
-      .contentFrame()
-      .getByRole('button', { name: 'Start your workspace', exact: true });
-    await mobileTarget.dblclick();
-    await expect(activeFrame).toHaveAttribute('data-artboard-id', mobileId);
-    await expect(selectionOverlay(mobileFrame)).toBeVisible();
+  await panel.getByRole('button', { name: 'Закрыть панель', exact: true }).click();
+  await page.getByRole('button', { name: 'Масштаб', exact: true }).click();
+  await page.getByRole('button', { name: 'По экрану', exact: true }).click();
+  const mobileTarget = mobileFrame.frameLocator('iframe').getByRole('button', { name: 'Start your workspace', exact: true });
+  await expect(mobileTarget).toBeInViewport();
+  await mobileTarget.dblclick();
+  await expect(activeFrame).toHaveAttribute('data-artboard-id', mobileId);
+  await expect(selectionOverlay(mobileFrame)).toBeVisible();
 
-    const blankForMobile = await findBlankPointLeftOf(page, mobileFrame);
-    await page.mouse.click(blankForMobile.x, blankForMobile.y);
-    await expect(activeFrame).toHaveCount(0);
-    await expect(selectionOverlay(mobileFrame)).toBeHidden();
-  }
+  const blankForMobile = await findBlankPointLeftOf(page, mobileFrame);
+  await page.mouse.click(blankForMobile.x, blankForMobile.y);
+  await expect(activeFrame).toHaveCount(0);
+  await expect(selectionOverlay(mobileFrame)).toBeHidden();
   expect(errors).toEqual([]);
 });
 

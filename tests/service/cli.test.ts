@@ -7,7 +7,10 @@ import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { updateStatusPath } from '../../src/contracts/application-update.js';
+import { ensureDesignWorkspace } from '../../src/project/design-workspace.js';
 import { createDemoProject } from '../../src/project/index.js';
+import { launchLocalDaemon } from '../../src/service/local-cli.js';
 
 test('CLI readiness, open and context use one running service and shut down', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'helpra-cli-'));
@@ -108,3 +111,29 @@ test('a CLI launched in the legacy working directory opens the existing registry
     await rm(cwd, { recursive: true, force: true });
   }
 }, 15_000);
+
+test('start declines to reuse a daemon whose update mode differs from the requested mode', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'helpra-cli-update-mode-'));
+  let running: Awaited<ReturnType<typeof launchLocalDaemon>> | undefined;
+  try {
+    const layout = await ensureDesignWorkspace(root);
+    running = await launchLocalDaemon(layout, 0, 0, 'self_update');
+    const { controlOrigin, previewOrigin, ipcToken } = running.descriptor;
+    const owner = await readFile(layout.daemonLock, 'utf8');
+    const exec = promisify(execFile);
+    const start = (flag: string) => exec(process.execPath, [path.resolve('bin/helpra-design.mjs'), 'start', flag,
+      '--state-dir', root, '--port', '0', '--preview-port', '0'], { timeout: 10_000 });
+
+    await expect(start('--update-mode=kubernetes')).rejects.toMatchObject({
+      code: 1, stdout: '', stderr: expect.stringContaining('uses update mode self_update. Stop it before starting with --update-mode=kubernetes.'),
+    });
+    const joined = await start('--update-mode=self_update');
+    expect(JSON.parse(joined.stdout)).toMatchObject({ event: 'ready', controlOrigin, previewOrigin });
+    expect(await readFile(layout.daemonLock, 'utf8')).toBe(owner);
+    const status = await fetch(controlOrigin + updateStatusPath, { headers: { Authorization: `Bearer ${ipcToken}` } });
+    expect(await status.json()).toMatchObject({ data: { mode: 'self_update' } });
+  } finally {
+    await running?.owned?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

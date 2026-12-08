@@ -2,14 +2,16 @@ import { test, expect } from './fixture.js';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { manifestSchema } from '../../src/contracts/project.js';
+import { expectCanvasBreadcrumbNavigation } from '../ui/canvas-breadcrumb.js';
 import { switchKeyboardLayout } from '../ui/keyboard-layout.js';
 
 test('a new project keeps its name and starts with only Canvas 1', async ({ page, design }) => {
   await page.goto(design.controlOrigin);
-  await page.getByRole('button', { name: 'Новый проект', exact: true }).click();
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Новый проект', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Название проекта', { exact: true }).fill('Test');
-  const folder = dialog.getByLabel('Папка проекта · необязательно', { exact: true });
+  await dialog.getByLabel('Имя проекта', { exact: true }).fill('Test');
+  const folder = dialog.getByLabel('Папка на устройстве', { exact: true });
   await expect(folder).toHaveValue('');
   await expect(folder).not.toHaveAttribute('required');
   await expect(folder).toHaveAttribute('placeholder', /projects/);
@@ -22,7 +24,7 @@ test('a new project keeps its name and starts with only Canvas 1', async ({ page
   expect(saved.name).toBe('Test');
   const breadcrumb = page.getByTestId('canvas-breadcrumb');
   await expect(breadcrumb).toContainText('Canvas 1');
-  await breadcrumb.getByRole('button').click();
+  await breadcrumb.locator('.canvas-breadcrumb-trigger').click();
   const nav = page.getByTestId('canvas-nav-panel');
   const switcher = nav.getByRole('button', { name: 'Холсты', exact: true });
   await expect(switcher).toHaveText('Canvas 1');
@@ -33,11 +35,11 @@ test('a new project keeps its name and starts with only Canvas 1', async ({ page
   await expect(nav.locator('.canvas-switch-menu hr')).toHaveCount(0);
   await choices.click();
   await nav.getByRole('button', { name: 'Действия со страницей Page 1' }).click();
-  await expect(nav.getByRole('menuitem', { name: 'Удалить' })).toBeDisabled();
+  await expect(page.getByRole('menu', { name: 'Page 1', exact: true }).getByRole('menuitem', { name: 'Удалить' })).toBeDisabled();
   await page.reload();
   await expect(page.locator('.project-switch strong')).toHaveText('Test');
   await page.getByRole('button', { name: 'Все проекты', exact: true }).click();
-  const project = page.locator('.project-row-trigger').getByText('Test', { exact: true });
+  const project = page.getByRole('button', { name: 'Список холстов проекта: Test', exact: true });
   await expect(project).toBeVisible();
   await project.click();
   const canvas = page.locator('.project-canvas-row').filter({ hasText: 'Canvas 1' });
@@ -72,11 +74,7 @@ test('renames projects and canvases in place without reloading the scene', async
 
   for (const theme of ['dark', 'light']) {
     await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
-    await expect(menu).toHaveCSS('border-left-width', '1px');
-    await expect(menu).toHaveCSS('border-left-style', 'solid');
-    expect(await menu.evaluate(el => getComputedStyle(el).borderLeftColor)).toBe(
-      await header.locator('.comment-list-toggle').evaluate(el => getComputedStyle(el).borderLeftColor),
-    );
+    await expect(menu).toHaveCSS('border-left-width', '0px');
     await header.screenshot({ path: info.outputPath(`split-header-${theme}.png`) });
   }
   await menu.click();
@@ -115,7 +113,7 @@ test('renames projects and canvases in place without reloading the scene', async
   await projectName.press('Tab');
   await expect(title).toHaveText('Renamed studio');
 
-  await breadcrumb.getByRole('button').click();
+  await breadcrumb.locator('.canvas-breadcrumb-trigger').click();
   const nav = page.getByTestId('canvas-nav-panel');
   const switcher = nav.getByRole('button', { name: 'Canvases', exact: true });
   await switcher.click();
@@ -143,4 +141,9 @@ test('renames projects and canvases in place without reloading the scene', async
   await expect(breadcrumb).toContainText('Landing v2');
   await menu.click();
   await expect(header.locator('.project-menu').getByText('Client workspace', { exact: true })).toBeVisible();
+});
+
+test('uses the whole canvas breadcrumb to toggle navigation locally', async ({ page, design }) => {
+  await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}`);
+  await expectCanvasBreadcrumbNavigation(page);
 });

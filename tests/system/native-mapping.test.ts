@@ -64,7 +64,7 @@ test('system metadata checks the saved export and named example before accepting
    const files = current.files.map(file => file.path === barrelPath ? { ...file, hash: hashBytes(broken), size: Buffer.byteLength(broken) } : file);
    const saved = { ...current, files, contentRevision: hashBytes(JSON.stringify(files.map(({ path, hash }) => ({ path, hash })))) };
    await write(barrelPath, broken);
-   await ensureRevisionSnapshot(root, saved);
+   await ensureRevisionSnapshot(root, saved, { provenance: 'rollback' });
    await write(barrelPath, 'export {Action as PublicAction, Other} from "./action/Action"');
    const syntaxError = { ok: false, error: { code: 'invalid_input', message: expect.stringContaining('syntax'), details: { path: barrelPath } } };
    expect(await service.operations.execute('design_get_system', { workingCopyId, contentRevision: saved.contentRevision }, actor)).toMatchObject(syntaxError);

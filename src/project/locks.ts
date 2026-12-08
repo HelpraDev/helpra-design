@@ -13,12 +13,6 @@ export async function acquireSourceLock(root: string, relative = '.system/local/
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       await mkdir(lock);
-      await writeFile(path.join(lock, 'owner.json'), JSON.stringify(owner), { flag: 'wx', mode: 0o600 });
-      return async (movedRoot) => {
-        const currentLock = movedRoot ? await resolveProjectPath(movedRoot, relative, { internal: true }) : lock;
-        const stored: Owner = JSON.parse(await readFile(path.join(currentLock, 'owner.json'), 'utf8')) as Owner;
-        if (stored.token === owner.token) await rm(currentLock, { recursive: true, force: true });
-      };
     } catch (error) {
       if (!(typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST')) throw error;
       let stored: Owner;
@@ -30,7 +24,20 @@ export async function acquireSourceLock(root: string, relative = '.system/local/
       const stale = `${lock}.stale-${owner.token}`;
       // Renaming claims this dead lease before removing it; competing reclaimers cannot own it too.
       try { await rename(lock, stale); await rm(stale, { recursive: true, force: true }); } catch (race) { if (!isMissing(race)) throw race; }
+      continue;
     }
+    try {
+      await writeFile(path.join(lock, 'owner.json'), JSON.stringify(owner), { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      // Only the caller that created this directory may clean up a partial owner record.
+      await rm(lock, { recursive: true, force: true });
+      throw error;
+    }
+    return async (movedRoot) => {
+      const currentLock = movedRoot ? await resolveProjectPath(movedRoot, relative, { internal: true }) : lock;
+      const stored: Owner = JSON.parse(await readFile(path.join(currentLock, 'owner.json'), 'utf8')) as Owner;
+      if (stored.token === owner.token) await rm(currentLock, { recursive: true, force: true });
+    };
   }
   throw new DesignError('writer_busy', 'A source writer acquired the working copy concurrently');
 }

@@ -1,23 +1,23 @@
+import { browserUuid } from '../shared/browser-uuid.js';
+import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { rectSchema, type Diagnostic } from '../contracts/common.js';
-import { renderAnnotationSchema, type RenderAnnotation } from '../contracts/render.js';
-import type { DrawingColorToken, DrawingStroke } from '../contracts/review.js';
+import { renderAnnotationSchema, type CaptureRegionInternalOptions, type RenderAnnotation } from '../contracts/render.js';
+import { DEFAULT_DRAWING_STROKE_WIDTH } from '../contracts/review.js';
 import { readDocumentSize } from './replay.js';
 
-const SYSTEM_HELPRA_DRAWING_COLORS: Record<'light' | 'dark', Record<DrawingColorToken, string>> = {
-  light: {
-    copper: '#d37451',
-    blue: '#5584c9',
-    green: '#5f9b69',
-    violet: '#8b66c4',
-  },
-  dark: {
-    copper: '#e08a66',
-    blue: '#7ba3e6',
-    green: '#79bd85',
-    violet: '#ad8ae0',
-  },
-};
+import { drawingTextContent, drawingTextStyle, drawingThemeColors } from '../review/drawing-text-style.js';
+import { DRAWING_CAPTURE_FONT_FAMILY, embedDrawingFonts } from '../review/drawing-fonts.js';
+
+async function readDrawingFonts(): Promise<string> {
+ const tokens = new URL(import.meta.resolve('@helpra/ui/tokens.css'));
+ const asset = (file: string) => readFile(new URL(file, tokens));
+ const [css, latin, cyrillic] = await Promise.all([
+  readFile(tokens), asset('fonts/inter-latin-wght-normal.woff2'), asset('fonts/inter-cyrillic-wght-normal.woff2'),
+ ]);
+ return embedDrawingFonts(css.toString('utf8'), `data:font/woff2;base64,${latin.toString('base64')}`,
+  `data:font/woff2;base64,${cyrillic.toString('base64')}`);
+}
 
 export function smoothStrokePath(points: readonly { x: number; y: number }[]): string {
   const first = points[0];
@@ -53,12 +53,12 @@ export async function overlayAnnotations(page: Page, raw: RenderAnnotation[]): P
   }
   annotations.push(parsed.data);
  }
- await page.evaluate((entries) => {
+ await page.evaluate(({ entries, id }) => {
   // Top-layer absolute positioning uses the initial containing block, even with a positioned/transformed body.
   const layer = document.createElement('div'); layer.dataset.helpraInternal = ''; layer.popover = 'manual';
   layer.style.cssText = 'all:initial!important;position:absolute!important;inset:auto!important;left:0!important;top:0!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:visible!important;background:transparent!important;pointer-events:none!important;';
   const shadow = layer.attachShadow({ mode: 'closed' });
-  layer.id = `helpra-annotation-${crypto.randomUUID()}`;
+  layer.id = id;
   const backdrop = document.createElement('style'); backdrop.dataset.helpraInternal = '';
   backdrop.textContent = `#${layer.id}::backdrop{all:initial!important;background:transparent!important;backdrop-filter:none!important;opacity:0!important;pointer-events:none!important;}`;
   document.head.append(backdrop); document.documentElement.append(layer); layer.showPopover();
@@ -69,34 +69,37 @@ export async function overlayAnnotations(page: Page, raw: RenderAnnotation[]): P
    badge.style.cssText = 'position:absolute;left:0;top:0;background:#dc2626;color:#fff;font:700 12px/18px system-ui,sans-serif;padding:0 4px;border-radius:0 0 4px 0;max-width:100%;overflow:hidden;white-space:nowrap;';
    outline.append(badge); shadow.append(outline);
   }
- }, annotations);
+ }, { entries: annotations, id: `helpra-annotation-${browserUuid()}` });
  return { annotations, warnings };
 }
 
-/** Renders freehand C02 drawing strokes over a screenshot replay in an isolated closed ShadowDOM top-layer. */
-export async function overlayDrawingStrokes(
+/** Renders C02 drawings over a screenshot replay in an isolated closed ShadowDOM top-layer. */
+export async function overlayDrawing(
  page: Page,
- strokes: readonly DrawingStroke[],
+ { drawingStrokes = [], drawingTexts = [] }: CaptureRegionInternalOptions,
  theme: string,
 ): Promise<void> {
- if (!strokes.length) return;
- const fallback = SYSTEM_HELPRA_DRAWING_COLORS[theme === 'light' ? 'light' : 'dark'];
- const items = strokes.map((stroke) => ({
+ if (!drawingStrokes.length && !drawingTexts.length) return;
+ const fallback = drawingThemeColors(theme);
+ const labels = drawingTexts.map(label => ({
+  style: { ...drawingTextStyle(label), fontFamily: DRAWING_CAPTURE_FONT_FAMILY, color: fallback[label.colorToken] },
+  text: drawingTextContent(label.text),
+ }));
+ const fonts = labels.length ? await readDrawingFonts() : '';
+
+ const items = drawingStrokes.map((stroke) => ({
   colorToken: stroke.colorToken,
-  fallbackColor: fallback[stroke.colorToken],
-  strokeWidth: stroke.strokeWidth ?? 3,
+  strokeWidth: stroke.strokeWidth ?? DEFAULT_DRAWING_STROKE_WIDTH,
   d: smoothStrokePath(stroke.points),
  })).filter((item) => Boolean(item.d));
- if (!items.length) return;
-
- await page.evaluate(({ entries, shadowAlpha }) => {
+ await page.evaluate(async ({ entries, labels, fallback, fonts, shadowAlpha, id }) => {
   const width = Math.max(innerWidth, document.documentElement.scrollWidth);
   const height = Math.max(innerHeight, document.documentElement.scrollHeight);
   const rootStyles = getComputedStyle(document.documentElement);
   const layer = document.createElement('div');
   layer.dataset.helpraInternal = '';
   layer.popover = 'manual';
-  layer.id = `helpra-drawing-${crypto.randomUUID()}`;
+  layer.id = id;
   layer.style.cssText = `all:initial!important;position:absolute!important;inset:auto!important;left:0!important;top:0!important;width:${width}px!important;height:${height}px!important;margin:0!important;padding:0!important;border:0!important;overflow:visible!important;background:transparent!important;pointer-events:none!important;`;
   const shadow = layer.attachShadow({ mode: 'closed' });
   const backdrop = document.createElement('style');
@@ -113,13 +116,13 @@ export async function overlayDrawingStrokes(
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   svg.style.cssText = `display:block;width:${width}px;height:${height}px;overflow:visible;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,${shadowAlpha}));`;
 
+  const colorFor = (token: keyof typeof fallback) =>
+   rootStyles.getPropertyValue(`--note-label-${token}-dot`).trim() || fallback[token];
   for (const entry of entries) {
-   const resolved = rootStyles.getPropertyValue(`--note-label-${entry.colorToken}-dot`).trim();
-   const color = resolved || entry.fallbackColor;
    const pathEl = document.createElementNS(ns, 'path');
    pathEl.setAttribute('d', entry.d);
    pathEl.setAttribute('fill', 'none');
-   pathEl.setAttribute('stroke', color);
+   pathEl.setAttribute('stroke', colorFor(entry.colorToken));
    pathEl.setAttribute('stroke-width', String(entry.strokeWidth));
    pathEl.setAttribute('stroke-linecap', 'round');
    pathEl.setAttribute('stroke-linejoin', 'round');
@@ -127,7 +130,21 @@ export async function overlayDrawingStrokes(
    svg.append(pathEl);
   }
   shadow.append(svg);
- }, { entries: items, shadowAlpha: theme === 'dark' ? '0.45' : '0.2' });
+  if (labels.length) {
+   const style = document.createElement('style');
+   style.dataset.helpraInternal = '';
+   style.textContent = fonts;
+   document.head.append(style);
+   for (const label of labels) {
+    const mark = document.createElement('div');
+    Object.assign(mark.style, label.style);
+    mark.textContent = label.text;
+    shadow.append(mark);
+   }
+   await Promise.all(labels.map(label =>
+    document.fonts.load(`${label.style.fontWeight} ${label.style.fontSize} ${label.style.fontFamily}`, label.text)));
+  }
+ }, { entries: items, labels, fallback, fonts, id: `helpra-drawing-${browserUuid()}`, shadowAlpha: theme === 'dark' ? '0.45' : '0.2' });
 }
 
 export async function overlayCommentPins(page: Page, pins: readonly import('../contracts/render.js').CommentPin[]): Promise<void> {

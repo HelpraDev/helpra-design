@@ -21,7 +21,10 @@ test('history inventory includes every complete snapshot, excludes pending and r
   await writeFile(path.join(root, '.system/history/pending-owned/partial'), 'pending');
   const inventory = await inventoryHistory(root, project.contentRevision);
   expect(inventory.revisions).toEqual([project.contentRevision]);
-  expect(inventory.members.length).toBe(saved.files.length * 2 + 1);
+  expect(inventory.members.length).toBe(saved.files.length * 2 + 2);
+  expect(inventory.members).toContainEqual(expect.objectContaining({
+   relative: `.system/history/${project.contentRevision.slice(7)}/rollback-checkpoint.json`,
+  }));
   expect(inventory.members.some(file => file.path.includes('pending-owned'))).toBe(false);
   const historyRoot = path.join(root, '.system/history', project.contentRevision.slice(7));
   await writeFile(path.join(historyRoot, 'files/unlisted.txt'), 'unexpected');

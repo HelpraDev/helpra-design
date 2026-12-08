@@ -1,3 +1,4 @@
+import { readSnapshotDesignSystemSkill } from '../project/design-system-skill.js';
 import { getAuthoringBrief } from '../brief/authoring-brief.js';
 import { commitDesignPaths } from '../project/git-commit.js';
 import { extractHtmlComponent } from '../project/extract-html-component.js';
@@ -5,17 +6,17 @@ import { createDesignSystem } from '../project/design-system-seed.js';
 import { manageDesignSystemThemes } from '../project/design-system-theme-edits.js';
 import { deleteDesignSystemDoc, getDesignSystemDoc, listDesignSystemDocs, upsertDesignSystemDoc } from '../project/design-system-documents.js';
 import { deleteDesignSystemComponent, upsertDesignSystemComponent } from '../project/design-system-components.js';
-import { applyDesignSystemFiles, archiveDesignSystem, purgeDesignSystem, validateDesignSystem } from '../project/design-system-lifecycle.js';
+import { applyDesignSystemFiles, type RecordSystemUiDependency, archiveDesignSystem, purgeDesignSystem, validateDesignSystem } from '../project/design-system-lifecycle.js';
 import { screenshotDesignSystem } from '../render/design-system-screenshot.js';
 import type { ReviewResourceLinks } from './review-resource-links.js';
 import { createArtboard, duplicateArtboard, referenceArtboards, setArtboardReference } from '../project/artboard-operations.js';
 import { ManagedProjects } from '../project/managed-projects.js';
 import { ProjectAssets } from '../project/assets.js';
 import { createImporter } from '../project/imports.js';
-import { manageProjectComponentDirs, projectComponentDirs } from '../project/project-component-dirs.js';
+import { manageProjectComponentDirs } from '../project/project-component-dirs.js';
 import { applyProjectFiles, layoutPage, patchFiles } from '../project/project-files.js';
 import { mutateTopologyBatch } from '../project/topology.js';
-import { readDescriptor, readSnapshotTopology } from '../project/snapshot-topology.js';
+import { readSnapshotTopology } from '../project/snapshot-topology.js';
 import { approvalImages, approvalImageIds, captureOverlay, openSketchThreadCounts } from './review-payloads.js';
 import { randomBytes } from 'node:crypto';
 import { getProjectBrief } from '../brief/project-brief.js';
@@ -23,19 +24,16 @@ import { findElements } from '../search/find-elements.js';
 import type { PublicationPublisher } from '../publication/publish.js';
 import { browseStandaloneDesignSystem, browseSystem } from '../system/browser.js';
 import type { SystemArtifacts } from '../render/system-artifacts.js';
-import { z } from 'zod';
-import { manifestSchema } from '../contracts/project.js';
-import { DesignError, type OperationResult } from '../contracts/common.js';
-import { operationSchemas, type OperationActor, type OperationDispatcher, type OperationInput, type OperationName, type OperationOutput } from '../contracts/operations.js';
+import type { z } from 'zod';
+import { dispatchOperations } from './operation-dispatch.js';
+import { DesignError } from '../contracts/common.js';
+import { operationSchemas, type OperationActor, type OperationDispatcher, type OperationName, type OperationOutput } from '../contracts/operations.js';
 import { guideView } from '../guide/views.js';
 import type { ProjectWorkspace } from '../project/index.js';
 import type { RendererService } from '../contracts/render.js';
 import type { ReviewService } from '../contracts/review.js';
 import type { DesignService } from '../system/index.js';
 import { getContext } from './context.js';
-import { inputFailure } from '../contracts/input-errors.js';
-import { createMcpArtboardReview } from './mcp-artboard-review.js';
-import { failure, portable } from './results.js';
 import { originalUnavailable } from '../review/original-captures.js';
 import { captureComment, handoff, validate } from './usecases.js';
 import { inspectCommentBoard } from './comment-inspection.js';
@@ -43,10 +41,8 @@ import { inspect } from './inspect.js';
 import { getCommentEvidence } from './comment-evidence.js';
 import type { ServiceMode } from '../contracts/service.types.js';
 import type { PublicationStore } from '../publication/store.js';
-import { operationAllowed } from './operation-policy.js';
 import { queryGraph } from '../graph/query.js';
 import { WorkBudget } from './work-budget.js';
-import { externalResult } from './remote-results.js';
 import { listAnnotations, mutateAnnotation } from '../project/annotations.js';
 import { listArtboardApprovals, setArtboardApproval } from '../project/artboard-approvals.js';
 import { listScreenTransitions, setScreenTransitions } from '../project/screen-transitions.js';
@@ -56,26 +52,43 @@ import type { SourceExportTickets } from '../source-export/tickets.js';
 import type { SourceExportDownloads } from '../source-export/downloads.js';
 import { sourceExportResult } from '../source-export/result.js';
 import { legacyExportIdSchema } from '../contracts/source-export.schemas.js';
+import { LocalWorkflow } from './local-workflow.js';
+import { LocalLifecycle } from './local-lifecycle.js';
+import { catalogSharedPackages, componentProjectBrief, readProjectComponentDirs } from './component-directory-operations.js';
+import { readSystemSkillPage } from './system-skill-page.js';
 
-export interface OperationServices { workspace: ProjectWorkspace; design: DesignService; review: ReviewService; renderer: RendererService & { warmBuildWorker?(): void }; mode?: ServiceMode; publication?: PublicationStore; publisher?: PublicationPublisher; systemArtifacts?: SystemArtifacts; previewOrigin?: () => string; budget?: WorkBudget; searchCursorKey?: Uint8Array; reviewResourceLinks?: ReviewResourceLinks; sourceExport?: { manager?: SourceExportManager; downloads: SourceExportDownloads; tickets: SourceExportTickets; origin: () => string } }
+import { assertNoDeletedThreads, openProjectWithDescription } from './operation-support.js';
+import type { LocalGitHttp } from './local-git-http.js';
+import { serializeGitSystemLifecycle } from './external/integrations/import-journal.js';
+
+export interface OperationServices { workspace: ProjectWorkspace; design: DesignService; review: ReviewService; renderer: RendererService; mode?: ServiceMode; publication?: PublicationStore; publisher?: PublicationPublisher; systemArtifacts?: SystemArtifacts; previewOrigin?: () => string; budget?: WorkBudget; searchCursorKey?: Uint8Array; reviewResourceLinks?: ReviewResourceLinks; localGit?: LocalGitHttp; recordUiDependency?: RecordSystemUiDependency; sourceExport?: { manager?: SourceExportManager; downloads: SourceExportDownloads; tickets: SourceExportTickets; origin: () => string } }
 type ParsedInput<N extends OperationName> = z.output<(typeof operationSchemas)[N]>;
 export type OperationHandlers = { [N in OperationName]: (input: ParsedInput<N>, actor: OperationActor) => Promise<OperationOutput<N>> };
-const reviewImageResults = new Set<OperationName>([
-  'design_list_comments', 'design_get_comment_evidence', 'design_create_comment', 'design_reply_comment',
-  'design_set_comment_status', 'design_mark_addressed', 'design_prepare_handoff',
-  'design_list_artboard_approvals', 'design_set_artboard_approval', 'design_upload_review_attachment',
-]);
-const expensive = new Set<OperationName>(['design_validate', 'design_get_system_catalog', 'design_get_project_brief', 'design_find_elements', 'design_list_comments', 'design_prepare_handoff', 'design_render', 'design_inspect', 'design_screenshot_artboard', 'design_screenshot_region', 'design_screenshot_comment', 'design_export', 'design_list_assets']);
-
-export function createOperations({ workspace, design, review, renderer, mode = 'local', publication, publisher, systemArtifacts, previewOrigin, budget = new WorkBudget(), searchCursorKey = randomBytes(32), reviewResourceLinks, sourceExport }: OperationServices): OperationDispatcher {
-  const pendingRenders = new Map<string, Promise<unknown>>();
+export function createOperationHandlers({ workspace, design, review, renderer, mode = 'local', publication, publisher, systemArtifacts, previewOrigin, budget = new WorkBudget(), searchCursorKey = randomBytes(32), sourceExport, localGit, recordUiDependency }: OperationServices): OperationHandlers {
+  const registerSystemRoot = <T>(run: () => Promise<T>) => serializeGitSystemLifecycle(workspace.workspaceRoot, run);
   const managedProjects = new ManagedProjects(workspace);
   const assets = new ProjectAssets(workspace);
   const importer = createImporter(workspace, id => assets.stagedArchive(id));
   const referencePreviews = new Map<string, string>();
-  const runWithReview = createMcpArtboardReview(workspace);
-  const handlers: OperationHandlers = {
-    design_create_design_system: input => createDesignSystem(workspace, input),
+  const workflow = new LocalWorkflow(workspace, review);
+  const lifecycle = new LocalLifecycle(workspace, workflow);
+  const getProjectDesignSystem: OperationHandlers['design_get_design_system'] = async input => {
+    if (input.detail === 'skill') return readSystemSkillPage(workspace, input);
+    if (input.cursor !== undefined) throw new DesignError('invalid_input', 'A skill cursor requires detail:skill');
+    const result = await design.getSystem(input.workingCopyId, input.contentRevision, input.detail);
+    const reader = await workspace.openSnapshot(input.workingCopyId, result.contentRevision, { requireSaved: mode === 'server', readOnly: true });
+    const { topology } = await readSnapshotTopology(reader);
+    return { ...result, ...await readSnapshotDesignSystemSkill(workspace, reader, input.workingCopyId), referenceArtboards: referenceArtboards(topology.artboards) };
+  };
+  return {
+    design_list_workflow_statuses: input => workflow.list(input),
+    design_get_artboard_workflow: input => workflow.get(input),
+    design_set_artboard_workflow: (input, actor) => workflow.set(input, actor),
+    design_manage_workflow_statuses: (input, actor) => workflow.manage(input, actor),
+    design_list_project_events: input => workflow.events(input),
+    design_list_trash: input => workflow.trash(input),
+    design_restore_entity: (input, actor) => lifecycle.restore(input, actor),
+    design_create_design_system: (input, actor) => createDesignSystem(workspace, input, mode === 'local' && actor.kind === 'human' && actor.trustedLocal === true),
     design_manage_design_system_themes: input => manageDesignSystemThemes(workspace, input),
     design_list_ds_docs: input => listDesignSystemDocs(workspace, input.systemId),
     design_get_ds_doc: input => getDesignSystemDoc(workspace, input),
@@ -83,11 +96,13 @@ export function createOperations({ workspace, design, review, renderer, mode = '
     design_delete_ds_doc: input => deleteDesignSystemDoc(workspace, input),
     design_upsert_design_system_component: input => upsertDesignSystemComponent(workspace, input),
     design_delete_design_system_component: input => deleteDesignSystemComponent(workspace, input),
-    design_apply_design_system_files: input => applyDesignSystemFiles(workspace, input),
+    design_apply_design_system_files: input => localGit ? localGit.applySystemFiles(input) : applyDesignSystemFiles(workspace, input, recordUiDependency),
     design_validate_design_system: input => validateDesignSystem(workspace, input.systemId),
     design_screenshot_design_system: input => budget.run(() => screenshotDesignSystem(workspace, input)),
-    design_archive_design_system: input => archiveDesignSystem(workspace, input),
-    design_purge_design_system: input => purgeDesignSystem(workspace, input),
+    design_archive_design_system: input => localGit
+      ? localGit.serializeSystemLifecycle(input.systemId, () => archiveDesignSystem(workspace, input)) : archiveDesignSystem(workspace, input),
+    design_purge_design_system: input => localGit
+      ? localGit.detachSystemAfter(input.systemId, () => purgeDesignSystem(workspace, input)) : purgeDesignSystem(workspace, input),
     design_list_projects: async (_, actor) => {
       const metadata = publication ? await publication.metadata() : [];
       return {
@@ -107,13 +122,16 @@ export function createOperations({ workspace, design, review, renderer, mode = '
               ...(summary ? { pendingApprovalCount: summary.pendingApprovalCount, canvases: summary.canvases } : {}),
             };
           }
-          const summary = await workspace.summarizeProjectCatalog(entry.workingCopyId, publishedRevision);
+          const summary = await workspace.summarizeProjectCatalog(entry.workingCopyId, { revision: publishedRevision, includeMetadata: mode === 'local' });
           return {
             ...entry,
+            ...(summary.updatedAt ? { updatedAt: summary.updatedAt } : {}),
+            ...(summary.projectFolder ? { projectFolder: summary.projectFolder } : {}),
             name: summary.manifest.name,
             ...(summary.manifest.description ? { description: summary.manifest.description } : {}),
             ...(summary.manifest.designSystemRef ? { designSystemRef: summary.manifest.designSystemRef } : {}),
             ...(summary.manifest.componentDirs ? { componentDirs: summary.manifest.componentDirs } : {}),
+            ...(mode === 'local' ? await catalogSharedPackages(workspace, summary.manifest.componentDirs, entry.workingCopyId) : {}),
             pendingApprovalCount: summary.pendingApprovalCount,
             canvases: summary.canvases,
           };
@@ -143,11 +161,7 @@ export function createOperations({ workspace, design, review, renderer, mode = '
       return sourceExportResult(await sourceExport.manager.get(input.workingCopyId, input.exportId), sourceExport.tickets, sourceExport.origin());
     },
     design_get_guide: async input => guideView(await design.getGuide(), input),
-    design_open_project: async (input) => {
-      const project = await workspace.openProject(input);
-      renderer.warmBuildWorker?.();
-      return project;
-    },
+    design_open_project: input => openProjectWithDescription(workspace, input),
     design_ensure_project_canvas: input => workspace.ensureEditableTopology(input.workingCopyId),
     design_create_project: input => managedProjects.create(input),
     design_clone_project: (input, actor) => {
@@ -162,22 +176,21 @@ export function createOperations({ workspace, design, review, renderer, mode = '
     design_purge_project: input => managedProjects.purge(input.trashId),
     design_list_project_component_dirs: async input => {
       const pinned = publication ? (await publication.metadata(input.workingCopyId))[0]?.contentRevision : undefined;
-      const reader = await workspace.openSnapshot(input.workingCopyId, input.contentRevision ?? pinned, { readOnly: true, requireSaved: !!pinned });
-      const manifest = await readDescriptor(reader, 'design.manifest.json', manifestSchema);
-      return projectComponentDirs(reader, manifest);
+      return (await readProjectComponentDirs(workspace, input, pinned)).directories;
     },
     design_manage_project_component_dirs: input => manageProjectComponentDirs(workspace, input),
     design_edit_project_metadata: async input => (await workspace.updateMetadata(input)).metadata,
     design_update_project: (input) => workspace.updateProject(input),
     design_rename_canvas: input => workspace.renameCanvas(input),
-    design_remove_project: (input) => workspace.removeProject(input.workingCopyId),
-    design_list_recents: async (input) => ({ items: await workspace.listRecents(input.limit) }),
+    design_remove_project: input => (localGit ?? workspace).removeProject(input.workingCopyId),
+    design_list_recents: input => workspace.readRecentHistory(input.limit, input.workingCopyId),
     design_touch_recent: async (input) => ({ item: await workspace.touchRecent(input) }),
     design_list_design_systems: async () => ({ systems: await workspace.listDesignSystems() }),
-    design_register_design_system: (input) => workspace.registerDesignSystem(input),
-    design_clone_design_system: (input) => workspace.cloneDesignSystem(input),
-    design_update_design_system: (input) => workspace.updateDesignSystem(input),
-    design_remove_design_system: (input) => workspace.removeDesignSystem(input.systemId),
+    design_register_design_system: input => registerSystemRoot(() => workspace.registerDesignSystem(input)),
+    design_clone_design_system: input => workspace.cloneDesignSystem(input, registerSystemRoot),
+    design_update_design_system: input => input.rootPath === undefined ? workspace.updateDesignSystem(input) : registerSystemRoot(() => workspace.updateDesignSystem(input)),
+    design_remove_design_system: input => localGit
+      ? localGit.detachSystemAfter(input.systemId, () => workspace.removeDesignSystem(input.systemId)) : workspace.removeDesignSystem(input.systemId),
     design_browse_design_system: async (input) => {
       if (!systemArtifacts || !previewOrigin) throw new DesignError('service_unavailable', 'System browser is unavailable');
       return browseStandaloneDesignSystem(workspace, systemArtifacts, input, previewOrigin());
@@ -200,9 +213,8 @@ export function createOperations({ workspace, design, review, renderer, mode = '
       }
       return result;
     },
-    design_get_context: async input => {
-      if (input.detail === 'topology') renderer.warmBuildWorker?.();
-      const result = await getContext(workspace, design, input, renderer, publication && (input.detail === 'implementation' || input.detail === 'topology' || ((!input.detail || input.detail === 'summary') && !input.cursor) || input.read) ? (await publication.metadata(input.workingCopyId))[0] : undefined);
+    design_get_context: async (input, actor) => {
+      const result = await getContext(workspace, design, input, renderer, publication && (input.detail === 'implementation' || input.detail === 'topology' || ((!input.detail || input.detail === 'summary') && !input.cursor) || input.read) ? (await publication.metadata(input.workingCopyId))[0] : undefined, actor.editorTopologyOffset, actor.signal);
       if (result.sketchArtboards?.length) {
         const counts = await openSketchThreadCounts(review, input.workingCopyId);
         for (const board of result.sketchArtboards) board.openSketchThreadCount = counts.get(board.artboardId) ?? 0;
@@ -211,14 +223,10 @@ export function createOperations({ workspace, design, review, renderer, mode = '
       const navigationSelection = await publication.navigationSelection(input.workingCopyId, input.navigationArtboardId, result.contentRevision);
       return { ...result, ...(navigationSelection ? { navigationSelection } : {}) };
     },
-    design_get_system: async (input) => {
-      if (!input.browser) {
-        const result = await design.getSystem(input.workingCopyId, input.contentRevision, input.detail);
-        const reader = await workspace.openSnapshot(input.workingCopyId, result.contentRevision, { readOnly: true });
-        const { topology } = await readSnapshotTopology(reader);
-        return { ...result, referenceArtboards: referenceArtboards(topology.artboards) };
-      }
-      if (input.detail) throw new DesignError('invalid_input', 'detail cannot be combined with browser');
+    design_get_design_system: getProjectDesignSystem,
+    design_get_system: async (input, actor) => {
+      if (!input.browser) return getProjectDesignSystem(input, actor);
+      if (input.detail || input.cursor !== undefined) throw new DesignError('invalid_input', 'detail and cursor cannot be combined with browser');
       if (!systemArtifacts || !previewOrigin) throw new DesignError('service_unavailable', 'System browser is unavailable');
       const revision = input.contentRevision ?? (publication ? (await publication.metadata(input.workingCopyId))[0]?.contentRevision : undefined);
       return browseSystem(workspace, systemArtifacts, { ...input, browser: input.browser, contentRevision: revision }, previewOrigin());
@@ -237,24 +245,38 @@ export function createOperations({ workspace, design, review, renderer, mode = '
     design_get_project_brief: async input => {
       const published = publication && (await publication.metadata(input.workingCopyId))[0]?.contentRevision;
       if (mode === 'server' && !published) throw new DesignError('publication_invalid', 'Verified publication is unavailable');
-      if (input.view === 'authoring') return getAuthoringBrief(workspace, renderer, input, input.contentRevision ?? published);
-      return getProjectBrief(workspace, input, input.contentRevision ?? published,
-        (artboardId, revision) => referencePreviews.get(JSON.stringify([input.workingCopyId, artboardId, revision])));
+      const pin = input.contentRevision ?? published;
+      if (input.view === 'components' && mode !== 'local' && mode !== 'external') throw new DesignError('forbidden', 'Shared package inspection is unavailable in this mode');
+      if (input.view === 'components') return componentProjectBrief(workspace, input.workingCopyId, pin);
+      if (input.view === 'legacy') return getProjectBrief(workspace, input, pin,
+        (artboardId, revision) => referencePreviews.get(JSON.stringify([input.workingCopyId, artboardId, revision])), mode === 'local' || mode === 'external');
+      let selectedRevision = pin;
+      try {
+        return await getAuthoringBrief(workspace, renderer, input, pin, mode === 'local' || mode === 'external',
+          revision => { selectedRevision = revision; });
+      } catch (error) {
+        if (mode !== 'local' || !(error instanceof DesignError) || error.code !== 'resource_limit') throw error;
+        return componentProjectBrief(workspace, input.workingCopyId, pin, { error, selectedRevision });
+      }
     },
     design_find_elements: async input => findElements(workspace, input, searchCursorKey, publication ? (await publication.metadata(input.workingCopyId))[0]?.contentRevision : undefined),
     design_find_usages: (input) => design.findUsages(input),
-    design_inspect: (input) => inspect(design, renderer, input, async render => {
+    design_inspect: (input, actor) => inspect(design, renderer, input, async render => {
       const { workingCopyId, artboardId, contentRevision } = render;
       const location = publication ? await publication.selectionLocation(workingCopyId, artboardId, contentRevision) : workspace.selectionLocation(workingCopyId, artboardId, contentRevision);
-      return inspectCommentBoard(workspace, render, location);
-    }),
+      return inspectCommentBoard(workspace, render, { location, allowCurrent: mode === 'local', signal: actor.signal });
+    }, actor.signal),
     design_apply_changes: input => applyProjectFiles(workspace, input),
     design_extract_html_component: input => extractHtmlComponent(workspace, input),
     design_git_commit: input => commitDesignPaths(workspace, input),
     design_patch_files: input => patchFiles(workspace, input),
-    design_batch_topology: (input, actor) => mutateTopologyBatch(workspace, input, actor.kind === 'agent' ? async ids => {
-      await assertNoDeletedThreads(review, input.workingCopyId, ids);
-    } : undefined),
+    design_batch_topology: async (input, actor) => {
+      const run = async () => (mode === 'local' && actor.kind === 'human' ? await workspace.applyArtboardLayout(input) : undefined)
+        ?? mutateTopologyBatch(workspace, input,
+          actor.kind === 'agent' ? ids => assertNoDeletedThreads(review, input.workingCopyId, ids) : undefined);
+      return mode === 'local' && input.steps.some(step => step.kind === 'delete')
+        ? lifecycle.delete(input, 'design_batch_topology', actor, run) : run();
+    },
     design_layout_page: input => layoutPage(workspace, input),
     design_create_artboard: async (input, actor) => {
       if (actor.kind === 'human' && input.mode === 'empty_sketch' && input.composition === undefined && !input.cloneFromArtboardId) {
@@ -263,17 +285,36 @@ export function createOperations({ workspace, design, review, renderer, mode = '
       }
       return createArtboard(workspace, input);
     },
-    design_delete_artboard: async input => {
-      const result = await workspace.applyCanvasEdit({ kind: 'delete', input });
-      if (!result) throw new DesignError('service_unavailable', 'Artboard deletion returned no receipt');
-      return result;
+    design_delete_artboard: async (input, actor) => {
+      const run = async () => {
+        const result = await workspace.applyCanvasEdit({ kind: 'delete', input });
+        if (!result) throw new DesignError('service_unavailable', 'Artboard deletion returned no receipt');
+        return result;
+      };
+      return mode === 'local' ? lifecycle.delete(input, 'design_delete_artboard', actor, run) : run();
     },
-    design_restore_artboard: async input => {
-      const result = await workspace.applyCanvasEdit({ kind: 'restore', input });
-      if (!result) throw new DesignError('service_unavailable', 'Artboard restoration returned no receipt');
-      return result;
+    design_restore_artboard: async (input, actor) => {
+      if (input.group) {
+        if (mode !== 'local') throw new DesignError('forbidden', 'Grouped restoration requires the project trash');
+        return lifecycle.restoreArtboards(input, actor);
+      }
+      const run = async () => {
+        const result = await workspace.applyCanvasEdit({ kind: 'restore', input });
+        if (!result) throw new DesignError('service_unavailable', 'Artboard restoration returned no receipt');
+        return result;
+      };
+      return mode === 'local' ? lifecycle.restoreLegacy(input, actor, run) : run();
     },
-    design_duplicate_artboard: input => duplicateArtboard(workspace, input),
+    design_duplicate_artboard: async (input, actor) => {
+      if (mode === 'local' && actor.kind === 'human' && input.cloneContent === 'full' &&
+        !input.name && !input.theme && !input.scenario && !input.copyTransitions &&
+        (input.position || (!input.targetCanvasId && !input.targetPageId && input.placement?.mode === 'relative' &&
+          input.placement.relativeToArtboardId === input.sourceArtboardId))) {
+        const result = await workspace.applyCanvasEdit({ kind: 'duplicate', input });
+        if (result?.artboardPatch) return { ...result, artboardId: result.artboardPatch.artboardId };
+      }
+      return duplicateArtboard(workspace, input);
+    },
     design_set_artboard_reference: (input, actor) => setArtboardReference(workspace, input, actor.kind),
     design_upload_asset: input => assets.upload(input),
     design_list_assets: async input => {
@@ -282,9 +323,9 @@ export function createOperations({ workspace, design, review, renderer, mode = '
       return assets.list({ ...input, contentRevision: input.contentRevision ?? (await publication.metadata(input.target.workingCopyId))[0]?.contentRevision });
     },
     design_delete_asset: input => assets.delete(input),
-    design_upload_review_attachment: input => {
+    design_upload_review_attachment: (input, actor) => {
       if (!review.uploadReviewImage) throw new DesignError('service_unavailable', 'Review images are unavailable');
-      return review.uploadReviewImage(input);
+      return review.uploadReviewImage(input, actor.signal);
     },
     design_validate: (input) => validate(design, renderer, review, input),
     design_mutate_topology: async (input, actor) => {
@@ -295,7 +336,9 @@ export function createOperations({ workspace, design, review, renderer, mode = '
         Boolean(input.id)
           ? (deletedArtboardIds: readonly string[]) => assertNoDeletedThreads(review, input.workingCopyId, deletedArtboardIds)
           : undefined;
-      const result = await workspace.mutateTopology(input, checkAgentDelete);
+      const run = () => workspace.mutateTopology(input, checkAgentDelete);
+      if (mode === 'local' && input.kind === 'delete') return lifecycle.delete(input, 'design_mutate_topology', actor, run);
+      const result = await run();
       if (actor.kind === 'human' && input.kind === 'delete' && (input.entity === 'page' || input.entity === 'canvas')) {
         const { readSnapshotTopology } = await import('../project/snapshot-topology.js');
         const beforeReader = await workspace.openSnapshot(input.workingCopyId, result.beforeSnapshot);
@@ -349,13 +392,18 @@ export function createOperations({ workspace, design, review, renderer, mode = '
       return list;
     },
     design_get_comment_evidence: (input) => getCommentEvidence(workspace, design, review, input),
-    design_create_comment: (input, actor) => review.createThread(input, actor.kind),
+    design_create_comment: (input, actor) => review.createThread(input, actor.kind, undefined, actor.signal),
     design_reply_comment: (input, actor) => review.replyThread(input, actor.kind),
     design_set_comment_status: (input, actor) => review.setThreadStatus(input, actor.kind),
     design_delete_comment: (input, actor) => review.deleteThread(input, actor.kind),
     design_mark_addressed: (input, actor) => review.markAddressed(input, actor.kind),
     design_prepare_handoff: (input) => handoff(workspace, design, review, input),
-    design_render: (input) => renderer.render(input),
+    design_render: async (input, actor) => {
+      const record = await renderer.render(input, actor.signal);
+      if (actor.kind === 'human' && actor.trustedLocal) return record;
+      const { dependencyPaths: _localInputs, ...result } = record;
+      return result;
+    },
     design_screenshot_artboard: async input => {
       const overlay = await captureOverlay(review, input.workingCopyId, input.artboardId, input.includePencilOverlay, input.includeCommentPins);
       const capture = await renderer.captureArtboard(input, overlay);
@@ -380,68 +428,9 @@ export function createOperations({ workspace, design, review, renderer, mode = '
       return workspace.saveUiState(input, actor.uiSession);
     },
   };
-  async function invoke<N extends OperationName>(name: N, value: unknown, actor: OperationActor): Promise<unknown> {
-    if (!operationAllowed(name, actor, mode)) throw new DesignError('forbidden', 'This operation is not available for this connection.');
-    const input = operationSchemas[name].parse(value) as ParsedInput<N>;
-    if (publication && name !== 'design_publish_changes' && name !== 'design_get_publication_status') await publication.metadata();
-    return runWithReview(name, input, actor, () => handlers[name](input, actor));
-  }
-  function execute<N extends OperationName>(name: N, input: OperationInput<N>, actor: OperationActor): Promise<OperationResult<OperationOutput<N>>>;
-  function execute(name: string, input: unknown, actor: OperationActor): Promise<OperationResult<unknown>>;
-  async function execute(name: string, input: unknown, actor: OperationActor): Promise<OperationResult<unknown>> {
-    try {
-      if (!Object.hasOwn(operationSchemas, name)) throw new DesignError('invalid_input', 'Unknown design operation.', { field: 'name', expected: 'a tool returned by tools/list' });
-      const operation = name as OperationName;
-      const run = async (requestInput: unknown = input) => {
-        const raw = await invoke(operation, requestInput, actor);
-        const value = reviewResourceLinks && reviewImageResults.has(operation) ? reviewResourceLinks.sign(raw) : raw;
-        return portable(name, publication && name !== 'design_publish_changes' && name !== 'design_get_publication_status' ? await publication.decorate(name, value, requestInput) : value, actor);
-      };
-      const legacyExport = operation === 'design_get_source_export' && input !== null && typeof input === 'object' && 'exportId' in input && legacyExportIdSchema.safeParse(input.exportId).success;
-      let data: unknown;
-      if (mode === 'server' && operation === 'design_render') {
-        // Validate each caller before sharing only simultaneous identical reads.
-        if (!operationAllowed(operation, actor, mode)) throw new DesignError('forbidden', 'This operation is not available for this connection.');
-        const request = operationSchemas.design_render.parse(input);
-        await publication?.metadata();
-        const registered = (await workspace.listWorkingCopies()).find(entry => entry.workingCopyId === request.workingCopyId);
-        if (!registered) throw new DesignError('project_not_registered', 'Working copy is not registered');
-        const key = JSON.stringify([registered.projectId, request]);
-        let job = pendingRenders.get(key);
-        if (!job) {
-          job = budget.run(() => run(request));
-          pendingRenders.set(key, job);
-          const clear = () => { if (pendingRenders.get(key) === job) pendingRenders.delete(key); };
-          void job.then(clear, clear);
-        }
-        data = await job;
-      } else {
-        data = mode !== 'local' && (expensive.has(operation) || legacyExport || operation === 'design_get_system' && Boolean((input as { browser?: unknown } | null)?.browser)) ? await budget.run(run) : await run();
-      }
-      return mode !== 'local' ? externalResult({ ok: true, data }) : { ok: true, data };
-    } catch (error) {
-      const schema = Object.hasOwn(operationSchemas, name) ? operationSchemas[name as OperationName] : undefined;
-      const result = failure(inputFailure(error, schema) ?? error);
-      return mode !== 'local' || actor.kind === 'agent' && name === 'design_browse_design_system' ? externalResult(result) : result;
-    }
-  }
-  return {
-    execute,
-    listOperations(actor) {
-      return (Object.keys(operationSchemas) as OperationName[]).filter((name) => (!['design_publish_changes', 'design_get_publication_status'].includes(name) || Boolean(publisher && publication)) && (mode === 'local' && !actor || operationAllowed(name, actor ?? { kind: 'agent', trustedLocal: false }, mode))).map((name) => ({ name, inputSchema: z.toJSONSchema(operationSchemas[name], { unrepresentable: 'any', io: 'input' }) }));
-    },
-  };
 }
 
-async function assertNoDeletedThreads(review: ReviewService, workingCopyId: string, ids: readonly string[]) {
-  if (!ids.length) return;
-  const targets = new Set(ids);
-  let cursor: string | undefined;
-  do {
-    const page = await review.listComments({ workingCopyId, cursor, limit: 200, waitForOriginals: false });
-    if (page.threads.some(({ thread }) => targets.has(thread.target.artboardId))) {
-      throw new DesignError('forbidden', 'Agents cannot delete a page or canvas that still has comment threads');
-    }
-    cursor = page.nextCursor;
-  } while (cursor);
+export function createOperations(services: OperationServices): OperationDispatcher {
+  const budget = services.budget ?? new WorkBudget();
+  return dispatchOperations(services, createOperationHandlers({ ...services, budget }), budget);
 }

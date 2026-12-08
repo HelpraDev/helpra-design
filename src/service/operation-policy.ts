@@ -3,7 +3,7 @@ import type { OperationActor, OperationName } from '../contracts/operations.js';
 import type { ServiceMode } from '../contracts/service.types.js';
 
 const remoteReads = new Set<OperationName>([
- 'design_list_projects', 'design_get_guide', 'design_query_graph', 'design_get_context', 'design_get_system', 'design_get_system_catalog', 'design_find_usages', 'design_find_elements', 'design_get_project_brief',
+ 'design_list_projects', 'design_get_guide', 'design_query_graph', 'design_get_context', 'design_get_system', 'design_get_design_system', 'design_get_system_catalog', 'design_find_usages', 'design_find_elements', 'design_get_project_brief',
  'design_inspect', 'design_list_annotations', 'design_list_artboard_approvals', 'design_list_screen_transitions', 'design_list_comments', 'design_get_comment_evidence',
  'design_prepare_handoff', 'design_render', 'design_screenshot_artboard', 'design_screenshot_region',
  'design_screenshot_comment', 'design_export',
@@ -19,6 +19,8 @@ const hostOnly = new Set<OperationName>([
  'design_open_project', 'design_register_design_system', 'design_clone_design_system', 'design_update_design_system', 'design_remove_design_system',
 ]);
 const humanReviewWrites = new Set<OperationName>(['design_set_comment_status', 'design_delete_comment', 'design_delete_artboard', 'design_restore_artboard']);
+const localWorkflowTools = new Set<OperationName>(['design_list_workflow_statuses', 'design_get_artboard_workflow',
+ 'design_set_artboard_workflow', 'design_manage_workflow_statuses', 'design_list_project_events', 'design_list_trash', 'design_restore_entity']);
 
 function isOperationName(name: string): name is OperationName {
  return Object.hasOwn(operationSchemas, name);
@@ -30,6 +32,8 @@ export function cliOperationActor(name: string): 'human' | 'agent' {
 }
 
 export function operationAllowed(name: OperationName, actor: OperationActor, mode: ServiceMode): boolean {
+ if (mode === 'external') return false;
+ if (localWorkflowTools.has(name)) return mode === 'local';
  if (name === 'design_git_commit') return mode === 'local';
  if (name === 'design_publish_changes' || name === 'design_get_publication_status') return mode === 'server' && actor.kind === 'agent' && actor.canPublish === true;
  if (mode === 'server') return remoteReads.has(name) || actor.kind === 'human' && serverHumanWrites.has(name);

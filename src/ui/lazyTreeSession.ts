@@ -1,3 +1,4 @@
+import { browserUuid } from '../shared/browser-uuid.js';
 import type { PreviewCommand, QueryTreeResponse, TreeDirty } from "../contracts/render.js";
 
 export type TreeDelivery = "legacy" | "negotiating" | "lazy";
@@ -26,7 +27,7 @@ export class LazyTreeSession {
   /** At least one document has already sent v1 ready on this mount. */
   private readySeen = false;
 
-  constructor(private readonly newId: () => string = () => crypto.randomUUID()) {}
+  constructor(private readonly newId: () => string = () => browserUuid()) {}
 
   get status(): TreeStatus {
     return { delivery: this.delivery, generation: this.generation, truncated: this.truncated };
@@ -86,6 +87,13 @@ export class LazyTreeSession {
     if (this.generation === null || payload.generation >= this.generation) this.generation = payload.generation;
     this.stale = true;
     this.truncated = false;
+  }
+
+  /** Retire a late inspector request before parsing its rows after the inspector closed. */
+  shouldReadTree(demand: boolean): boolean {
+    if (demand || !this.lazy) return true;
+    this.pending = null;
+    return false;
   }
 
   /** Returns whether the rows belong to this session's current tree. */

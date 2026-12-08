@@ -52,9 +52,8 @@ test('a local clone and existing design subdirectory open the same portable form
   const opened = await design.client.operation('design_open_project', { rootPath: nestedDesign }, contextSchema);
   expect(opened.projectId).toBe(design.projectId);
   await page.goto(design.controlOrigin);
-  await page.getByLabel('Ключ доступа', { exact: true }).fill(design.token);
-  await page.getByRole('button', { name: 'Подключиться', exact: true }).click();
-  await page.getByRole('button', { name: 'Клонировать', exact: true }).click();
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Клонировать', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Клонировать проект', exact: true });
   await dialog.getByLabel('Репозиторий', { exact: true }).fill(gitRoot);
   await dialog.getByLabel('Папка назначения', { exact: true }).fill(join(design.root, 'local-clone'));

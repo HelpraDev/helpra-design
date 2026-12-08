@@ -27,11 +27,9 @@ async function zoomAction(page: Page, name: string) {
 
 async function measureThreadPopup(page: Page) {
   return page.locator(".canvas-thread-popup").evaluate((popup) => {
-    const header = popup.querySelector(".canvas-comment-heading");
+    const header = popup.querySelector(".thread-detail-heading");
     const close = popup.querySelector('[aria-label="Закрыть комментарий"]');
-    const summary = Array.from(popup.querySelectorAll("summary")).find(
-      (element) => element.textContent?.trim() === "Контекст и проверка",
-    );
+    const summary = popup.querySelector(".thread-detail-meta");
     const viewControls = document.querySelector(".zoom-control");
     const tools = document.querySelector(".editor-toolbar");
     if (!header || !close || !summary || !viewControls || !tools)
@@ -133,7 +131,7 @@ test("editor preserves prototype and camera; Helpra desktop, narrow, system, lib
     iframeUrl,
   );
   await pickCommentTarget(page, frame.getByRole("button", { name: "Start your workspace", exact: true }));
-  await page.getByText("Параметры комментария", { exact: true }).click();
+  await page.getByRole("button", { name: "Новый комментарий", exact: true }).click();
   await expect(page.getByLabel("ID компонента", { exact: true })).toHaveValue(
     "component-button",
   );
@@ -285,7 +283,7 @@ test("editor preserves prototype and camera; Helpra desktop, narrow, system, lib
   await page.getByRole("button", { name: "Все комментарии", exact: true }).click();
   await page.locator(".thread-preview").first().click();
   await page.getByRole("button", { name: "Закрыть панель", exact: true }).click();
-  await page.getByText("Контекст и проверка", { exact: true }).click();
+  await page.getByRole("button", { name: "Контекст и проверка", exact: true }).click();
   await expect(
     page.getByText("Сохранённый снимок сценария", { exact: true }),
   ).toBeVisible();

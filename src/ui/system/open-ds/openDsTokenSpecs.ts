@@ -1,24 +1,27 @@
+import { helpraFocus } from "../../../contracts/helpra-focus.js";
 import type { Message } from "../../workbenchI18n.js";
+import type { IconName } from "../../icons.js";
 
 export interface OpenDsTopicDef {
   id: string;
-  symbol: string;
+  icon: IconName;
   labelKey: Message;
 }
 
 export const OPEN_DS_TOPICS: readonly OpenDsTopicDef[] = [
-  { id: "sec-overview", symbol: "ds-icon-book", labelKey: "dsTopicOverview" },
-  { id: "sec-colors", symbol: "ds-icon-palette", labelKey: "dsTopicColors" },
-  { id: "sec-typography", symbol: "ds-icon-type", labelKey: "dsTopicTypography" },
-  { id: "sec-spacing", symbol: "ds-icon-spacing", labelKey: "dsTopicSpacing" },
-  { id: "sec-radii", symbol: "ds-icon-radius", labelKey: "dsTopicRadii" },
-  { id: "sec-shadows", symbol: "ds-icon-shadow", labelKey: "dsTopicShadows" },
-  { id: "sec-font-size", symbol: "ds-icon-circle", labelKey: "dsTopicFontSize" },
-  { id: "sec-font-weight", symbol: "ds-icon-weight", labelKey: "dsTopicFontWeight" },
-  { id: "sec-line-height", symbol: "ds-icon-line-height", labelKey: "dsTopicLineHeight" },
-  { id: "sec-transitions", symbol: "ds-icon-motion", labelKey: "dsTopicTransitions" },
-  { id: "sec-components", symbol: "ds-icon-cube", labelKey: "dsTopicComponents" },
-  { id: "sec-assets", symbol: "ds-icon-assets", labelKey: "dsTopicAssets" },
+  { id: "sec-overview", icon: "book", labelKey: "dsTopicOverview" },
+  { id: "sec-colors", icon: "palette", labelKey: "dsTopicColors" },
+  { id: "sec-typography", icon: "text", labelKey: "dsTopicTypography" },
+  { id: "sec-spacing", icon: "spacing", labelKey: "dsTopicSpacing" },
+  { id: "sec-radii", icon: "radius", labelKey: "dsTopicRadii" },
+  { id: "sec-shadows", icon: "copy", labelKey: "dsTopicShadows" },
+  { id: "sec-font-size", icon: "fontSize", labelKey: "dsTopicFontSize" },
+  { id: "sec-font-weight", icon: "fontWeight", labelKey: "dsTopicFontWeight" },
+  { id: "sec-line-height", icon: "lineHeight", labelKey: "dsTopicLineHeight" },
+  { id: "sec-transitions", icon: "motion", labelKey: "dsTopicTransitions" },
+  { id: "sec-components", icon: "box", labelKey: "dsTopicComponents" },
+  { id: "sec-assets", icon: "image", labelKey: "dsTopicAssets" },
+  { id: "sec-skill", icon: "bookOpen", labelKey: "dsTopicSkill" },
 ];
 
 export const COLOR_GROUPS = [
@@ -49,7 +52,8 @@ export const COLOR_GROUPS = [
       { name: "selectable-selected-bg", light: "#F2DFD3", dark: "#48372F" },
       { name: "selectable-hover-bg", light: "#F4ECE5", dark: "#413C39" },
       { name: "works-primary-bg", light: "#BF7958", dark: "#D374516B" },
-      { name: "focus-ring", light: "#9D452F", dark: "#D98261" },
+      { name: "focus-ring", light: helpraFocus.light.control, dark: helpraFocus.dark.control },
+      { name: "field-focus-ring", light: helpraFocus.light.field, dark: helpraFocus.dark.field },
       { name: "bubble-out-bg", light: "#ECD5C7", dark: "#5A4035" },
     ],
   },
@@ -120,9 +124,10 @@ export const RADIUS_SPECS = [
 export const SHADOW_SPECS = [
   { name: "shadow-lift", demo: "lift", ru: "Кнопки с заливкой, карточки, композер, выбранная строка", en: "Filled buttons, cards, composer, selected row" },
   { name: "shadow-panel-edge", demo: "panel-edge", ru: "Кромка окна раздела поверх левой панели", en: "Stage window edge over the left rail" },
-  { name: "shadow-overlay", demo: "overlay", ru: "Контекстные меню, поповеры, модальные окна, тосты", en: "Context menus, popovers, modal dialogs, toasts" },
+  { name: "shadow-overlay", demo: "overlay", ru: "Контекстные меню, поповеры, тосты", en: "Context menus, popovers, toasts" },
+  { name: "shadow-modal", demo: "modal", ru: "Модальные окна", en: "Modal dialogs" },
   { name: "shadow-tight", demo: "tight", ru: "Компактные всплывающие блоки и подсказки", en: "Compact floating blocks and tooltips" },
-  { name: "shadow-fab", demo: "fab", ru: "Плавающая кнопка виджета поддержки", en: "Floating support widget launcher" },
+  { name: "shadow-fab", demo: "fab", ru: "Плавающие кнопки и панели инструментов", en: "Floating action buttons and toolbars" },
 ] as const;
 
 export const FONT_SIZE_SPECS = [

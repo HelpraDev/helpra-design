@@ -1,0 +1,69 @@
+.github-star-prompt {
+  inline-size: 352px;
+  max-inline-size: 100%;
+  padding: var(--space-4);
+  line-height: var(--line-height-body);
+  overflow-wrap: normal;
+}
+
+body:has(dialog[open], [data-modal-id]) .github-star-prompt {
+  display: none;
+}
+
+.github-star-heading,
+.github-star-prompt h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.github-star-prompt h2 {
+  flex: 1;
+  min-inline-size: 0;
+  font-size: var(--font-size-body-large);
+  font-weight: 600;
+  line-height: var(--space-5);
+}
+
+.github-star-prompt h2 svg {
+  flex: none;
+  color: var(--text-copper);
+}
+
+.github-star-prompt p {
+  margin: var(--space-2) 0 var(--space-3);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.github-star-close.button {
+  flex: none;
+  inline-size: 34px;
+  padding: 0;
+  color: var(--text-muted);
+}
+
+.github-star-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.github-star-actions > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.github-star-actions a {
+  text-decoration: none;
+}
+
+@media (max-width: 252px) {
+  .toast-stack > .github-star-prompt {
+    /* Reclaim space from all four inline gutters for this card alone. */
+    --github-star-gutter-reduction: min(calc((252px - 100vw) / 4), calc(var(--space-4) - var(--space-1)));
+    margin-inline: calc(-1 * var(--github-star-gutter-reduction));
+    max-inline-size: calc(100% + 2 * var(--github-star-gutter-reduction));
+    padding-inline: calc(var(--space-4) - var(--github-star-gutter-reduction));
+  }
+}

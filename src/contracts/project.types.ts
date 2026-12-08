@@ -4,10 +4,11 @@ import type { Thread } from './review.js';
 import type { z } from 'zod';
 import type { Coverage, Diagnostic } from './common.js';
 import type { ArtboardApprovalItem, SetArtboardApprovalInput, SetArtboardApprovalOutput } from './artboard-approval.js';
-import type { ArtboardAppearanceUpdate, SetArtboardAppearanceInput, SetArtboardAppearanceOutput } from './artboard-appearance.js';
+import type { ArtboardAppearanceUpdate, ArtboardPositionUpdate, SetArtboardAppearanceInput, SetArtboardAppearanceOutput } from './artboard-appearance.js';
 import type { ArtboardTransitionsPatch, SetScreenTransitionsInput, SetScreenTransitionsOutput } from './screen-transition.js';
 import type { OperationActor } from './operations.js';
-import type { SnapshotReader, SnapshotReadOptions } from './project-read.types.js';
+import type { ProjectReadBudget, SnapshotReader, SnapshotReadOptions } from './project-read.types.js';
+import type { SharedPackages } from '../project/shared-packages.js';
 import type { manifestSchema, designLockSchema, designSystemRefSchema, externalDesignSystemPinSchema, entryPointSchema, canvasSchema, pageSchema, artboardSchema, applyChangesInputSchema, topologyInputSchema, importInputSchema, importReportSchema } from './project.schemas.js';
 
 export type DesignSystemRef = z.infer<typeof designSystemRefSchema>;
@@ -33,28 +34,34 @@ export interface FileContent { path: string; content: string; hash: string }
 export type ApplyChangesInput = z.infer<typeof applyChangesInputSchema>;
 import type { ArtboardTopologyPatch } from './artboard-topology.js';
 
-export interface ApplyChangesResult { workingCopyId: string; previousRevision: string; contentRevision: string; changedPaths: string[]; beforeSnapshot: string; afterSnapshot: string; impact: { artboardIds: string[] }; diagnostics: Diagnostic[]; artboardPatch?: ArtboardTopologyPatch }
+export interface ApplyChangesResult { workingCopyId: string; previousRevision: string; contentRevision: string; changedPaths: string[]; beforeSnapshot: string; afterSnapshot: string; impact: { artboardIds: string[] }; diagnostics: Diagnostic[]; artboardPatch?: ArtboardTopologyPatch; artboardPositions?: ArtboardPositionUpdate[] }
 export type WorkspaceEvent =
-  | { type: 'project-changed'; workingCopyId: string; contentRevision: string; changedPaths: string[]; diagnostics: Diagnostic[]; approvalUpdates?: ArtboardApprovalItem[]; reviewSequence?: number; transitionUpdates?: ArtboardTransitionsPatch[]; appearanceUpdates?: ArtboardAppearanceUpdate[]; appearanceOperationId?: string; previousRevision?: string; projectMetadata?: { name: string; description: string | null }; canvasNameEdit?: CanvasNameEdit; artboardEdit?: Pick<ApplyChangesResult, 'previousRevision' | 'contentRevision' | 'artboardPatch'> }
+  | { type: 'project-changed'; workingCopyId: string; contentRevision: string; changedPaths: string[]; verifiedPreviousRevision?: string; diagnostics: Diagnostic[]; approvalUpdates?: ArtboardApprovalItem[]; reviewSequence?: number; transitionUpdates?: ArtboardTransitionsPatch[]; appearanceUpdates?: ArtboardAppearanceUpdate[]; appearanceOperationId?: string; previousRevision?: string; projectMetadata?: { name: string; description: string | null }; canvasNameEdit?: CanvasNameEdit; artboardEdit?: Pick<ApplyChangesResult, 'previousRevision' | 'contentRevision' | 'artboardPatch'> }
   | { type: 'preview-invalidated'; workingCopyId: string; contentRevision: string; artboardIds: string[] }
+  | { type: 'workflow-changed'; workingCopyId: string }
   | { type: 'review_changed'; workingCopyId: string; threadId?: string; thread?: Thread; artboardId?: string; action: 'created' | 'replied' | 'updated' | 'deleted' };
 export interface WorkspaceService {
+ readonly sharedPackages?: SharedPackages;
+ workflowView?(): import('../project/workflow/projection.js').WorkflowView | undefined;
  listWorkingCopies(): Promise<RegistryEntry[]>;
+ findWorkingCopy?(workingCopyId: string): RegistryEntry | undefined;
  openProject(input: OpenProjectInput): Promise<ProjectContext>;
  cloneProject(input: { repository: string; destination: string; branch?: string; designSubdir?: string }): Promise<ProjectContext>;
  resolveDesignSystemRoot?(workingCopyId: string): Promise<string | undefined>;
  getProject(workingCopyId: string): Promise<ProjectContext>;
- readManifest?(workingCopyId: string, revision?: string): Promise<Manifest>;
- getProjectRevision(workingCopyId: string): Promise<ProjectRevisionContext>;
+ readManifest?(workingCopyId: string, revision?: string, options?: { canonical?: boolean }): Promise<Manifest>;
+ getProjectRevision(workingCopyId: string, shareLiveRead?: boolean, signal?: AbortSignal, topologyRead?: boolean): Promise<ProjectRevisionContext>;
  readBytes(workingCopyId: string, path: string, revision?: string): Promise<Uint8Array>;
  writeMetadata(workingCopyId: string, path: string, content: string): Promise<void>;
  writeExport(workingCopyId: string, relativeName: string, bytes: Uint8Array): Promise<void>;
  exportFiles(workingCopyId: string, revision: string, maximumBytes?: number): Promise<{ path: string; bytes: Uint8Array }[]>;
  readFile(workingCopyId: string, path: string, revision?: string): Promise<FileContent>;
- revision(workingCopyId: string): Promise<RevisionRecord>;
+ revision(workingCopyId: string, budget?: ProjectReadBudget, signal?: AbortSignal, topologyRevision?: string): Promise<RevisionRecord>;
  getSnapshot(workingCopyId: string, revision: string): Promise<SnapshotRecord>;
  readSnapshotBytes(workingCopyId: string, path: string, revision: string): Promise<Uint8Array>;
- ensureSnapshot(workingCopyId: string, revision: string): Promise<SnapshotRecord>;
+ ensureSnapshot(workingCopyId: string, revision: string, options?: import('./project-read.types.js').SnapshotCheckpointOptions): Promise<SnapshotRecord>;
+ scheduleCheckpointMaintenance?(workingCopyId: string, revision: string, admission?: boolean): void;
+ leaseSnapshots?(workingCopyId: string, revisions: readonly string[], deadline: number, signal?: AbortSignal): Promise<boolean>;
  openSnapshot(workingCopyId: string, revision: string | undefined, options?: SnapshotReadOptions): Promise<SnapshotReader>;
  readLiveApprovalTopology?(workingCopyId: string): Promise<{ manifest: Manifest; topology: ProjectTopology; contentRevision: string } | undefined>;
  applyArtboardApproval?(input: SetArtboardApprovalInput, actor: OperationActor): Promise<SetArtboardApprovalOutput>;

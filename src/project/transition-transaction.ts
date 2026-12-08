@@ -28,11 +28,17 @@ import {
   readProjectBytes,
   resolveProjectPath,
 } from './paths.js';
+import { ensureRevisionSnapshot, replaceRevisionFiles } from './revisions.js';
+import { sourceReceiptContext } from './source-receipt-context.js';
+import { publishSourceView } from './source-view.js';
 import {
+  publishSourceReceipt,
   recoverTransactions,
   rollback,
   serializeSourceWrite,
   sourceReceipt,
+  sourceJournalPath,
+  writeSourceJournal,
   type Backup,
   type Journal,
 } from './transactions.js';
@@ -59,21 +65,6 @@ interface PreparedTarget {
   readonly nextBoard: Artboard;
   readonly nextBytes: Buffer;
   readonly nextHash: string;
-}
-
-function computeNextRevision(
-  before: RevisionRecord,
-  updatedFiles: ReadonlyMap<string, RevisionFile>,
-): RevisionRecord {
-  const files = before.files.map((file) => updatedFiles.get(file.path) ?? file);
-  const contentRevision = hashBytes(JSON.stringify(files.map(({ path, hash }) => ({ path, hash }))));
-  return {
-    contentRevision,
-    ...(before.gitCommit ? { gitCommit: before.gitCommit } : {}),
-    files,
-    createdAt: new Date().toISOString(),
-    coverage: before.coverage,
-  };
 }
 
 function replaceTopologyArtboards(
@@ -168,7 +159,8 @@ export async function applyScreenTransitionsTransaction(
         };
       }
 
-      let state = recoveredState ?? await port.getLiveState();
+      const capture = sourceReceiptContext();
+      let state = recoveredState ?? await (capture ? port.refreshLiveState() : port.getLiveState());
       if (input.expectedRevision && state.revision.contentRevision !== input.expectedRevision && state.fromCache) {
         state = await port.refreshLiveState();
       }
@@ -232,7 +224,7 @@ export async function applyScreenTransitionsTransaction(
           size: target.nextBytes.length,
         });
       }
-      const nextRevision = computeNextRevision(state.revision, updatedFileMap);
+      const nextRevision = replaceRevisionFiles(state.revision, updatedFileMap);
       const result: ApplyChangesResult = {
         workingCopyId: port.workingCopyId,
         previousRevision: state.revision.contentRevision,
@@ -247,7 +239,7 @@ export async function applyScreenTransitionsTransaction(
       const receiptPath = `.system/local/receipts/${operationId}.json`;
       const writtenStats: WrittenFileStat[] = [];
 
-      if (prepared.targets.length === 1) {
+      if (!capture && prepared.targets.length === 1) {
         const target = prepared.targets[0];
         if (target) {
           await atomicProjectWrite(port.root, target.path, target.nextBytes);
@@ -261,9 +253,12 @@ export async function applyScreenTransitionsTransaction(
           replacement: target.nextBytes.toString('base64'),
         }));
         const journal: Journal = { phase: 'writing', backups, operationId };
-        await atomicProjectWrite(port.root, '.system/local/source-journal.json', jsonText(journal), true);
+        const freeze = (revision: RevisionRecord) => ensureRevisionSnapshot(port.root, revision, { provenance: 'rollback', designSystemRoot: state.designSystemRoot });
+        if (capture) await freeze(state.revision);
+        await writeSourceJournal(port.root, journal, Boolean(capture));
         const started: Backup[] = [];
         try {
+          if (capture) await publishSourceView(port.root, state.revision.contentRevision);
           for (let i = 0; i < prepared.targets.length; i++) {
             const target = prepared.targets[i];
             const backup = backups[i];
@@ -272,15 +267,15 @@ export async function applyScreenTransitionsTransaction(
             await atomicProjectWrite(port.root, target.path, target.nextBytes);
             writtenStats.push(await statWrittenFile(port.root, target.path));
           }
-          journal.receipt = { payloadHash, result };
-          journal.phase = 'committed';
-          await atomicProjectWrite(port.root, '.system/local/source-journal.json', jsonText(journal), true);
-          await atomicProjectWrite(port.root, receiptPath, jsonText({ payloadHash, result }), true);
-          await rm(await resolveProjectPath(port.root, '.system/local/source-journal.json', { internal: true }), { force: true });
+          if (capture) await freeze(nextRevision);
+          await publishSourceReceipt(port.root, journal, payloadHash, result);
+          if (capture) await publishSourceView(port.root);
+          await rm(await resolveProjectPath(port.root, sourceJournalPath, { internal: true }), { force: true });
         } catch (error) {
           if (journal.phase !== 'committed') {
             await rollback(port.root, started);
-            await rm(await resolveProjectPath(port.root, '.system/local/source-journal.json', { internal: true }), { force: true });
+            if (capture) await publishSourceView(port.root);
+            await rm(await resolveProjectPath(port.root, sourceJournalPath, { internal: true }), { force: true });
           }
           throw error;
         }

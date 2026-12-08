@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { artboardSchema } from '../../src/contracts/project.js';
 import { test, expect } from './fixture.js';
-import { commentsSchema, createComment } from './comments.js';
-import { applySchema, contextSchema } from './schemas.js';
+import { commentsSchema, createComment, threadSchema } from './comments.js';
+import { applySchema, contextSchema, validationLimitations, validationSchema } from './schemas.js';
+import { expectSelectionMotion } from '../fixtures/selection-motion.js';
+import { expectCompactPopup } from '../fixtures/compact-popup-shadows.js';
 
 const landingDesktopId = 'artboard-landing-desktop';
 const captureDir = process.env.HELPRA_WAVE3_CAPTURE_DIR;
@@ -56,9 +58,9 @@ test('C02 saves every stroke when the primary artboard is blank and another is p
     const composer = page.getByTestId('drawing-composer');
     const body = 'Draw across two artboards';
     const field = composer.getByLabel('Текст комментария к рисунку');
-    const submit = composer.getByRole('button', { name: 'Добавить', exact: true });
+    const submit = composer.getByRole('button', { name: 'Сохранить', exact: true });
     await field.fill(body);
-    await submit.click();
+    await expect(submit).toBeDisabled();
     await expect(composer).toContainText('Дождитесь готового предпросмотра макета');
     await expect(composer.locator('.drawing-composer-meta')).toHaveText('2 штриха · 2 макета');
     await expect(field).toHaveValue(body);
@@ -75,6 +77,7 @@ test('C02 saves every stroke when the primary artboard is blank and another is p
     const { threads } = await design.client.operation('design_list_comments', { workingCopyId }, commentsSchema);
     expect(threads).toHaveLength(1);
     const saved = threads[0]?.thread;
+    await expect(page.locator('.canvas-thread-popup')).toHaveAttribute('data-thread-id', saved?.id ?? '');
     expect(saved?.target.artboardId).toBe(blank.artboardId);
     const savedLayers = new Map(saved?.drawingGeometry?.layers.map(layer => [
       layer.artboardId, layer.strokes.map(stroke => stroke.id),
@@ -96,7 +99,7 @@ test('floating panels and header buttons share their surfaces in both themes', a
   const thread = await createComment(design, landingDesktopId);
   await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=${landingDesktopId}`);
   await expect(page.locator('article.artboard.active iframe')).toBeVisible();
-  await page.getByTestId('canvas-breadcrumb').locator('button').click();
+  await page.locator('.canvas-breadcrumb-trigger').click();
   const nav = page.getByTestId('canvas-nav-panel');
   const comment = page.getByRole('button', { name: 'Оставить комментарий', exact: true });
   const discussionToggle = page.getByRole('button', { name: 'Все комментарии', exact: true });
@@ -110,39 +113,42 @@ test('floating panels and header buttons share their surfaces in both themes', a
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
     await page.mouse.move(0, 0);
     const panelBackground = await nav.evaluate((el) => getComputedStyle(el).backgroundColor);
-    const buttonBackground = await exportButton.evaluate((el) => getComputedStyle(el).backgroundColor);
-    const buttonShadow = await exportButton.evaluate((el) => getComputedStyle(el).boxShadow);
+    const commentControl = page.locator('.header-comment-control');
+    await expect(exportButton).toHaveCSS('background-color', await commentControl.evaluate(el => getComputedStyle(el).backgroundColor));
+    const buttonShadow = await exportButton.evaluate(el => getComputedStyle(el).boxShadow);
     expect(buttonShadow).not.toBe('none');
-    await expect(page.locator('.header-comment-control')).toHaveCSS('background-color', buttonBackground);
-    await expect(page.locator('.header-comment-control')).toHaveCSS('box-shadow', buttonShadow);
-    await expect(page.locator('.canvas-breadcrumb-trigger')).toHaveCSS('box-shadow', buttonShadow);
-    await expect(page.locator('.zoom-control')).toHaveCSS('box-shadow', buttonShadow);
+    await expect(commentControl).toHaveCSS('box-shadow', buttonShadow);
+    await expectCompactPopup(page.getByTestId('canvas-breadcrumb'), theme, 'lift');
+    for (const selector of ['.zoom-control', '.editor-tools']) {
+      await expectCompactPopup(page.locator(selector), theme, 'lift');
+    }
 
     await exportButton.hover();
-    const hoverBackground = await exportButton.evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(hoverBackground).not.toBe(buttonBackground);
+    const hoverOverlay = await exportButton.evaluate((el) => getComputedStyle(el).backgroundImage);
+    expect(hoverOverlay).not.toBe('none');
     for (const button of [comment, discussionToggle]) {
       await button.hover();
-      await expect(button).toHaveCSS('background-color', hoverBackground);
+      await expect(button).toHaveCSS('background-image', hoverOverlay);
     }
 
     await exportButton.click();
     await expect(exportButton).toHaveAttribute('aria-expanded', 'true');
+    await expectCompactPopup(page.locator('.export-menu'), theme);
     await page.mouse.move(0, 0);
-    const activeBackground = await exportButton.evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(activeBackground).not.toBe(buttonBackground);
+    const activeOverlay = await exportButton.evaluate((el) => getComputedStyle(el).backgroundImage);
+    expect(activeOverlay).not.toBe('none');
     await exportButton.click();
     await expect(exportButton).toHaveAttribute('aria-expanded', 'false');
 
     await comment.click();
     await page.mouse.move(0, 0);
     await expect(comment).toHaveAttribute('aria-pressed', 'true');
-    await expect(comment).toHaveCSS('background-color', activeBackground);
+    await expect(comment).toHaveCSS('background-image', activeOverlay);
     await comment.click();
 
     await discussionToggle.click();
     await page.mouse.move(0, 0);
-    await expect(discussionToggle).toHaveCSS('background-color', activeBackground);
+    await expect(discussionToggle).toHaveCSS('background-image', activeOverlay);
     await expect(discussions.locator(`[data-thread-id="${thread.id}"]`)).toBeVisible();
     await expect(nav).toBeVisible();
     await expect(discussions).toHaveCSS('background-color', panelBackground);
@@ -271,6 +277,70 @@ test('unselected artboard actions stay visible from the preview through the head
   expect(errors).toEqual([]);
 });
 
+test('the frame export menu supports keyboard navigation and returns focus', async ({ design, page }) => {
+  await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=${landingDesktopId}`);
+  const frame = page.locator(`article[data-artboard-id="${landingDesktopId}"]`);
+  const trigger = frame.getByRole('button', { name: 'Экспорт макета', exact: true });
+  await expect(frame.locator('[data-preview-layer="current"]')).toBeVisible();
+  await expect(page.locator('.workspace')).not.toHaveAttribute('data-canvas-opening');
+  await frame.locator('.frame-title').press('Shift+Digit1');
+  await trigger.press('Enter');
+  const menu = page.getByTestId('frame-export-menu');
+  const items = menu.getByRole('menuitem');
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(items.last()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(items.last()).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(items.first()).toBeFocused();
+  await items.nth(1).evaluate(item => item.setAttribute('disabled', ''));
+  await page.keyboard.press('ArrowDown');
+  await expect(items.last()).toBeFocused();
+  await page.emulateMedia({ forcedColors: 'active' });
+  await expect(items.last()).toHaveCSS('outline-width', '1px');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test('Fit Screen reclaims the navigation panel space while the panel exits', async ({ design, page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=${landingDesktopId}`);
+  const workspace = page.locator('.workspace');
+  await expect(workspace).not.toHaveAttribute('data-canvas-opening');
+  const transform = () => workspace.locator('.canvas-space').evaluate(el => el.getAttribute('style'));
+  await workspace.focus();
+  await page.keyboard.press('Shift+Digit1');
+  const fullWidth = await transform();
+  const trigger = page.locator('.canvas-breadcrumb-trigger');
+  await trigger.click();
+  const nav = page.getByTestId('canvas-nav-panel');
+  await expect(nav).toBeVisible();
+  await trigger.focus();
+  await page.keyboard.press('Shift+Digit1');
+  expect(await transform()).not.toBe(fullWidth);
+  const duringExit = await trigger.evaluate(el => new Promise<string | null>((resolve, reject) => {
+    const panel = document.querySelector('[data-testid="canvas-nav-panel"]');
+    const wrapper = panel?.closest('.canvas-panel-transition');
+    if (!wrapper) { reject(new Error('Missing navigation panel wrapper')); return; }
+    const observer = new MutationObserver(() => {
+      if (!wrapper.hasAttribute('inert')) return;
+      observer.disconnect();
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: '!', code: 'Digit1', shiftKey: true, bubbles: true, cancelable: true }));
+      resolve(document.querySelector('.canvas-space')?.getAttribute('style') ?? null);
+    });
+    observer.observe(wrapper, { attributes: true, attributeFilter: ['inert'] });
+    if (el instanceof HTMLButtonElement) el.click();
+  }));
+  expect(duringExit).toBe(fullWidth);
+  await expect(nav).toHaveCount(0);
+});
+
 test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, and C02 drawing + eraser + delete', async ({
   design,
   page,
@@ -311,7 +381,7 @@ test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, an
   // 2. Top-left 3-level breadcrumb & unified left navigation panel
   const breadcrumb = page.getByTestId('canvas-breadcrumb');
   await expect(breadcrumb).toBeVisible();
-  await breadcrumb.locator('button').click();
+  await breadcrumb.locator('.canvas-breadcrumb-trigger').click();
   const navPanel = page.getByTestId('canvas-nav-panel');
   await expect(navPanel).toBeVisible();
   await expect(navPanel.locator('select')).toHaveCount(0);
@@ -326,13 +396,14 @@ test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, an
 
   // Last-page delete must be disabled when canvas has 1 page; Escape closes ONLY the page menu, not CanvasNavPanel
   const initialPageRow = navPanel.locator('.canvas-nav-page-row').first();
+  const pageActions = page.locator('.context-menu-page-actions');
   await initialPageRow.hover();
   await initialPageRow.locator('.canvas-nav-more-btn').click();
-  await expect(navPanel.getByRole('menuitem', { name: 'Удалить', exact: true })).toBeDisabled();
+  await expect(pageActions.getByRole('menuitem', { name: 'Удалить', exact: true })).toBeDisabled();
   await frame.locator('iframe').focus();
   await expect(frame.locator('iframe')).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(navPanel.locator('.page-actions-menu')).toHaveCount(0);
+  await expect(pageActions).toHaveCount(0);
   await expect(navPanel).toBeVisible();
   await expect(frame).toHaveClass(/\bactive\b/);
 
@@ -343,7 +414,7 @@ test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, an
   await expect.poll(() => new URL(page.url()).searchParams.get('pageId')).toBe(newPageId);
   await page.reload();
   await expect(breadcrumb).toContainText('Страница 2', { timeout: 15_000 });
-  await breadcrumb.locator('button').click();
+  await breadcrumb.locator('.canvas-breadcrumb-trigger').click();
   await expect(navPanel).toBeVisible();
   await canvasSwitcher.click();
   await canvasMenu.getByRole('button', { name: 'Все страницы', exact: true }).click();
@@ -353,8 +424,8 @@ test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, an
   await addedRow.getByRole('button', { name: 'Страница 2', exact: true }).click();
   await expect(addedRow.getByRole('button', { name: 'Страница 2', exact: true })).toHaveAttribute('aria-current', 'page');
   await addedRow.hover();
-  await addedRow.locator('.canvas-nav-more-btn').click();
-  await navPanel.getByRole('menuitem', { name: 'Переименовать', exact: true }).click();
+  await addedRow.getByRole('button', { name: 'Страница 2', exact: true }).click({ button: 'right' });
+  await pageActions.getByRole('menuitem', { name: 'Переименовать', exact: true }).click();
   const renameInput = navPanel.getByLabel('Новое название страницы');
   await renameInput.fill('Черновик C01');
   await renameInput.press('Enter');
@@ -364,27 +435,28 @@ test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, an
   const renamedRow = navPanel.locator('.canvas-nav-page-row').nth(1);
   await renamedRow.hover();
   await renamedRow.locator('.canvas-nav-more-btn').click();
-  await navPanel.getByRole('menuitem', { name: 'Поднять выше', exact: true }).click();
+  await pageActions.getByRole('menuitem', { name: 'Поднять выше', exact: true }).click();
   await expect(navPanel.locator('.canvas-nav-page-row').first()).toContainText('Черновик C01', { timeout: 15_000 });
 
   // Delete the temporary page so canvas returns to original state
   const movedRow = navPanel.locator('.canvas-nav-page-row').first();
   await movedRow.hover();
   await movedRow.locator('.canvas-nav-more-btn').click();
-  const deleteMenuBtn = navPanel.getByRole('menuitem', { name: 'Удалить', exact: true });
+  const deleteMenuBtn = pageActions.getByRole('menuitem', { name: 'Удалить', exact: true });
   await expect(deleteMenuBtn).toBeEnabled();
   await deleteMenuBtn.click();
   await expect(navPanel.locator('.canvas-nav-page-row')).toHaveCount(1, { timeout: 15_000 });
 
-  // The panel and its breadcrumb use the same floating surface in both themes.
+  // The navigation panel keeps its switcher and selected row distinguishable in both themes.
   await page.mouse.move(0, 0);
   if (captureDir) await mkdir(captureDir, { recursive: true });
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
-    const breadcrumbBackground = await breadcrumb.locator('button').evaluate((button) => getComputedStyle(button).backgroundColor);
-    await expect(navPanel).toHaveCSS('background-color', breadcrumbBackground);
-    await expect(canvasSwitcher).not.toHaveCSS('background-color', breadcrumbBackground);
-    await expect(navPanel.locator('.canvas-nav-page-row.selected')).not.toHaveCSS('background-color', breadcrumbBackground);
+    const panelBackground = await navPanel.evaluate(element => getComputedStyle(element).backgroundColor);
+    await page.mouse.move(0, 0);
+    if (theme === 'light') await expect(navPanel.locator('.canvas-nav-head')).toHaveCSS('background-color', 'rgb(237, 234, 229)');
+    await expect(canvasSwitcher).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(navPanel.locator('.canvas-nav-page-row.selected')).not.toHaveCSS('background-color', panelBackground);
     if (captureDir) {
       await page.screenshot({
         path: join(captureDir, theme === 'light' ? 'cleanup-wave3-c01-light.png' : 'canvas-nav-dark.png'),
@@ -493,12 +565,16 @@ test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, an
   await page.reload();
   await expect(frame).toHaveClass(/\bactive\b/, { timeout: 30_000 });
   await expect(frame.locator('.preview-loading')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('.workspace')).not.toHaveAttribute('data-canvas-opening');
 
-  // 4. C02 Drawing tool: draw 2 strokes -> capture C02 Dark -> erase 1 stroke -> confirm -> attach comment
+  // 4. C02 Drawing tool: draw two widths, capture C02 Dark, cut the blue stroke, save.
   await page.getByTestId('tool-pencil').click();
   const pencilControls = page.getByTestId('pencil-controls');
   await expect(pencilControls).toBeVisible();
   await expect(page.getByTestId('pencil-confirm')).toBeDisabled();
+  const drawingTools = page.getByTestId('drawing-tools');
+  await expectSelectionMotion(drawingTools, () => drawingTools.getByTestId('pencil-line').click());
+  await expectSelectionMotion(drawingTools, () => drawingTools.getByTestId('tool-pencil').click());
 
   const paperBox = await frame.locator('.artboard-paper').boundingBox();
   if (!paperBox) throw new Error('Expected artboard-paper bounding box');
@@ -506,6 +582,7 @@ test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, an
   const sy = paperBox.y + paperBox.height * 0.30;
 
   // Draw stroke 1 (copper)
+  await pencilControls.locator('[data-pencil-width="2"]').click();
   await page.mouse.move(sx, sy);
   await page.mouse.down();
   await page.mouse.move(sx + 80, sy + 20, { steps: 6 });
@@ -514,6 +591,8 @@ test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, an
 
   // Switch to blue swatch and draw stroke 2
   await pencilControls.locator('button[data-color="blue"]').click();
+  await expectSelectionMotion(pencilControls.locator('.pencil-widths'),
+    () => pencilControls.locator('[data-pencil-width="14"]').click());
   const s2x = paperBox.x + paperBox.width * 0.55;
   const s2y = paperBox.y + paperBox.height * 0.48;
   await page.mouse.move(s2x, s2y);
@@ -523,6 +602,8 @@ test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, an
 
   const draftStrokes = page.locator('[data-draft-stroke-id]');
   await expect(draftStrokes).toHaveCount(2);
+  await expect(draftStrokes.nth(0)).toHaveAttribute('stroke-width', '2');
+  await expect(draftStrokes.nth(1)).toHaveAttribute('stroke-width', '14');
   await expect(page.getByTestId('pencil-confirm')).toBeEnabled();
 
   // Capture C02 Drawing Dark screenshot while active with 2 colored strokes
@@ -534,27 +615,32 @@ test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, an
     });
   }
 
-  // Erase stroke 2 with Eraser tool
+  // One fast move crosses the middle of stroke 2 between both pointer samples.
   await page.getByTestId('pencil-eraser').click();
-  await page.mouse.move(s2x + 35, s2y + 22);
+  await pencilControls.locator('[data-pencil-width="2"]').click();
+  await page.mouse.move(s2x + 35, s2y - 4);
   await page.mouse.down();
-  await page.mouse.move(s2x + 40, s2y + 25, { steps: 3 });
+  await page.mouse.move(s2x + 35, s2y + 49);
   await page.mouse.up();
-  await expect(draftStrokes).toHaveCount(1);
+  await expect(draftStrokes).toHaveCount(3);
+  await expect(page.locator('[data-draft-stroke-id][stroke-width="14"]')).toHaveCount(2);
 
   // Confirm drawing & submit explanation comment
   await page.getByTestId('pencil-confirm').click();
   const composer = page.getByTestId('drawing-composer');
   await expect(composer).toBeVisible();
+  await expect(draftStrokes).toHaveCount(3);
   await composer.getByLabel('Текст комментария к рисунку').fill('Подвинуть заголовок и кнопку');
   const createRes = page.waitForResponse(
     (res) => res.url().endsWith('/design_create_comment') && res.status() === 200,
   );
-  await composer.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await composer.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await createRes;
 
   await expect(pencilControls).toHaveCount(0);
   await expect(page.locator('[data-drawing-thread-id]')).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator('[data-drawing-thread-id] path')).toHaveCount(3);
+  await expect(page.locator('[data-drawing-thread-id] path[stroke-width="14"]')).toHaveCount(2);
 
   // 5. Cold discussion click from another canvas centers the live pin in usable canvas area clear of DiscussionsPanel
   await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=artboard-app-desktop`);
@@ -594,73 +680,151 @@ test('Wave 3 C01 open canvas, unified nav, minimalist inspector borderRadius, an
   expect(pageErrors).toEqual([]);
 });
 
-test('C02 draws open comments, previews resolved strokes on demand, and removes deleted strokes', async ({ design, page }) => {
-  const errors: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
+for (const status of ['resolved', 'addressed'] as const) {
+  test(`shows the pin and C02 drawing of a ${status} discussion on demand`, async ({ design, page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    page.on('pageerror', (error) => errors.push(error.message));
+
+    await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=${landingDesktopId}`);
+    const frame = page.locator(`article[data-artboard-id="${landingDesktopId}"]`);
+    await expect(frame.locator('iframe')).toBeVisible();
+    await expect(frame.locator('.preview-loading')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Масштаб', exact: true }).click();
+    await page.getByRole('button', { name: 'Уместить макет', exact: true }).click();
+    await page.getByTestId('tool-pencil').click();
+    const paper = await frame.locator('.artboard-paper').boundingBox();
+    if (!paper) throw new Error('Expected artboard paper bounds');
+    await page.mouse.move(paper.x + paper.width * 0.25, paper.y + paper.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(paper.x + paper.width * 0.4, paper.y + paper.height * 0.35, { steps: 8 });
+    await page.mouse.up();
+    await page.getByTestId('pencil-confirm').click();
+
+    const body = 'Проверить видимость сохранённого рисунка';
+    const composer = page.getByTestId('drawing-composer');
+    await composer.getByLabel('Текст комментария к рисунку').fill(body);
+    await composer.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(composer).toHaveCount(0);
+
+    const stroke = page.locator('[data-drawing-thread-id] path');
+    const detail = page.getByRole('region', { name: 'Обсуждение комментария' });
+    const allComments = page.getByRole('button', { name: 'Все комментарии', exact: true });
+    const discussions = page.getByTestId('discussions-panel');
+    const row = discussions.locator('.discussion-row').filter({ hasText: body });
+    const pin = page.locator('.comment-pin[data-thread-id]');
+    const openDetail = row.getByRole('button', { name: new RegExp(body) });
+    const reopen = row.getByRole('button', { name: 'Открыть снова', exact: true });
+    const closeDetail = detail.getByRole('button', { name: 'Закрыть комментарий', exact: true });
+    const closePanel = discussions.getByRole('button', { name: 'Закрыть панель', exact: true });
+
+    await expect(stroke).toBeVisible();
+    await expect(pin).toBeVisible();
+    await allComments.click();
+    if (status === 'resolved') {
+      await detail.locator('footer').getByRole('button', { name: 'Решить', exact: true }).click();
+    } else {
+      const { workingCopyId, contentRevision } = design;
+      const { threads } = await design.client.operation('design_list_comments', { workingCopyId }, commentsSchema);
+      const thread = threads[0]?.thread;
+      if (!thread) throw new Error('Expected saved drawing thread');
+      const validation = await design.agent.operation('design_validate', {
+        workingCopyId, contentRevision, scope: thread.changeScope, visual: true,
+      }, validationSchema);
+      await design.agent.operation('design_mark_addressed', {
+        workingCopyId, threadId: thread.id, expectedThreadVersion: thread.threadVersion, contentRevision,
+        validationId: validation.id, captureIds: validation.captureIds,
+        summary: 'Validated the drawing target.', limitations: validationLimitations(validation),
+      }, threadSchema);
+    }
+    await expect(row).toHaveClass(new RegExp(`\\b${status}\\b`));
+    if (status === 'addressed') await closeDetail.click();
+
+    async function expectHidden() {
+      await expect(detail).toHaveCount(0);
+      await expect(pin).toHaveCount(0);
+      await expect(stroke).toHaveCount(0);
+    }
+
+    async function expectSelected() {
+      await openDetail.click();
+      await allComments.hover();
+      await expect(detail).toBeVisible();
+      await expect(pin).toBeVisible();
+      await expect(pin).toHaveAttribute('aria-pressed', 'true');
+      await expect(stroke).toBeVisible();
+      await expect(page.locator('[data-drawing-thread-id]')).toHaveClass(/\bactive\b/);
+    }
+
+    const canvasSpace = page.locator('.canvas-space');
+    await expectHidden();
+    const cameraBefore = await canvasSpace.evaluate(canvas => getComputedStyle(canvas).transform);
+    await row.hover();
+    await expect(pin).toBeVisible();
+    await expect(pin).toHaveAttribute('aria-pressed', 'false');
+    await expect(stroke).toBeVisible();
+    await expect(detail).toHaveCount(0);
+    await expect(canvasSpace).toHaveCSS('transform', cameraBefore);
+    await allComments.hover();
+    await expectHidden();
+
+    await expectSelected();
+    await expect.poll(() => canvasSpace.evaluate(canvas => getComputedStyle(canvas).transform)).not.toBe(cameraBefore);
+    await closeDetail.click();
+    await expectHidden();
+
+    await expectSelected();
+    await page.keyboard.press('Escape');
+    await expectHidden();
+    await expect(discussions).toHaveCount(0);
+    await allComments.click();
+
+    // Previewing a closed row also works when the comment tool is off.
+    await row.hover();
+    await expect(pin).toBeVisible();
+    await expect(stroke).toBeVisible();
+    await allComments.hover();
+    await expectHidden();
+
+    await expectSelected();
+    await page.locator('.workspace').click({ position: { x: 8, y: 120 } });
+    await expectHidden();
+
+    await expectSelected();
+    await (status === 'resolved' ? closePanel : allComments).click();
+    await expectHidden();
+
+    await allComments.click();
+    if (status === 'resolved') {
+      await reopen.click();
+    } else {
+      await expectSelected();
+      await detail.getByRole('button', { name: 'Контекст и проверка', exact: true }).click();
+      await expect(detail.locator('.comment-advanced-content > .badge')).toHaveText('Ждёт проверки');
+      await detail.getByRole('button', { name: 'Вернуть в работу', exact: true }).click();
+    }
+    await expect(row).toHaveClass(/\bopen\b/);
+    await expect(pin).toBeVisible();
+    await expect(stroke).toBeVisible();
+    await row.getByRole('button', { name: 'Закрыть обсуждение', exact: true }).click();
+    await expect(reopen).toBeVisible();
+    await allComments.hover();
+    await expectHidden();
+    await row.getByRole('button', { name: 'Удалить обсуждение', exact: true }).click();
+    await expect(stroke).toHaveCount(0);
+    await expect(pin).toHaveCount(0);
+    await expect(row).toHaveCount(0);
+
+    await page.reload();
+    await expect(frame.locator('iframe')).toBeVisible();
+    await allComments.click();
+    await expect(discussions.getByText(/^Пока нет обсуждений\./)).toBeVisible();
+    await expect(stroke).toHaveCount(0);
+    expect(errors).toEqual([]);
   });
-  page.on('pageerror', (error) => errors.push(error.message));
-
-  await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=${landingDesktopId}`);
-  const frame = page.locator(`article[data-artboard-id="${landingDesktopId}"]`);
-  await expect(frame.locator('iframe')).toBeVisible();
-  await expect(frame.locator('.preview-loading')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Масштаб', exact: true }).click();
-  await page.getByRole('button', { name: 'Уместить макет', exact: true }).click();
-  await page.getByTestId('tool-pencil').click();
-  const paper = await frame.locator('.artboard-paper').boundingBox();
-  if (!paper) throw new Error('Expected artboard paper bounds');
-  await page.mouse.move(paper.x + paper.width * 0.25, paper.y + paper.height * 0.25);
-  await page.mouse.down();
-  await page.mouse.move(paper.x + paper.width * 0.4, paper.y + paper.height * 0.35, { steps: 8 });
-  await page.mouse.up();
-  await page.getByTestId('pencil-confirm').click();
-
-  const body = 'Проверить видимость сохранённого рисунка';
-  const composer = page.getByTestId('drawing-composer');
-  await composer.getByLabel('Текст комментария к рисунку').fill(body);
-  await composer.getByRole('button', { name: 'Добавить', exact: true }).click();
-  await expect(composer).toHaveCount(0);
-
-  const stroke = page.locator('[data-drawing-thread-id] path');
-  const detail = page.getByRole('region', { name: 'Обсуждение комментария' });
-  const allComments = page.getByRole('button', { name: 'Все комментарии', exact: true });
-  const discussions = page.getByTestId('discussions-panel');
-  const row = discussions.locator('.discussion-row').filter({ hasText: body });
-  const reopen = row.getByRole('button', { name: 'Открыть снова', exact: true });
-  const closeDetail = detail.getByRole('button', { name: 'Закрыть комментарий', exact: true });
-
-  await expect(stroke).toBeVisible();
-  await allComments.click();
-  await detail.getByRole('button', { name: 'Закрыть обсуждение', exact: true }).click();
-  await expect(reopen).toBeVisible();
-  await expect(stroke).toHaveCount(0);
-
-  await row.hover();
-  await expect(stroke).toBeVisible();
-  await allComments.hover();
-  await expect(stroke).toHaveCount(0);
-
-  await row.getByRole('button', { name: new RegExp(body) }).click();
-  await expect(detail).toBeVisible();
-  await allComments.hover();
-  await expect(stroke).toBeVisible();
-  await closeDetail.click();
-  await expect(stroke).toHaveCount(0);
-
-  await reopen.click();
-  await expect(stroke).toBeVisible();
-  await row.getByRole('button', { name: 'Удалить обсуждение', exact: true }).click();
-  await expect(stroke).toHaveCount(0);
-  await expect(row).toHaveCount(0);
-
-  await page.reload();
-  await expect(frame.locator('iframe')).toBeVisible();
-  await allComments.click();
-  await expect(discussions.getByText(/^Пока нет обсуждений\./)).toBeVisible();
-  await expect(stroke).toHaveCount(0);
-  expect(errors).toEqual([]);
-});
+}
 
 test('cold discussion click centers settled live pin for both ordinary node anchor and explicit exact anchor remap', async ({
   design,

@@ -2,7 +2,6 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rm } from 'node:fs/promises';
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5';
-import sharp from 'sharp';
 import type { z } from 'zod';
 import { DesignError } from '../contracts/common.js';
 import { MAX_ASSET_BYTES, type deleteAssetInputSchema, type listAssetsInputSchema, type uploadAssetInputSchema } from '../contracts/assets.js';
@@ -50,6 +49,7 @@ async function validateAsset(bytes: Buffer, mime: string) {
   else if (mime === 'application/zip') valid = bytes.length >= 22 && [0x04034b50, 0x06054b50].includes(bytes.readUInt32LE(0));
   else if (mime === 'image/x-icon') valid = bytes.length >= 22 && bytes.readUInt32LE(0) === 0x00010000 && bytes.readUInt16LE(4) > 0;
   else {
+    const { default: sharp } = await import('sharp');
     const meta = await sharp(bytes, { limitInputPixels: 100_000_000 }).metadata().catch(() => undefined);
     valid = Boolean(meta?.format && mime === `image/${meta.format}`);
   }
@@ -58,6 +58,7 @@ async function validateAsset(bytes: Buffer, mime: string) {
 
 async function dimensions(bytes: Uint8Array, mimeType: string) {
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) return {};
+  const { default: sharp } = await import('sharp');
   const metadata = await sharp(bytes, { limitInputPixels: 100_000_000 }).metadata().catch(() => undefined);
   return metadata ? { width: metadata.width, height: metadata.height } : {};
 }

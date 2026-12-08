@@ -1,10 +1,11 @@
+import { Button as UiButton } from "@helpra/ui/primitives";
 import { localized } from "../localizedCopy.js";
 import { useRef, useState } from "react";
 import type { Artboard } from "../../contracts/project.js";
 import type { ScreenTransition } from "../../contracts/screen-transition.js";
 import type { DomNode } from "../../contracts/render.js";
 import type { Topology } from "../models.js";
-import { Button, Icon } from "../primitives.js";
+import { IconButton, Button, Icon } from "../primitives.js";
 import { TransitionPickerPopover } from "./TransitionPickerPopover.js";
 import {
   artboardLocationLabel,
@@ -215,7 +216,7 @@ export function ArtboardTransitionsSection({
             transition.label || transition.nodeId || transition.selector || transition.id;
           return (
             <li key={transition.id} className="transition-summary-row">
-              <button
+              <UiButton variant="ghost" size="sm"
                 type="button"
                 className="transition-summary-jump"
                 disabled={!targetBoard}
@@ -230,9 +231,9 @@ export function ArtboardTransitionsSection({
                 <span className="transition-summary-target truncate">
                   → {targetBoard?.name ?? transition.targetArtboardId}
                 </span>
-              </button>
+              </UiButton>
               {canEdit && (
-                <button
+                <IconButton size="sm"
                   type="button"
                   className="transition-summary-delete"
                   aria-label={localized("Удалить переход %1", triggerLabel)}
@@ -243,10 +244,7 @@ export function ArtboardTransitionsSection({
                       transitionId: transition.id,
                       targetArtboardId: null,
                     })
-                  }
-                >
-                  <Icon name="close" size={12} />
-                </button>
+                  } icon={<Icon name="close" size={12} />} />
               )}
             </li>
           );

@@ -13,6 +13,8 @@ Your screens, components and tokens live in a portable project. Designers can ed
 - Use **Move** and the smart guides to line up frames. Add a blank artboard, or delete the selected frame and restore it with **Ctrl + Z**.
 - Pin a comment to an element, drag out a region or mark it up with the pencil.
 - Approve an artboard to fly to the next one awaiting review.
+- Open **Admin** in the canvas navigator to see the sign-in and settings artboards in Dark and Light.
+- On **Home**, choose **Settings** from the demo profile to try roles, project access, invitations, and access tokens. Your settings reset on reload.
 
 The public demo keeps canvas changes, reviews and discussions in this tab. The open design system uses the editor's Dark and Light palettes, typography, spacing, radii, shadows and component examples.
 

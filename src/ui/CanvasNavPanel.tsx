@@ -1,29 +1,43 @@
-import { useEffect, useRef, useState } from "react";
+import { browserUuid } from '../shared/browser-uuid.js';
+import { useCanvasNavClearance } from "./useCanvasNavClearance.js";
+import { Button as UiButton, Selectable } from "@helpra/ui/primitives";
+import { formatShortcut, useContextMenu, useContextMenuResolver, type ContextMenuItem } from "./ContextMenu.js";
+import { CanvasPanel } from './CanvasPanel.js';
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { z } from "zod";
 import { DesignClient, errorMessage } from "./api.js";
 import type { OpenProject, Topology } from "./models.js";
 import { InlineNameInput } from "./InlineNameInput.js";
+import { useScrollFade } from "./useScrollFade.js";
+import { sandboxAdminPageId } from "../sandbox/admin/screens.js";
+import { publicSandbox } from "./publicSandbox.js";
+import { CanvasBreadcrumb } from "./CanvasBreadcrumb.js";
+import { CanvasNavArtboards } from "./CanvasNavArtboards.js";
 import { CanvasNavSwitcher } from "./CanvasNavSwitcher.js";
-import { Button, Icon, Notice } from "./primitives.js";
-import { ApprovalStatusGlyph } from "./approvals/ApprovalStatusGlyph.js";
+import { IconButton, Button, Icon, Notice } from "./primitives.js";
+import { Toast } from "./Toaster.js";
+import { localized } from "./localizedCopy.js";
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
 
 const topologyMutationResultSchema = z.object({ contentRevision: z.string() });
+const pageMutationTimeoutMs = 20_000;
 
-interface Props {
+interface Props extends Pick<ComponentProps<typeof CanvasNavArtboards>,
+  "approvals" | "selectedArtboardId" | "onSelectArtboard" | "onPlayArtboard" | "onRenameArtboard" | "onDeleteArtboard" | "deleteBusy"> {
   client: DesignClient;
   project: OpenProject;
   topology: Topology;
   canvasId: string;
   pageId: string;
-  selectedArtboardId: string;
   open: boolean;
+  hidden?: boolean;
   onToggle: (open: boolean) => void;
   onCanvas: (id: string) => void;
   onPage: (id: string) => void;
-  onSelectArtboard: (id: string) => void;
   onRenameCanvas: (id: string, name: string, expectedRevision: string) => Promise<void>;
   onRefresh: () => Promise<boolean>;
+  canPasteArtboard?: () => boolean;
+  onPasteArtboard?: (pageId: string) => void;
   onNotice?: (message: string) => void;
 }
 
@@ -31,25 +45,34 @@ export function CanvasNavPanel({
   client,
   project,
   topology,
+  approvals,
   canvasId,
   pageId,
   selectedArtboardId,
   open,
+  hidden,
   onToggle,
   onCanvas,
   onPage,
   onSelectArtboard,
+  onPlayArtboard,
+  onRenameArtboard,
+  onDeleteArtboard,
+  deleteBusy,
   onRenameCanvas,
   onRefresh,
   onNotice,
+  canPasteArtboard,
+  onPasteArtboard,
 }: Props) {
   const { t } = useWorkbenchLanguage();
-  const [menuPageId, setMenuPageId] = useState<string | null>(null);
+  const contextMenu = useContextMenu();
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pendingSelectNewPageRef = useRef<Set<string> | null>(null);
-  const pageMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useScrollFade(scrollRef, { bothEdges: true, enabled: open });
 
   const canvases = topology.canvases.toSorted((a, b) => a.value.order - b.value.order);
   const activeCanvas = canvases.find(({ value }) => value.id === canvasId)?.value ?? canvases[0]?.value;
@@ -58,6 +81,7 @@ export function CanvasNavPanel({
     .filter((item) => item.canvasId === (activeCanvas?.id ?? canvasId))
     .toSorted((a, b) => a.order - b.order);
   const activePage = pages.find((item) => item.id === pageId);
+  const pageLabel = (page: typeof pages[number]) => publicSandbox && page.id === sandboxAdminPageId ? t("sandboxAdminPage") : page.name;
   const artboardsTitle = t(pageId ? "artboardsTitle" : "allBoards");
   const pageArtboards = topology.artboards
     .map(({ value }) => value)
@@ -76,34 +100,9 @@ export function CanvasNavPanel({
   }, [pages, onPage]);
 
   useEffect(() => {
-    if (!open) {
-      setMenuPageId(null);
-      setRenamingId(null);
-    }
+    if (!open) setRenamingId(null);
   }, [open]);
-
-  useEffect(() => {
-    if (!menuPageId) return;
-    const onPointer = (event: PointerEvent) => {
-      if (event.target instanceof Element && !event.target.closest(".page-menu-anchor")) {
-        setMenuPageId(null);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.isComposing) {
-        event.preventDefault();
-        event.stopPropagation();
-        setMenuPageId(null);
-        pageMenuTriggerRef.current?.focus({ preventScroll: true });
-      }
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [menuPageId]);
+  const anchor = useCanvasNavClearance(open);
 
   async function mutate(
     payload: Record<string, unknown>,
@@ -112,22 +111,27 @@ export function CanvasNavPanel({
     if (busy || !canMutate) return;
     setBusy(true);
     setError("");
+    const deadline = AbortSignal.timeout(pageMutationTimeoutMs);
     try {
       await client.operation(
         "design_mutate_topology",
         {
           workingCopyId: project.workingCopyId,
-          operationId: `nav-${crypto.randomUUID()}`,
+          operationId: `nav-${browserUuid()}`,
           expectedRevision: project.contentRevision,
           ...payload,
         },
         topologyMutationResultSchema,
+        deadline,
       );
-      await onRefresh();
+      if (!await onRefresh().catch(() => false)) {
+        setError(t("pageMutationRefreshFailed"));
+        return;
+      }
       after?.();
     } catch (reason) {
       pendingSelectNewPageRef.current = null;
-      setError(errorMessage(reason));
+      setError(deadline.aborted ? t("pageMutationTimeout") : errorMessage(reason));
     } finally {
       setBusy(false);
     }
@@ -162,7 +166,6 @@ export function CanvasNavPanel({
     const idx = pages.findIndex((p) => p.id === targetId);
     const nextIdx = idx + delta;
     if (idx < 0 || nextIdx < 0 || nextIdx >= pages.length) return;
-    setMenuPageId(null);
     void mutate({
       kind: "move",
       entity: "page",
@@ -173,7 +176,6 @@ export function CanvasNavPanel({
 
   function handleDeletePage(targetId: string) {
     if (pages.length <= 1) return;
-    setMenuPageId(null);
     const fallback = pages.find((p) => p.id !== targetId)?.id ?? "";
     void mutate(
       { kind: "delete", entity: "page", id: targetId },
@@ -184,238 +186,180 @@ export function CanvasNavPanel({
   }
 
   function handleCopyPageLink(targetId: string) {
-    setMenuPageId(null);
     const url = new URL(location.href);
+    url.search = "";
+    url.hash = "";
     url.searchParams.set("workingCopyId", project.workingCopyId);
     if (activeCanvas) url.searchParams.set("canvasId", activeCanvas.id);
     url.searchParams.set("pageId", targetId);
     const firstBoard = topology.artboards.find(({ value }) => value.pageId === targetId)?.value;
     if (firstBoard) url.searchParams.set("artboardId", firstBoard.id);
-    else url.searchParams.delete("artboardId");
     void navigator.clipboard?.writeText(url.toString()).catch(() => undefined);
     onNotice?.(t("pageLinkCopied"));
   }
 
+  function pageMenuItems(id: string): ContextMenuItem[] {
+    const index = pages.findIndex(page => page.id === id);
+    const items: ContextMenuItem[] = [{
+      id: "nav-page-link", label: t("copyLink"), icon: "link", onSelect: () => handleCopyPageLink(id),
+    }];
+    if (canPasteArtboard?.() && onPasteArtboard) items.push({
+      id: "nav-page-paste", label: localized("Вставить макет на страницу"), icon: "copy",
+      shortcut: formatShortcut("Mod+V"), onSelect: () => onPasteArtboard(id),
+    });
+    if (canMutate) items.push(
+      { id: "nav-page-rename", label: t("rename"), icon: "pencil", disabled: busy, onSelect: () => setRenamingId(id) },
+      { id: "nav-page-up", label: t("moveUp"), icon: "arrowLeft", disabled: busy || index === 0, onSelect: () => handleReorder(id, -1) },
+      { id: "nav-page-down", label: t("moveDown"), icon: "arrowRight", disabled: busy || index === pages.length - 1, onSelect: () => handleReorder(id, 1) },
+      { id: "nav-page-divider", kind: "separator" },
+      { id: "nav-page-delete", label: t("deleteLabel"), icon: "trash", danger: true, disabled: busy || pages.length <= 1,
+        description: pages.length <= 1 ? t("cannotDeleteLastPage") : undefined, onSelect: () => handleDeletePage(id) },
+    );
+    return items;
+  }
+
+  useContextMenuResolver(50, (event, target) => {
+    if (!open || !(target instanceof Element)) return null;
+    const id = target.closest<HTMLElement>(".canvas-nav-page-row")?.dataset.pageId;
+    const page = pages.find(item => item.id === id);
+    return page ? {
+      x: event.clientX, y: event.clientY, label: page.name, items: pageMenuItems(page.id), variant: "page-actions",
+    } : null;
+  });
+
   return (
     <>
-      <div className="canvas-breadcrumb" data-testid="canvas-breadcrumb">
-        <button
-          type="button"
-          className={`canvas-breadcrumb-trigger ${open ? "open" : ""}`}
-          aria-label={t("canvasAndPage")}
-          aria-expanded={open}
-          onClick={() => onToggle(!open)}
-        >
-          <span className="breadcrumb-project truncate">{project.manifest.name}</span>
-          {activeCanvas && (
-            <>
-              <span className="breadcrumb-sep" aria-hidden="true">›</span>
-              <span className="breadcrumb-canvas truncate">{activeCanvas.name}</span>
-            </>
-          )}
-          <span className="breadcrumb-sep" aria-hidden="true">›</span>
-          <strong className="breadcrumb-page truncate">
-            {activePage?.name ?? (pageId === "" ? t("allPages") : t("pagesTitle"))}
-          </strong>
-          <span className="chooser-chevron">
-            <Icon name="arrow" size={10} />
-          </span>
-        </button>
-      </div>
+      <Toast elevation="lift" open={Boolean(error)} tone="error" className="page-mutation-error">
+        <span className="toast-message">{error}</span>
+        <div className="toast-actions">
+          <Button variant="ghost" onClick={() => {
+            setError("");
+            void onRefresh();
+          }}>{localized("Обновить проект")}</Button>
+          <Button variant="ghost" icon="close" aria-label={t("close")} onClick={() => setError("")} />
+        </div>
+      </Toast>
+      <div className="canvas-nav-anchor" ref={anchor}>
+          <CanvasBreadcrumb
+            projectName={project.manifest.name}
+            canvasName={activeCanvas?.name}
+            pageName={activePage ? pageLabel(activePage) : pageId === "" ? t("allPages") : t("pagesTitle")}
+            annotationsOmitted={project.diagnostics.some(warning => warning.code === "topology_annotations_omitted" &&
+              (activePage ? warning.targetId === activePage.id : pages.some(page => page.id === warning.targetId)))}
+            open={open}
+            hidden={hidden}
+            onToggle={onToggle}
+          />
 
-      {open && (
-        <aside
-          className="canvas-nav-panel"
-          aria-label={t("projectNavigation")}
-          data-testid="canvas-nav-panel"
-        >
-          <div className="canvas-nav-head">
-            <CanvasNavSwitcher
-              canvases={canvases.map(({ value }) => value)}
-              activeCanvas={activeCanvas}
-              allPagesAvailable={pages.length > 1}
-              allPages={pageId === ""}
-              revision={project.contentRevision}
-              onCanvas={onCanvas}
-              onAllPages={() => onPage("")}
-              onRename={client.can("design_rename_canvas") ? onRenameCanvas : undefined}
-            />
-            <Button
-              variant="ghost"
-              icon="close"
-              aria-label={t("hideNavigation")}
-              onClick={() => onToggle(false)}
-            />
-          </div>
-
-          <div className="canvas-nav-scroll">
-            <section className="canvas-nav-section" aria-label={t("pagesTitle")}>
-              <div className="canvas-nav-section-head">
-                <span className="eyebrow">{t("pagesTitle")}</span>
+          <CanvasPanel open={open} focusTarget=".canvas-breadcrumb-trigger">
+            <aside
+              className="canvas-nav-panel"
+              aria-label={t("projectNavigation")}
+              data-testid="canvas-nav-panel"
+            >
+              <div className="canvas-nav-head scroll-fade-head">
+                <CanvasNavSwitcher
+                  canvases={canvases.map(({ value }) => value)}
+                  activeCanvas={activeCanvas}
+                  allPagesAvailable={pages.length > 1}
+                  allPages={pageId === ""}
+                  revision={project.contentRevision}
+                  onCanvas={onCanvas}
+                  onAllPages={() => onPage("")}
+                  onRename={client.can("design_rename_canvas") ? onRenameCanvas : undefined}
+                />
+                <Button
+                  variant="ghost"
+                  icon="close"
+                  aria-label={t("hideNavigation")}
+                  onClick={() => onToggle(false)}
+                />
               </div>
-              <ul className="canvas-nav-pages">
-                {pages.map((page, index) => {
-                  const isCurrent = page.id === pageId;
-                  const isRenaming = renamingId === page.id;
-                  const menuOpen = menuPageId === page.id;
-                  const isLastPage = pages.length <= 1;
-                  return (
-                    <li
-                      key={page.id}
-                      className={`canvas-nav-page-row ${isCurrent ? "selected" : ""} ${menuOpen ? "menu-open" : ""}`}
-                      data-page-id={page.id}
-                    >
-                      {isRenaming ? (
-                        <InlineNameInput
-                          className="canvas-nav-rename-input"
-                          label={t("renamePageInput")}
-                          name={page.name}
-                          onFinish={name => commitRename(page.id, name)}
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          className="canvas-nav-page-btn"
-                          aria-current={isCurrent ? "page" : undefined}
-                          onClick={() => onPage(page.id)}
+
+              <div className="canvas-nav-scroll scroll-fade helpra-scroll-edges" ref={scrollRef}>
+                <section className="canvas-nav-section" aria-label={t("pagesTitle")}>
+                  <div className="canvas-nav-section-head">
+                    <span className="eyebrow">{t("pagesTitle")}</span>
+                  </div>
+                  <ul className="canvas-nav-pages">
+                    {pages.map((page) => {
+                      const isCurrent = page.id === pageId;
+                      const isRenaming = renamingId === page.id;
+                      return (
+                        <Selectable as="li" variant="block" ariaMode="none" selected={isCurrent}
+                          key={page.id}
+                          className={`canvas-nav-page-row${isCurrent ? " selected" : ""}`}
+                          data-page-id={page.id}
                         >
-                          <Icon name="file" size={14} />
-                          <span>{page.name}</span>
-                        </button>
-                      )}
-                      {!isRenaming && (
-                        <div className="page-menu-anchor">
-                          <button
-                            type="button"
-                            className="canvas-nav-more-btn"
-                            aria-label={`${t("pageActions")} ${page.name}`}
-                            aria-expanded={menuOpen}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              pageMenuTriggerRef.current = event.currentTarget;
-                              setMenuPageId(menuOpen ? null : page.id);
-                            }}
-                          >
-                            <Icon name="more" size={14} />
-                          </button>
-                          {menuOpen && (
-                            <div
-                              className="canvas-nav-menu page-actions-menu"
-                              role="menu"
-                              popover="manual"
-                              ref={(menu) => {
-                                const source = pageMenuTriggerRef.current;
-                                if (menu && source) menu.showPopover({ source });
-                              }}
+                          {isRenaming ? (
+                            <InlineNameInput
+                              className="canvas-nav-rename-input"
+                              label={t("renamePageInput")}
+                              name={page.name}
+                              onFinish={name => commitRename(page.id, name)}
+                            />
+                          ) : (
+                            <UiButton variant="ghost" size="sm"
+                              type="button"
+                              className="canvas-nav-page-btn"
+                              aria-current={isCurrent ? "page" : undefined}
+                              onClick={() => onPage(page.id)}
                             >
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => handleCopyPageLink(page.id)}
-                              >
-                                <Icon name="link" size={13} />
-                                <span>{t("copyLink")}</span>
-                              </button>
-                              {canMutate && (
-                                <>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      setMenuPageId(null);
-                                      setRenamingId(page.id);
-                                    }}
-                                  >
-                                    <Icon name="pencil" size={13} />
-                                    <span>{t("rename")}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    disabled={busy || index === 0}
-                                    onClick={() => handleReorder(page.id, -1)}
-                                  >
-                                    <Icon name="arrowLeft" size={13} />
-                                    <span>{t("moveUp")}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    disabled={busy || index === pages.length - 1}
-                                    onClick={() => handleReorder(page.id, 1)}
-                                  >
-                                    <Icon name="arrowRight" size={13} />
-                                    <span>{t("moveDown")}</span>
-                                  </button>
-                                  <hr />
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="danger"
-                                    disabled={busy || isLastPage}
-                                    data-tooltip={isLastPage ? t("cannotDeleteLastPage") : undefined}
-                                    onClick={() => handleDeletePage(page.id)}
-                                  >
-                                    <Icon name="trash" size={13} />
-                                    <span>{t("deleteLabel")}</span>
-                                  </button>
-                                </>
-                              )}
-                            </div>
+                              <Icon name="file" size={14} />
+                              <span>{pageLabel(page)}</span>
+                            </UiButton>
                           )}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              {canMutate && activeCanvas && (
-                <button
-                  type="button"
-                  className="canvas-nav-add-page"
-                  disabled={busy}
-                  onClick={handleAddPage}
-                >
-                  <Icon name="plus" size={13} />
-                  <span>{t("newPage")}</span>
-                </button>
-              )}
-              {error && <Notice error>{error}</Notice>}
-            </section>
+                          {!isRenaming && (
+                            <IconButton size="sm"
+                              className="canvas-nav-more-btn"
+                              aria-label={`${t("pageActions")} ${page.name}`}
+                              aria-haspopup="menu"
+                              aria-expanded={contextMenu?.trigger?.dataset.navPageMenu === page.id}
+                              data-nav-page-menu={page.id}
+                              onClick={(event) => {
+                                const trigger = event.currentTarget;
+                                if (contextMenu?.trigger === trigger) { contextMenu.close(); return; }
+                                const anchor = trigger.getBoundingClientRect();
+                                contextMenu?.open({ x: anchor.right, y: anchor.bottom + 4, trigger, align: "end",
+                                  label: page.name, items: pageMenuItems(page.id), variant: "page-actions" });
+                              }}
+                              icon={<Icon name="more" />}
+                            />
+                          )}
+                        </Selectable>
+                      );
+                    })}
+                  </ul>
+                  {canMutate && activeCanvas && (
+                    <UiButton variant="ghost" size="sm"
+                      type="button"
+                      className="canvas-nav-add-page"
+                      disabled={busy}
+                      onClick={handleAddPage}
+                    >
+                      <Icon name="plus" size={13} />
+                      <span>{t("newPage")}</span>
+                    </UiButton>
+                  )}
+                </section>
 
-            <section className="canvas-nav-section" aria-label={artboardsTitle}>
-              <div className="canvas-nav-section-head">
-                <span className="eyebrow">{artboardsTitle}</span>
+                <CanvasNavArtboards
+                  key={JSON.stringify([project.workingCopyId, canvasId, pageId])}
+                  title={artboardsTitle}
+                  boards={pageArtboards}
+                  approvals={approvals}
+                  selectedArtboardId={selectedArtboardId}
+                  onSelectArtboard={onSelectArtboard}
+                  onPlayArtboard={onPlayArtboard}
+                  onRenameArtboard={onRenameArtboard}
+                  onDeleteArtboard={onDeleteArtboard}
+                  deleteBusy={deleteBusy}
+                />
               </div>
-              {pageArtboards.length === 0 ? (
-                <p className="canvas-nav-empty">{t("noArtboardsOnPage")}</p>
-              ) : (
-                <ul className="canvas-nav-artboards">
-                  {pageArtboards.map((board) => {
-                    const status = board.approval?.status ?? "draft";
-                    return (
-                      <li key={board.id}>
-                        <button
-                          type="button"
-                          className={`canvas-nav-artboard-btn ${board.id === selectedArtboardId ? "selected" : ""}`}
-                          onClick={() => onSelectArtboard(board.id)}
-                        >
-                          <span className={`canvas-nav-status canvas-nav-status--${status}`} aria-hidden="true">
-                            {status === "approved" ? <Icon name="check" size={12} /> : (
-                              <ApprovalStatusGlyph status={status === "draft" ? null : status} size={13} />
-                            )}
-                          </span>
-                          <span>{board.name}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-          </div>
-        </aside>
-      )}
+              {approvals.error && <div className="canvas-nav-approval-error"><Notice error>{approvals.error}</Notice></div>}
+            </aside>
+          </CanvasPanel>
+      </div>
     </>
   );
 }

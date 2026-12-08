@@ -1,11 +1,13 @@
+import { Input } from "@helpra/ui/primitives";
 import { useLayoutEffect, useRef, useState } from "react";
 
-export function InlineNameInput({ name, label, maxLength, className = "inline-name-input", onFinish }: {
+export function InlineNameInput({ name, label, maxLength, className = "inline-name-input", onFinish, onEmpty }: {
   name: string;
   label: string;
   maxLength?: number;
   className?: string;
   onFinish: (name?: string, restoreFocus?: boolean) => void;
+  onEmpty?: () => void;
 }) {
   const [value, setValue] = useState(name);
   const input = useRef<HTMLInputElement>(null);
@@ -20,10 +22,12 @@ export function InlineNameInput({ name, label, maxLength, className = "inline-na
     finished.current = true;
     const next = value.trim();
     onFinish(save && next && next !== name ? next : undefined, restoreFocus);
+    if (save && !next) onEmpty?.();
   }
 
   return (
-    <input
+    <Input
+      containerClassName="design-inline-field"
       ref={input}
       type="text"
       className={className}

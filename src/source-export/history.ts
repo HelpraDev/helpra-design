@@ -1,10 +1,13 @@
 import { lstat, readdir } from 'node:fs/promises';
-import { DesignError } from '../contracts/common.js';
-import { hashBytes, isForbiddenSourcePath, readProjectBytes, resolveProjectPath } from '../project/paths.js';
+import { z } from 'zod';
+import { DesignError, revisionSchema } from '../contracts/common.js';
+import { hashBytes, isForbiddenSourcePath, isMissing, readProjectBytes, readProjectFile, resolveProjectPath } from '../project/paths.js';
 import { historyPrefix, readSnapshotManifest } from '../project/revisions.js';
+import { rollbackCheckpointMarker } from '../project/snapshot-retention.js';
 import type { ExportInventoryMember, HistoryInventory } from './inventory.types.js';
 
 const limit = 60000;
+const markerSchema = z.strictObject({ contentRevision: revisionSchema });
 
 /** Inventory every complete snapshot; pending construction is not committed history. */
 export async function inventoryHistory(root: string, revision: string, checkDeadline: () => void = () => {}): Promise<HistoryInventory> {
@@ -23,6 +26,15 @@ export async function inventoryHistory(root: string, revision: string, checkDead
   const manifest = await readProjectBytes(root, `${prefix}/manifest.json`, true);
   const manifestRelative = `${prefix}/manifest.json`;
   result.push({ path: `project/${manifestRelative}`, source: 'project', relative: manifestRelative, size: manifest.length, sha256: hashBytes(manifest) });
+  const markerRelative = `${prefix}/${rollbackCheckpointMarker}`;
+  const marker = await readProjectFile(root, markerRelative, { internal: true, maxBytes: 1024 }, bytes => bytes)
+   .catch(error => { if (!isMissing(error)) throw error; });
+  if (marker) {
+   try {
+    if (markerSchema.parse(JSON.parse(marker.toString('utf8'))).contentRevision !== contentRevision) throw new Error('Wrong revision');
+   } catch { throw new DesignError('snapshot_unavailable', 'Rollback checkpoint identity differs from its snapshot'); }
+   result.push({ path: `project/${markerRelative}`, source: 'project', relative: markerRelative, size: marker.length, sha256: hashBytes(marker) });
+  }
   const expected = new Map(snapshot.files.map(file => [file.path, file]));
   const found = new Set<string>();
   const visit = async (relative: string): Promise<void> => {

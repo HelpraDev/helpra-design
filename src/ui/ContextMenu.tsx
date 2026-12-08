@@ -1,14 +1,19 @@
+import { Button, useOverlayDismissal } from "@helpra/ui/primitives";
+import { useCanvasSurface } from './external/canvas-surface.js';
+import { canvasGestureSurface } from "./canvasGesture.js";
 import { localized } from "./localizedCopy.js";
 import type { BrowserHost } from "./browserHost.js";
-import type { EmbedContextMenuKind } from "../embed/types.js";
+import { openNativeContextMenu } from "./contextMenuNative.js";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
+  type ReactElement,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -18,41 +23,79 @@ import {
   buildTextInputMenu,
   invalidatePendingMenuActions,
   isEditableElement,
+  restoreFocusAfterPointerDismiss,
+  returnMenuFocus,
 } from "./contextMenuEditable.js";
+import { observeOverlayPlacement, observeOverlayTheme, overlayPortal } from "./useAnchoredOverlay.js";
 import "./context-menu.css";
 
 export { buildPreviewEditableMenu };
 
+type ContextMenuAction = {
+  id: string;
+  label: string;
+  icon?: IconName | ReactElement;
+  shortcut?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  description?: string;
+  emphasized?: boolean;
+};
+
 export type ContextMenuItem =
   | { kind: "separator"; id: string }
-  | { kind: "label"; id: string; text: string }
-  | {
-      kind?: "action";
-      id: string;
-      label: string;
-      icon?: IconName;
-      shortcut?: string;
-      checked?: boolean;
-      danger?: boolean;
-      disabled?: boolean;
-      onSelect: () => void;
-    };
+  | (ContextMenuAction & (
+      | { kind?: "action"; checked?: boolean; onSelect: () => void }
+      | { kind: "radio"; checked: boolean; onSelect: () => void }
+      | { kind: "submenu"; items: ContextMenuItem[] }
+    ));
 
 export interface ContextMenuState {
   x: number;
   y: number;
   items: ContextMenuItem[];
   label?: string;
+  heading?: string;
+  variant?: 'artboard-group' | 'page-actions';
+  align?: 'end';
+  trigger?: HTMLButtonElement;
+  source?: Element;
+  input?: 'pointer' | 'keyboard';
+  restoreFocusOnSelect?: boolean;
+  loadItems?: (signal: AbortSignal) => Promise<ContextMenuItem[]>;
+}
+
+type PresentedMenu = ContextMenuState & {
+  modalAnchor?: { element: Element; rect: DOMRect };
+  parent?: PresentedMenu;
+};
+
+function placeContextMenu(menu: PresentedMenu, popup: HTMLElement) {
+  const margin = 8;
+  const { clientWidth, clientHeight } = popup.ownerDocument.documentElement;
+  const anchor = menu.trigger?.getBoundingClientRect();
+  const initial = menu.modalAnchor?.rect;
+  const current = menu.modalAnchor?.element.getBoundingClientRect();
+  const anchorX = menu.x + (current && initial ? current.left - initial.left : 0);
+  const anchorY = menu.y + (current && initial ? current.top - initial.top : 0);
+  const { offsetWidth: width, offsetHeight: height } = popup;
+  const preferredX = menu.align === 'end' ? (anchor?.right ?? anchorX) - width : anchorX;
+  const above = anchor && anchor.top - (anchorY - anchor.bottom) - height;
+  const preferredY = anchorY + height > clientHeight - margin && above !== undefined && above >= margin ? above : anchorY;
+  const x = Math.max(margin, Math.min(preferredX, clientWidth - margin - width));
+  const y = Math.max(margin, Math.min(preferredY, clientHeight - margin - height));
+  popup.style.left = `${Math.round(x)}px`;
+  popup.style.top = `${Math.round(y)}px`;
 }
 
 export type ContextMenuResolver = (
-  event: MouseEvent,
-  target: EventTarget | null,
-) => ContextMenuItem[] | "cancel" | null;
+  event: MouseEvent, target: EventTarget | null,
+) => ContextMenuItem[] | ContextMenuState | "cancel" | null;
 
 interface ContextMenuApi {
   open: (menu: ContextMenuState) => void;
   close: () => void;
+  trigger?: HTMLButtonElement;
   registerResolver: (priority: number, resolver: ContextMenuResolver) => () => void;
 }
 
@@ -60,7 +103,6 @@ const ContextMenuContext = createContext<ContextMenuApi | null>(null);
 
 export const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-
 export function formatShortcut(key: string): string {
   return key
     .replace(/\bMod\+/g, IS_MAC ? "⌘" : "Ctrl+")
@@ -69,24 +111,36 @@ export function formatShortcut(key: string): string {
 }
 
 export function ContextMenuProvider({ children, host }: { children: ReactNode; host?: BrowserHost }) {
-  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const { portal, visible } = useCanvasSurface();
+  const [menu, setMenu] = useState<PresentedMenu | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const keyboardInput = useRef(false);
+  const menuId = useId();
   const menuRef = useRef<HTMLDivElement>(null);
   const resolversRef = useRef<Array<{ id: number; priority: number; resolver: ContextMenuResolver }>>([]);
   const resolverSeq = useRef(0);
 
   const close = useCallback(() => {
+    const surface = menuRef.current;
+    if (surface?.isConnected && surface.matches(":popover-open")) surface.hidePopover();
     setMenu(null);
     setActiveIndex(-1);
   }, []);
+  useEffect(() => { if (!visible) close(); }, [visible, close]);
 
-  const open = useCallback((next: ContextMenuState) => {
+  const open = useCallback((next: ContextMenuState, parent?: PresentedMenu) => {
     invalidatePendingMenuActions();
     if (!next.items.length) {
       setMenu(null);
       return;
     }
-    setMenu(next);
+    const source = next.trigger ?? next.source ?? document.activeElement;
+    const modalAnchor = source?.closest("dialog:modal, [data-modal-id]")
+      ? { element: source, rect: source.getBoundingClientRect() }
+      : undefined;
+    setMenu({ ...next, modalAnchor, parent });
+    setKeyboardFocus(next.input ? next.input === 'keyboard' : keyboardInput.current);
     setActiveIndex(-1);
   }, []);
 
@@ -128,19 +182,13 @@ export function ContextMenuProvider({ children, host }: { children: ReactNode; h
 
     function dispatchContextMenu(event: MouseEvent, initialTarget: EventTarget | null) {
       const target = resolveTarget(event, initialTarget);
-      if (host?.snapshot().capabilities.nativeContextMenu && host.bridge.contextMenu) {
-        const board = target instanceof Element ? target.closest<HTMLElement>("[data-artboard-id]") : null;
-        const thread = target instanceof Element ? target.closest<HTMLElement>("[data-thread-id]") : null;
-        const project = target instanceof Element ? target.closest<HTMLElement>("[data-working-copy-id]") : null;
-        const kind: EmbedContextMenuKind = isEditableElement(target) ? "text_input"
-          : thread ? "comment_thread" : board ? "artboard" : project ? "home_item" : "empty_canvas";
-        const targetId = thread?.dataset.threadId ?? board?.dataset.artboardId ?? project?.dataset.workingCopyId;
-        host.bridge.contextMenu({ kind, x: event.clientX, y: event.clientY, targetId });
+      const source = target instanceof Element ? target : undefined;
+      if (openNativeContextMenu(host, event, source)) {
         close();
         return;
       }
       if (isEditableElement(target)) {
-        open({ x: event.clientX, y: event.clientY, items: buildTextInputMenu(target), label: localized("Текст") });
+        open({ x: event.clientX, y: event.clientY, items: buildTextInputMenu(target), source, label: localized("Текст") });
         return;
       }
       for (const entry of resolversRef.current) {
@@ -149,15 +197,15 @@ export function ContextMenuProvider({ children, host }: { children: ReactNode; h
           close();
           return;
         }
-        if (result && result.length > 0) {
-          open({ x: event.clientX, y: event.clientY, items: result });
-          return;
-        }
+        if (!result) continue;
+        if (!Array.isArray(result)) { open({ source, ...result }); return; }
+        if (result.length > 0) { open({ x: event.clientX, y: event.clientY, items: result, source }); return; }
       }
       close();
     }
 
     function onWindowPointerDown(event: PointerEvent) {
+      keyboardInput.current = false;
       if (event.button !== 2) return;
       rightPress = {
         x: event.clientX,
@@ -189,12 +237,15 @@ export function ContextMenuProvider({ children, host }: { children: ReactNode; h
         dispatchContextMenu(press.deferredEvent, press.initialTarget);
       }
     }
-    function onWindowPointerCancel() {
-      rightPress = null;
-    }
+    const onWindowPointerCancel = () => { rightPress = null; };
 
     function onContextMenu(event: MouseEvent) {
+      if (event.target instanceof Element && event.target.closest("[data-local-context-menu]")) return;
       event.preventDefault();
+      if (canvasGestureSurface(event.target) || canvasGestureSurface(rightPress?.initialTarget ?? null)) {
+        close();
+        return;
+      }
       if (rightPress?.moved || performance.now() - lastRightDragAt < 80) {
         close();
         return;
@@ -211,12 +262,15 @@ export function ContextMenuProvider({ children, host }: { children: ReactNode; h
       dispatchContextMenu(event, rightPress?.initialTarget ?? null);
     }
 
+    const onWindowKeyDown = () => { keyboardInput.current = true; };
+    window.addEventListener("keydown", onWindowKeyDown, true);
     window.addEventListener("pointerdown", onWindowPointerDown, true);
     window.addEventListener("pointermove", onWindowPointerMove, true);
     window.addEventListener("pointerup", onWindowPointerUp, true);
     window.addEventListener("pointercancel", onWindowPointerCancel, true);
     window.addEventListener("contextmenu", onContextMenu, true);
     return () => {
+      window.removeEventListener("keydown", onWindowKeyDown, true);
       window.removeEventListener("pointerdown", onWindowPointerDown, true);
       window.removeEventListener("pointermove", onWindowPointerMove, true);
       window.removeEventListener("pointerup", onWindowPointerUp, true);
@@ -228,42 +282,87 @@ export function ContextMenuProvider({ children, host }: { children: ReactNode; h
   useLayoutEffect(() => {
     const el = menuRef.current;
     if (!menu || !el) return;
+    const modalSource = menu.modalAnchor?.element;
     if (typeof el.showPopover === "function") {
       try {
-        if (!el.matches(":popover-open")) el.showPopover();
+        if (!el.matches(":popover-open")) el.showPopover(modalSource instanceof HTMLElement ? { source: modalSource } : undefined);
       } catch {
         /* ignore if detached or unsupported */
       }
     }
-    const margin = 8;
-    const vw = document.documentElement.clientWidth;
-    const vh = document.documentElement.clientHeight;
-    const rect = el.getBoundingClientRect();
-    const x = menu.x + rect.width > vw - margin
-      ? Math.max(margin, menu.x - rect.width)
-      : Math.max(margin, menu.x);
-    const y = menu.y + rect.height > vh - margin
-      ? Math.max(margin, menu.y - rect.height)
-      : Math.max(margin, menu.y);
-    el.style.left = `${Math.round(x)}px`;
-    el.style.top = `${Math.round(y)}px`;
+    const source = modalSource ?? menu.trigger ?? menu.source;
+    const stopTheme = observeOverlayTheme(source ?? el.ownerDocument.body, el);
+    const place = () => placeContextMenu(menu, el);
+    if (!el.contains(el.ownerDocument.activeElement)) el.focus({ preventScroll: true });
+    const placementSource = modalSource ?? menu.trigger;
+    if (!placementSource) {
+      place();
+      return stopTheme;
+    }
+    const stopPlacement = observeOverlayPlacement(placementSource, el, place);
+    return () => {
+      stopTheme();
+      stopPlacement();
+    };
   }, [menu]);
 
   useEffect(() => {
-    if (!menu) return;
+    if (!menu?.loadItems) return;
+    const controller = new AbortController();
+    const finish = (items: ContextMenuItem[]) => {
+      if (controller.signal.aborted) return;
+      setMenu(current => current === menu ? { ...menu, items, loadItems: undefined } : current);
+    };
+    void menu.loadItems(controller.signal).then(finish, () => finish(menu.items));
+    return () => controller.abort();
+  }, [menu]);
+
+  const activate = useCallback((item: ContextMenuItem, button?: HTMLButtonElement | null) => {
+    if (item.kind === 'separator' || item.disabled) return;
+    if (item.kind === 'submenu' && menu) {
+      const anchor = button?.getBoundingClientRect() ?? menuRef.current?.getBoundingClientRect();
+      open({ x: anchor?.right ?? menu.x, y: anchor?.top ?? menu.y, items: item.items,
+        heading: item.label, label: item.label, variant: menu.variant,
+        source: menu.modalAnchor?.element ?? menu.trigger ?? menu.source }, menu);
+    } else if (item.kind !== 'submenu') {
+      close();
+      if (menu?.modalAnchor && menu.restoreFocusOnSelect !== false) returnMenuFocus(menu);
+      item.onSelect();
+      if (menu && !menu.modalAnchor && menu.restoreFocusOnSelect !== false) returnMenuFocus(menu);
+    }
+  }, [menu, open, close]);
+
+  useEffect(() => {
+    if (!visible || !menu) return;
     const actionIndices = menu.items.flatMap((item, idx) =>
-      item.kind !== "separator" && item.kind !== "label" && !item.disabled ? [idx] : [],
+      item.kind !== "separator" && !item.disabled ? [idx] : [],
     );
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return;
+    const dismiss = () => {
+      if (menu.modalAnchor) returnMenuFocus(menu);
       close();
     };
-    const onWheel = () => close();
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && (menuRef.current?.contains(event.target) ||
+        event.type === 'pointerdown' && menu.trigger?.contains(event.target))) return;
+      dismiss();
+      if (event.type === 'pointerdown' && event.target instanceof Element) {
+        restoreFocusAfterPointerDismiss(event.target.ownerDocument, () => returnMenuFocus(menu), event.target);
+      }
+    };
+    const onWindowBlur = () => {
+      if (menu.variant === "page-actions" && document.activeElement instanceof HTMLIFrameElement) return;
+      dismiss();
+    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (document.activeElement === menuRef.current && event.key.startsWith("Arrow")) setKeyboardFocus(true);
+      if (event.key === "Tab" && menu.modalAnchor) {
+        // Resume the modal's tab order from the field that opened the menu.
+        dismiss();
+      } else if (event.key === "Escape" || event.key === "Tab") {
         event.preventDefault();
         event.stopPropagation();
-        close();
+        dismiss();
+        if (!menu.modalAnchor) returnMenuFocus(menu);
       } else if (event.key === "ArrowDown" && actionIndices.length) {
         event.preventDefault();
         setActiveIndex((curr) => {
@@ -276,79 +375,106 @@ export function ContextMenuProvider({ children, host }: { children: ReactNode; h
           const pos = actionIndices.indexOf(curr);
           return actionIndices[pos <= 0 ? actionIndices.length - 1 : pos - 1] ?? -1;
         });
-      } else if (event.key === "Enter" && activeIndex >= 0) {
+      } else if (event.key === 'ArrowLeft' && menu.parent) {
+        event.preventDefault();
+        invalidatePendingMenuActions();
+        setMenu(menu.parent);
+        setActiveIndex(-1);
+      } else if ((event.key === "Enter" || event.key === " " || event.key === 'ArrowRight') && activeIndex >= 0) {
         const item = menu.items[activeIndex];
-        if (item && item.kind !== "separator" && item.kind !== "label" && !item.disabled) {
+        if (item && item.kind !== "separator" && !item.disabled && (event.key !== 'ArrowRight' || item.kind === 'submenu')) {
           event.preventDefault();
-          close();
-          item.onSelect();
+          activate(item);
         }
       }
     };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("wheel", onWheel, true);
+    if (!menu.modalAnchor) {
+      document.addEventListener("pointerdown", closeOutside, true);
+      document.addEventListener("wheel", closeOutside, true);
+    }
     document.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("blur", close);
+    window.addEventListener("blur", onWindowBlur);
+    if (!menu.modalAnchor) window.addEventListener("resize", close);
     return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("wheel", onWheel, true);
+      document.removeEventListener("pointerdown", closeOutside, true);
+      document.removeEventListener("wheel", closeOutside, true);
       document.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("blur", close);
+      window.removeEventListener("blur", onWindowBlur);
+      window.removeEventListener("resize", close);
     };
-  }, [menu, activeIndex, close]);
+  }, [visible, menu, activeIndex, close, activate]);
 
-  const portalContainer =
-    menu && typeof document !== "undefined"
-      ? (Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]")).at(-1) ?? document.body)
-      : null;
+  useOverlayDismissal({
+    document: visible ? menu?.modalAnchor?.element.ownerDocument ?? null : null,
+    contains: target => Boolean(menuRef.current?.contains(target) || menu?.trigger?.contains(target)),
+    onDismiss: reason => {
+      if (menu && reason === "escape") returnMenuFocus(menu);
+      if (menu?.modalAnchor && reason === "outside") {
+        restoreFocusAfterPointerDismiss(menu.modalAnchor.element.ownerDocument, () => returnMenuFocus(menu));
+      }
+      close();
+    },
+  });
+
+  const source = visible && menu ? menu.modalAnchor?.element ?? menu.trigger ?? menu.source ?? document.activeElement : null;
+  const portalContainer = source ? overlayPortal(source, portal) : null;
 
   return (
-    <ContextMenuContext.Provider value={{ open, close, registerResolver }}>
+    <ContextMenuContext.Provider value={{ open, close, registerResolver, trigger: menu?.trigger }}>
       {children}
       {menu && portalContainer &&
         createPortal(
           <div
             ref={menuRef}
             popover="manual"
-            className="helpra-context-menu"
+            className={`design-context-menu helpra-context-menu helpra-anchored-overlay${menu.variant ? ' context-menu-' + menu.variant : ''}`}
             role="menu"
+            tabIndex={-1}
+            data-keyboard-focus={keyboardFocus ? "" : undefined}
+            aria-activedescendant={activeIndex >= 0 ? `${menuId}-${activeIndex}` : undefined}
             aria-label={menu.label ?? localized("Контекстное меню")}
+            aria-busy={Boolean(menu.loadItems) || undefined}
+            data-modal-portal={source?.closest("[data-modal-id]")?.getAttribute("data-modal-id") ?? undefined}
             data-testid="helpra-context-menu"
             data-canvas-overlay=""
             style={{ left: menu.x, top: menu.y }}
             onContextMenu={(event) => event.preventDefault()}
+            onPointerDown={() => setKeyboardFocus(false)}
           >
+            {menu.heading && <div className="helpra-context-menu__header" role="presentation">{menu.heading}</div>}
             {menu.items.map((item, idx) => {
               if (item.kind === "separator") {
-                return <div key={item.id} className="helpra-context-sep" role="separator" />;
+                return <div key={item.id} className="helpra-context-menu__separator" role="separator" />;
               }
-              if (item.kind === "label") {
-                return <div key={item.id} className="helpra-context-label">{item.text}</div>;
-              }
+              const radio = item.kind === "radio";
+              const leadingIcon = !radio && item.kind !== 'submenu' && item.checked ? "check" : item.icon;
               return (
-                <button
+                <Button variant="ghost" size="sm"
                   key={item.id}
+                  id={`${menuId}-${idx}`}
                   type="button"
-                  role="menuitem"
+                  role={radio ? "menuitemradio" : "menuitem"}
+                  tabIndex={-1}
+                  aria-checked={radio ? item.checked : undefined}
+                  aria-description={item.description}
+                  data-tooltip={item.description}
+                  data-tooltip-passive={item.description ? "" : undefined}
+                  aria-haspopup={item.kind === 'submenu' ? 'menu' : undefined}
                   disabled={item.disabled}
-                  className={`helpra-context-item ${item.danger ? "danger" : ""} ${idx === activeIndex ? "active" : ""}`}
+                  className={`helpra-context-menu__item ${item.danger ? "danger" : ""} ${idx === activeIndex ? "active" : ""} ${item.emphasized ? 'emphasized' : ''}`}
                   onPointerEnter={() => !item.disabled && setActiveIndex(idx)}
-                  onClick={() => {
-                    if (item.disabled) return;
-                    close();
-                    item.onSelect();
-                  }}
+                  onClick={event => activate(item, event.currentTarget)}
                 >
-                  <span className="helpra-context-item-icon" aria-hidden="true">
-                    {item.checked ? (
-                      <Icon name="check" size={14} />
-                    ) : item.icon ? (
-                      <Icon name={item.icon} size={14} />
-                    ) : null}
+                  <span className="design-context-item-icon helpra-context-item-icon" aria-hidden="true">
+                    {typeof leadingIcon === "string" ? <Icon name={leadingIcon} size={14} /> : leadingIcon}
                   </span>
-                  <span className="helpra-context-item-label">{item.label}</span>
-                  {item.shortcut && <kbd className="helpra-context-shortcut">{item.shortcut}</kbd>}
-                </button>
+                  <span className="helpra-context-menu__label helpra-context-item-label">{item.label}</span>
+                  {item.shortcut && <kbd className="helpra-context-menu__shortcut">{item.shortcut}</kbd>}
+                  {item.kind === 'submenu' && <Icon name="arrow" size={12} />}
+                  {radio && item.checked && (
+                    <span className="design-context-item-icon helpra-context-item-check" aria-hidden="true"><Icon name="check" size={14} /></span>
+                  )}
+                </Button>
               );
             })}
           </div>,

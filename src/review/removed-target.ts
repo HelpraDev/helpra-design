@@ -26,14 +26,18 @@ export async function provesNodeRemoval(evidence: ReviewEvidencePort, workingCop
     (target.instanceId === undefined || node.instanceId === target.instanceId);
   if (inspection.nodes.some(matches) || inspection.truncated !== false) return false;
 
-  const previous = await inspectAnchorRender(evidence, before, {
-    nodeId: target.nodeId, instanceId: target.instanceId, scroll: observed.scroll,
-  });
-  const originals = previous.nodes.filter(matches);
-  const original = originals.length === 1 ? originals[0] : undefined;
-  if (!original || original.instanceId !== target.instanceId) return false;
+  let original = observed.verifiedNodeRect;
+  if (!original) {
+    const previous = await inspectAnchorRender(evidence, before, {
+      nodeId: target.nodeId, instanceId: target.instanceId, scroll: observed.scroll,
+    });
+    const matchesBefore = previous.nodes.filter(matches);
+    const node = matchesBefore.length === 1 ? matchesBefore[0] : undefined;
+    if (!node || node.instanceId !== target.instanceId) return false;
+    original = node.rect;
+  }
 
-  return captureCoversRect(capture, original.rect) ||
+  return captureCoversRect(capture, original) ||
     (inspection.documentSize !== undefined &&
       captureCoversRect(capture, { x: 0, y: 0, ...inspection.documentSize }));
 }

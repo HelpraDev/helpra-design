@@ -1,12 +1,16 @@
-import { constants, renameSync } from 'node:fs';
-import { lstat, mkdir, open, opendir, readdir, realpath, rename, rm } from 'node:fs/promises';
+import { constants, renameSync, type BigIntStats, type Stats } from 'node:fs';
+import { lstat, mkdir, open, opendir, readdir, realpath, rename, rm, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { caseFold } from 'unicode-case-folding';
 import { randomUUID, createHash } from 'node:crypto';
+import type { RevisionFile } from '../contracts/project.js';
 import type { FileCache } from './file-cache.js';
 import type { ProjectFileAdmission, ProjectReadBudget } from '../contracts/project-read.types.js';
 import { DesignError, relativePathSchema } from '../contracts/common.js';
+import { liveTopologyConflict } from './live-topology-inventory.js';
+
+export const MAX_PROJECT_SOURCE_BYTES = 64 * 1024 * 1024;
 
 const PRIVATE_NAMES = /^(?:\.git|\.env(?:\..*)?|\.npmrc|\.netrc|\.ssh|\.aws|\.system|node_modules|credentials?(?:\..*)?|secrets?(?:\..*)?|id_rsa|id_ed25519)$/i;
 const PRIVATE_LABELS = /(?:^|[._-])(?:secrets?|credentials?|private[-_]?key)(?:[._-]|$)/i;
@@ -110,6 +114,20 @@ export async function resolveProjectPath(root: string, relative: string, options
   return current;
 }
 export function isMissing(error: unknown): boolean { return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'; }
+
+export async function entryStat(filename: string): Promise<Stats | undefined> {
+  try { return await lstat(filename); }
+  catch (error) { if (!isMissing(error)) throw error; }
+}
+
+export async function canonicalLocation(directory: string): Promise<string> {
+  try { return await realpath(directory); }
+  catch (error) {
+    const parent = path.dirname(directory);
+    if (!isMissing(error) || parent === directory) throw error;
+    return path.join(await canonicalLocation(parent), path.basename(directory));
+  }
+}
 export async function projectEntries(directory: string, budget?: ProjectReadBudget) {
   const entries = [];
   const names = new Set<string>();
@@ -122,8 +140,33 @@ export async function projectEntries(directory: string, budget?: ProjectReadBudg
   }
   return entries;
 }
-export async function readProjectBytes(root: string, relative: string, internal = false, expectedSize?: number, budget?: ProjectReadBudget, designSystemRoot?: string): Promise<Buffer> {
-  return readProjectFile(root, relative, { internal, expectedSize, budget, designSystemRoot }, bytes => bytes);
+export async function readProjectBytes(
+  root: string,
+  relative: string,
+  internal = false,
+  expectedSize?: number,
+  budget?: ProjectReadBudget,
+  designSystemRoot?: string,
+  memo?: { cache: FileCache; key: object | string; weight?: number | ((value: Buffer) => number); verify?: (bytes: Buffer) => void },
+  signal?: AbortSignal,
+  knownLiveMember?: boolean,
+): Promise<Buffer> {
+  return readProjectFile(
+    root,
+    relative,
+    {
+      internal,
+      expectedSize,
+      signal, knownLiveMember,
+      budget,
+      designSystemRoot,
+      ...(memo ? { memo: { cache: memo.cache, key: memo.key, ...(memo.weight !== undefined ? { weight: memo.weight } : {}) } } : {}),
+    },
+    bytes => {
+      memo?.verify?.(bytes);
+      return bytes;
+    },
+  );
 }
 
 async function validateFileLocation(root: string, relative: string, options: ResolveProjectPathOptions, requireCanonicalRoot?: boolean): Promise<{ filename: string; canonicalPath: string }> {
@@ -138,54 +181,159 @@ async function validateFileLocation(root: string, relative: string, options: Res
   return { filename: await resolveProjectPath(root, relative, options), canonicalPath };
 }
 
-export async function readProjectFile<T>(root: string, relative: string, options: ResolveProjectPathOptions & {
+function sameFileIdentity(left: BigIntStats, right: BigIntStats): boolean {
+  return left.dev === right.dev && left.ino === right.ino && left.mode === right.mode &&
+    left.size === right.size && left.mtimeNs === right.mtimeNs && left.ctimeNs === right.ctimeNs;
+}
+
+type FileVerificationOptions = ResolveProjectPathOptions & {
+  signal?: AbortSignal;
   expectedSize?: number;
+  maxBytes?: number;
   requireCanonicalRoot?: boolean;
+  onStat?: (filename: string, stat: BigIntStats | null) => void;
+};
+
+type ProjectFileOptions<T> = FileVerificationOptions & {
   fileAdmission?: ProjectFileAdmission;
+  admitBytes?: (size: number) => void;
+  knownLiveMember?: boolean;
   memo?: { cache: FileCache; key: object | string; weight?: number | ((value: T) => number) };
-}, derive: (bytes: Buffer) => T): Promise<T> {
-  const { internal = false, expectedSize, budget, designSystemRoot } = options;
+};
+
+export async function readProjectFile<T>(root: string, relative: string, options: ProjectFileOptions<T>, derive: (bytes: Buffer) => T): Promise<T> {
+  return readProjectFileHandle(root, relative, options, async (handle, size) => {
+    if (size === undefined) return handle.readFile(options.signal ? { signal: options.signal } : undefined);
+    const bytes = Buffer.alloc(size);
+    await readFileContents(handle, bytes, size, options);
+    return bytes;
+  }, derive).catch(async error => {
+    options.signal?.throwIfAborted();
+    if (!options.internal && options.knownLiveMember) {
+      if (isMissing(error)) {
+        // An ENOENT from realpath can also mean a dangling symlink replaced
+        // this member. Walk the path again before classifying it as an edit.
+        await resolveProjectPath(root, relative, options).catch(pathError => {
+          if (!isMissing(pathError)) throw pathError;
+        });
+        throw liveTopologyConflict(relative);
+      }
+      if (error instanceof DesignError && error.code === 'snapshot_unavailable') throw liveTopologyConflict(relative);
+      if (error instanceof Error && 'code' in error && error.code === 'ELOOP') {
+        throw new DesignError('symlink_escape', 'Source file became a symbolic link', { path: relative });
+      }
+    }
+    throw error;
+  });
+}
+
+export function digestProjectFile(root: string, relative: string,
+  options: FileVerificationOptions & ({ expectedSize: number } | { maxBytes: number }),
+  copyChunk?: (bytes: Buffer) => Promise<void>): Promise<{ hash: string; size: number }> {
+  return readProjectFileHandle(root, relative, options, async (handle, size) => {
+    if (size === undefined) throw new DesignError('snapshot_unavailable', 'Source size was not verified');
+    const hash = createHash('sha256');
+    const chunk = Buffer.alloc(Math.min(size, 64 * 1024));
+    await readFileContents(handle, chunk, size, options, bytes => {
+      hash.update(bytes);
+      return copyChunk?.(bytes);
+    });
+    return { hash: `sha256:${hash.digest('hex')}`, size };
+  }, member => member, true);
+}
+
+export async function verifyProjectFileDigest(root: string, relative: string, member: Readonly<RevisionFile>,
+  options: ResolveProjectPathOptions & { signal?: AbortSignal }, consume?: (chunk: Buffer) => Promise<void>): Promise<void> {
+  const unavailable = () => new DesignError('snapshot_unavailable', 'Revision member integrity check failed', { path: member.path });
+  if (member.size > MAX_PROJECT_SOURCE_BYTES) throw unavailable();
+  const { hash } = await digestProjectFile(root, relative, { ...options, expectedSize: member.size }, consume).catch(error => {
+    options.signal?.throwIfAborted();
+    if (error instanceof DesignError && error.code === 'resource_limit') throw error;
+    throw unavailable();
+  });
+  if (hash !== member.hash) throw unavailable();
+}
+
+async function readFileContents(handle: FileHandle, buffer: Buffer, size: number,
+  { budget, signal }: FileVerificationOptions, consume?: (chunk: Buffer) => void | Promise<void>): Promise<void> {
+  let offset = 0;
+  while (offset < size) {
+    budget?.check();
+    signal?.throwIfAborted();
+    const length = Math.min(size - offset, buffer.length, budget || signal ? 64 * 1024 : Infinity);
+    const { bytesRead } = await handle.read(buffer, consume ? 0 : offset, length, offset);
+    if (!bytesRead) throw new DesignError('snapshot_unavailable', 'Saved member was truncated');
+    if (consume) await consume(buffer.subarray(0, bytesRead));
+    offset += bytesRead;
+  }
+}
+
+async function readProjectFileHandle<Source, T>(root: string, relative: string, options: ProjectFileOptions<T>,
+  read: (handle: FileHandle, size?: number) => Promise<Source>, derive: (source: Source) => T, streamed = false): Promise<T> {
+  const { internal = false, expectedSize, maxBytes, budget, designSystemRoot, onStat, signal, admitBytes } = options;
+  signal?.throwIfAborted();
   const memo = budget ? undefined : options.memo;
   const location = memo || options.requireCanonicalRoot ? await validateFileLocation(root, relative, options, options.requireCanonicalRoot) : undefined;
   const filename = location?.filename ?? await resolveProjectPath(root, relative, options);
+  signal?.throwIfAborted();
   // Reject a FIFO swapped in after path/listing checks without waiting for a writer.
   const handle = await open(filename, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     const stat = await handle.stat({ bigint: true });
+    signal?.throwIfAborted();
     if (!stat.isFile()) throw new DesignError('forbidden_path', 'Only ordinary files can be read');
-    if (!memo && !internal && !budget && expectedSize === undefined) {
+    if (!streamed && !memo && !internal && !budget && !admitBytes && !options.knownLiveMember && expectedSize === undefined && maxBytes === undefined) {
       if (designSystemRoot && isDesignSystemPath(relative)) {
         const canonicalDsRoot = await validateCanonicalDirectory(designSystemRoot, { requireCanonical: true });
         const expected = path.join(canonicalDsRoot, relative.slice('design-system/'.length));
         if (await realpath(filename) !== expected) throw new DesignError('symlink_escape', 'Design system file location changed');
       }
-      return derive(await handle.readFile());
+      const source = await read(handle);
+      if (onStat) {
+        const after = await handle.stat({ bigint: true });
+        onStat(filename, sameFileIdentity(stat, after) ? after : null);
+      }
+      return derive(source);
     }
     // Recheck containment and the opened inode before allocating for a saved member.
     const expectedPath = location?.canonicalPath ?? await resolveTargetRoot(root, relative, options)
       .then(({ canonicalRoot, targetRelative }) => path.join(canonicalRoot, targetRelative));
     if (await realpath(filename) !== expectedPath) throw new DesignError('symlink_escape', 'Saved file location changed');
     const current = await lstat(filename, { bigint: true });
-    if (current.dev !== stat.dev || current.ino !== stat.ino) throw new DesignError('symlink_escape', 'Saved file was replaced');
-    const size = Number(stat.size);
-    budget?.file(size, options.fileAdmission);
-    if (!Number.isSafeInteger(size) || (expectedSize !== undefined && size !== expectedSize)) throw new DesignError('snapshot_unavailable', 'Saved member size changed');
-    const cached = memo?.cache.read<T>(filename, current, memo.key);
-    if (cached) return cached.value;
-    const bytes = Buffer.alloc(size);
-    let offset = 0;
-    while (offset < bytes.length) {
-      budget?.check();
-      const length = budget ? Math.min(bytes.length - offset, 64 * 1024) : bytes.length - offset;
-      const { bytesRead } = await handle.read(bytes, offset, length, offset);
-      if (!bytesRead) throw new DesignError('snapshot_unavailable', 'Saved member was truncated');
-      offset += bytesRead;
+    if (current.dev !== stat.dev || current.ino !== stat.ino) {
+      if (!internal && options.knownLiveMember && current.dev === stat.dev && current.isFile()) throw liveTopologyConflict(relative);
+      throw new DesignError('symlink_escape', 'Opened file was replaced', { path: relative });
     }
+    const size = Number(stat.size);
+    admitBytes?.(size);
+    if (maxBytes !== undefined && size > maxBytes) throw new DesignError('resource_limit', 'Project file exceeds its byte limit', { path: relative });
+    // Streaming only charges the entry and elapsed work. Callers bound the file size.
+    if (streamed) budget?.entries();
+    else budget?.file(size, options.fileAdmission);
+    if (!Number.isSafeInteger(size) || (expectedSize !== undefined && size !== expectedSize)) throw new DesignError('snapshot_unavailable', 'Saved member size changed');
+    // Require the opened FD fingerprint to match the path stat before accepting a cached value.
+    const cached = memo && sameFileIdentity(stat, current) ? memo.cache.read<T>(filename, current, memo.key) : undefined;
+    if (cached) {
+      signal?.throwIfAborted();
+      onStat?.(filename, current);
+      return cached.value;
+    }
+    const source = await read(handle, size);
     budget?.check();
     const after = await handle.stat({ bigint: true });
-    if (after.size !== stat.size) throw new DesignError('snapshot_unavailable', 'Saved member size changed');
-    const value = derive(bytes);
-    if (memo) memo.cache.write(filename, stat, after, memo.key, value, typeof memo.weight === 'function' ? memo.weight(value) : memo.weight);
+    const stable = sameFileIdentity(stat, after);
+    if (!stable) {
+      onStat?.(filename, null);
+      // Reject unstable reads (including same-size in-place rewrites) before deriving cached/internal/pinned data.
+      if (streamed || after.size !== stat.size || memo || internal || expectedSize !== undefined || maxBytes !== undefined) {
+        throw new DesignError('snapshot_unavailable', after.size !== stat.size ? 'Saved member size changed' : 'Saved member changed during read');
+      }
+    } else {
+      onStat?.(filename, after);
+    }
+    signal?.throwIfAborted();
+    const value = derive(source);
+    if (memo && stable) memo.cache.write(filename, stat, after, memo.key, value, typeof memo.weight === 'function' ? memo.weight(value) : memo.weight);
     return value;
   } finally { await handle.close(); }
 }
@@ -216,8 +364,8 @@ export async function atomicProjectWrite(root: string, relative: string, bytes: 
   const filename = await resolveProjectPath(root, relative, { internal, createParents: true });
   const temporary = `${filename}.${randomUUID()}.tmp`;
   const handle = await open(temporary, 'wx', 0o600);
-  try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
   try {
+    try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
     await resolveProjectPath(root, relative, { internal });
     if (check) {
       // Revocation and the guarded rename share one event-loop turn.
@@ -228,3 +376,10 @@ export async function atomicProjectWrite(root: string, relative: string, bytes: 
   } finally { await rm(temporary, { force: true }); }
 }
 export function jsonText(value: unknown): string { return `${JSON.stringify(value, null, 2)}\n`; }
+
+export async function syncDirectory(directory: string): Promise<void> {
+  // Node cannot open a directory handle for fsync on Windows.
+  if (process.platform === 'win32') return;
+  const handle = await open(directory, 'r');
+  try { await handle.sync(); } finally { await handle.close(); }
+}

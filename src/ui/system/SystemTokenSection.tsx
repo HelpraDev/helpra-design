@@ -1,3 +1,4 @@
+import { Details } from "@helpra/ui/primitives";
 import { localized } from "../localizedCopy.js";
 import type { CSSProperties } from "react";
 import type { SystemToken, SystemTokenGroup } from "./systemBrowser.types.js";
@@ -97,10 +98,9 @@ export function SystemTokenSection({
   return (
     <>
       {group.note && (
-        <details className="system-source-note">
-          <summary>{localized("Примечание из источника")}</summary>
+        <Details className="system-source-note" summary={localized("Примечание из источника")}>
           <p>{group.note}</p>
-        </details>
+        </Details>
       )}
       <div
         className="system-table-region"
@@ -132,10 +132,9 @@ export function SystemTokenSection({
                 <th scope="row">
                   <code>{token.name}</code>
                   {token.usage && (
-                    <details className="system-token-usage">
-                      <summary>{localized("Применение")}</summary>
+                    <Details className="system-token-usage" summary={localized("Применение")}>
                       <p>{token.usage}</p>
-                    </details>
+                    </Details>
                   )}
                 </th>
                 {(themed

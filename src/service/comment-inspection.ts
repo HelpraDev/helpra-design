@@ -11,10 +11,19 @@ import { buildUsageIndex } from '../system/usage-index.js';
 import type { InspectInput } from '../system/service.types.js';
 
 /** Only modules reachable from the observed entrypoint can establish the selected node's component. */
-export async function inspectCommentBoard(workspace: WorkspaceService, render: RenderRecord, location?: SnapshotSelectionLocation) {
+export async function inspectCommentBoard(workspace: WorkspaceService, render: RenderRecord,
+  options: { location?: SnapshotSelectionLocation; allowCurrent: boolean; signal?: AbortSignal }) {
   const { workingCopyId, projectId, contentRevision, artboardId } = render;
-  const reader = await workspace.openSnapshot(workingCopyId, contentRevision, { requireSaved: true });
-  const { artboard, manifest } = await readRenderSelection(reader, artboardId, location);
+  const { signal } = options;
+  const reader = await workspace.openSnapshot(workingCopyId, contentRevision, { requireSaved: true, signal }).catch(async (error: unknown) => {
+    if (!options.allowCurrent || !(error instanceof DesignError) || error.code !== 'snapshot_unavailable') throw error;
+    // A local render can precede its automatic checkpoint. Pin the current
+    // source and verify its selected files against the revision that was shown.
+    const current = await workspace.openSnapshot(workingCopyId, undefined, { readOnly: true, liveConflicts: true, signal });
+    if (current.record.contentRevision !== contentRevision) throw error;
+    return current;
+  });
+  const { artboard, manifest } = await readRenderSelection(reader, artboardId, options.location);
   if (manifest.projectId !== projectId) throw new DesignError('source_conflict', 'Render and snapshot project differ');
   const closure = await collectRenderClosure(reader, [artboard.entrypoint.path]);
   const files = Object.fromEntries([...closure].filter(([path]) => /\.(?:html?|[cm]?[jt]sx?|css|svg)$/i.test(path))

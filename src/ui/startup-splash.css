@@ -1,0 +1,41 @@
+.startup-content {
+  display: contents;
+}
+
+.startup-content[inert] {
+  visibility: hidden;
+}
+
+.startup-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  pointer-events: none;
+}
+
+.startup-splash[hidden] {
+  display: none;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .startup-splash {
+    transition: opacity var(--motion-slow), display var(--motion-slow) allow-discrete;
+  }
+
+  .startup-splash-brand {
+    animation: startup-splash-breathe 2400ms ease-in-out infinite;
+  }
+
+  .startup-splash[hidden] .startup-splash-brand {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes startup-splash-breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .66; transform: scale(.985); }
+}

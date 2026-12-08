@@ -5,12 +5,14 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  /* Paint behind the fade so only the grid and artboards become transparent. */
+  background: var(--bg);
 }
 .workspace {
   position: relative;
   flex: 1;
-  overflow: hidden;
-  background-color: var(--bg);
+  /* Native focus scrolling would move the scene independently of the camera. */
+  overflow: clip;
   touch-action: none;
 }
 .workspace.panning {
@@ -30,9 +32,11 @@
 }
 .artboard {
   position: absolute;
-  top: 0;
-  left: 0;
   isolation: isolate;
+}
+.artboard, .saved-drawing-overlay {
+  left: round(down, var(--artboard-x), 1px);
+  top: round(down, var(--artboard-y), 1px);
 }
 .artboard-label {
   display: flex;
@@ -59,10 +63,26 @@
   padding: 0;
   font-size: inherit;
   flex: 0 1 auto;
-  margin-right: auto;
+  min-height: 0;
+  line-height: inherit;
   min-width: 0;
   max-width: 100%;
   text-align: left;
+}
+.artboard-label > .frame-title:not(:has(+ .artboard-reference-badge)),
+.artboard-label > .artboard-reference-badge {
+  margin-inline-end: auto;
+}
+.artboard[data-compact="true"] :is(.artboard-reference-badge, .artboard-approval-chip[data-approval-status]),
+.artboard[data-tiny="true"] .artboard-approval-chip {
+  justify-content: center;
+  width: 2em;
+  height: 2em;
+  padding-inline: 0;
+}
+.artboard[data-compact="true"] :is(.artboard-reference-label, [data-approval-status] .artboard-approval-label),
+.artboard[data-tiny="true"] .artboard-approval-label {
+  display: none;
 }
 .artboard.active .artboard-label > .frame-title {
   color: var(--ink);
@@ -78,6 +98,7 @@
 .frame-action[aria-expanded="true"] {
   color: var(--text-copper-card);
 }
+.frame-action .helpra-icon-button__icon,
 .frame-action svg {
   width: 100%;
   height: 100%;
@@ -90,6 +111,10 @@
 .artboard[data-tiny="true"] .frame-action {
   display: none;
 }
+/* Preserve the label's alignment and truncation when its edit actions are hidden. */
+.artboard[data-play-mode] :is(.frame-action, .artboard-approval-chip:not([data-approval-status])) {
+  visibility: hidden;
+}
 .scene-group-label {
   position: absolute;
   color: var(--text-muted);
@@ -101,23 +126,72 @@
 .workspace[data-overview="true"] .scene-group-label {
   display: none;
 }
-.artboard-paper {
+.artboard-paper,
+.preview-host {
   position: relative;
-  overflow: hidden;
-  box-shadow: 0 0 0 1px var(--hairline), var(--shadow-float);
+  border-radius: var(--artboard-frame-radius, var(--radius-window));
 }
+.artboard-paper {
+  --preview-backdrop: var(--panel);
+  overflow: hidden;
+  box-shadow: var(--shadow-float);
+}
+.artboard-paper[data-artboard-background] { --preview-backdrop: transparent; }
 .artboard.active .artboard-paper {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid var(--text-copper);
   outline-offset: 0;
 }
 .preview-host {
-  position: relative;
-  overflow: hidden;
+  /* The iframe's inverse scale can leave layout overflow at detail zoom. */
+  overflow: clip;
 }
 .preview-host iframe {
   display: block;
   border: 0;
   max-width: none;
+}
+.artboard .preview-host iframe {
+  /* At detail zoom, the inverse transform cancels the camera scale on the
+     surface. Clip the rounded-up raster bounds to the original preview size. */
+  width: var(--artboard-preview-width);
+  height: var(--artboard-preview-height);
+  zoom: var(--artboard-render-zoom, 1);
+  scale: calc(1 / var(--artboard-render-zoom, 1));
+  transform-origin: top left;
+  /* Keep the live surface separate from the rounded paper during the reveal. */
+  filter: opacity(1);
+}
+.preview-stack[data-preview-backdrop] { position: relative; }
+.preview-stack[data-preview-backdrop]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--preview-backdrop);
+  pointer-events: none;
+}
+.preview-stack[data-preview-backdrop="revealing"]::before { opacity: 0; }
+/* A staged iframe must stay visibility:visible so Chromium can finish image decoding. */
+.preview-host[data-preview-layer="pending"] iframe,
+.preview-host[data-preview-layer="staging"] { opacity: 0; pointer-events: none; }
+.preview-host:is([data-preview-layer="staging"], [data-preview-layer="outgoing"]) { position: absolute; inset: 0; }
+.preview-host[data-preview-layer="outgoing"] { opacity: 0; }
+.preview-host[data-preview-layer] .preview-loading { background: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .preview-stack:is([data-preview-backdrop="revealing"], [data-cross-fade]) { isolation: isolate; }
+  /* The two opacities sum to one, even for transparent artboards. */
+  .preview-host[data-preview-entering] { mix-blend-mode: plus-lighter; }
+  .preview-host[data-preview-entering] { animation: artboard-preview-in 260ms cubic-bezier(.2, 0, 0, 1); }
+  .preview-host[data-preview-layer="outgoing"], .preview-stack[data-preview-backdrop="revealing"]::before {
+    animation: artboard-preview-out 260ms cubic-bezier(.2, 0, 0, 1);
+  }
+}
+@keyframes artboard-preview-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes artboard-preview-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 .preview-loading {
   position: absolute;
@@ -126,7 +200,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  background: rgba(29, 29, 29, 0.85);
+  background: var(--bg);
   color: var(--ink);
   font-size: 20px;
   pointer-events: none;
@@ -139,7 +213,7 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
-  background: var(--panel);
+  background: var(--preview-backdrop);
   color: var(--text-muted);
   padding: 0;
   overflow: hidden;
@@ -156,6 +230,7 @@
 .region-overlay {
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   cursor: crosshair;
   user-select: none;
   touch-action: none;
@@ -181,18 +256,35 @@
 }
 .zoom-control {
   position: absolute;
-  right: 16px;
-  top: 14px;
+  right: calc(var(--canvas-panel-offset, 0px) + var(--canvas-controls-inset));
+  top: var(--canvas-controls-top);
+  height: var(--canvas-controls-height);
   display: flex;
   align-items: center;
-  gap: 1px;
-  background: var(--float-bg);
-  border: 0;
   border-radius: var(--radius-menu);
   padding: 3px;
-  box-shadow: var(--shadow-lift);
   z-index: 12;
-  transition: right 160ms ease;
+  transition: right var(--motion-slow), background var(--motion-fast);
+}
+.zoom-design-actions {
+  display: flex;
+  flex: none;
+  inline-size: max-content;
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}
+.zoom-design-actions > .button { flex: none; }
+.zoom-design-actions > .button,
+.zoom-readout {
+  margin-inline-start: 1px;
+}
+.zoom-design-actions[inert] {
+  inline-size: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+.zoom-control:is(:hover, :has(.zoom-readout [aria-expanded="true"])) {
+  background: var(--canvas-toolbar-hover);
 }
 .zoom-control .button {
   min-height: 28px;
@@ -203,6 +295,10 @@
   min-width: 72px;
   font-size: 12px;
   gap: 6px;
+}
+@media (max-width: 420px) {
+  .editor-center { --canvas-zoom-clearance: 180px; }
+  .zoom-control > .button, .zoom-design-actions > .button { padding-inline: 5px; }
 }
 .zoom-menu {
   top: 100px;
@@ -231,31 +327,13 @@
   padding: 6px 4px;
   font-size: 12px;
 }
-.workspace-warning {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 8px 16px;
-  background: var(--badge-warning-bg);
-  color: var(--amber);
-  border-bottom: 0;
-  font-size: 11px;
-  z-index: 8;
-}
-.workspace-warning.error {
-  background: var(--badge-danger-bg);
-  color: var(--red);
-}
-.render-diagnostics {
-  position: absolute;
-  bottom: 70px;
-  left: 20px;
-  right: 20px;
-  pointer-events: none;
-}
-
+.frame-export-popover[popover]:not(:popover-open) { display: none; }
 .frame-export-popover {
   position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  transform-origin: top right;
   z-index: 35;
   display: flex;
   flex-direction: column;
@@ -266,7 +344,7 @@
   border-radius: var(--radius-menu);
   background: var(--overlay-bg);
   color: var(--ink);
-  box-shadow: var(--shadow-overlay);
+  box-shadow: var(--shadow-lift);
 }
 
 .frame-export-popover .button {
@@ -276,66 +354,11 @@
   padding: 5px 10px;
   font-size: 12px;
 }
-
-.fullscreen-play-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: grid;
-  grid-template-rows: 48px minmax(0, 1fr);
-  background: var(--bg);
-  color: var(--ink);
+.frame-export-popover .button[aria-disabled="true"] { cursor: wait; }
+@media (forced-colors: active) {
+  .frame-export-popover .button:focus-visible { outline: 1px solid Highlight; }
 }
 
-.fullscreen-play-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 14px;
-  background: var(--header-bg);
-  box-shadow: var(--shadow-panel-edge);
-}
-
-.fullscreen-play-meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.fullscreen-play-stage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: auto;
-  padding: 24px;
-}
-
-.fullscreen-play-frame {
-  position: relative;
-  flex: none;
-}
-
-.fullscreen-play-paper {
-  position: relative;
-  overflow: hidden;
-  background: var(--paper);
-  box-shadow: var(--shadow-overlay);
-}
-.workspace > .empty-state {
-  height: 100%;
-}
-@media (max-width: 780px) {
-  .zoom-control {
-    top: 12px;
-    right: 12px;
-  }
-  .render-diagnostics {
-    left: 12px;
-    right: 12px;
-  }
-}
 /* A released frame keeps its exact logical size; no raster stands in for the document. */
 .artboard-placeholder.dormant {
   cursor: default;
@@ -369,95 +392,4 @@
   font-size: 11px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
-}
-
-/* C02 Freehand drawing overlay & saved strokes */
-.saved-drawing-overlay {
-  position: absolute;
-  pointer-events: none;
-  overflow: visible;
-  z-index: 8;
-}
-.saved-drawing-overlay path {
-  pointer-events: stroke;
-  cursor: pointer;
-}
-.saved-drawing-overlay.resolved {
-  opacity: 0.45;
-}
-.pencil-surface {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  touch-action: none;
-  user-select: none;
-}
-.pencil-surface.drawing {
-  cursor: crosshair;
-}
-.pencil-surface.eraser {
-  cursor: cell;
-}
-.pencil-surface.composer-open {
-  pointer-events: none;
-}
-.pencil-draft-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  overflow: visible;
-}
-.drawing-composer {
-  position: absolute;
-  left: 50%;
-  bottom: 72px;
-  transform: translateX(-50%);
-  width: min(360px, calc(100vw - 32px));
-  padding: 12px 14px;
-  border-radius: var(--radius-card);
-  background: var(--overlay-bg);
-  box-shadow: var(--shadow-overlay);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  z-index: 25;
-}
-.drawing-composer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.drawing-composer-head h3 {
-  margin-inline-end: auto;
-  font-size: 13px;
-  font-weight: 600;
-}
-.drawing-composer-head button.button {
-  flex: none;
-  width: 28px;
-  min-height: 28px;
-  padding: 5px;
-}
-.drawing-composer-meta {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-.drawing-composer form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.drawing-snapshot {
-  display: grid;
-  gap: 6px;
-  justify-items: start;
-  color: var(--ink);
-}
-
-.drawing-snapshot img {
-  display: block;
-  max-width: 100%;
-  max-height: 150px;
-  border-radius: var(--radius-detail);
 }

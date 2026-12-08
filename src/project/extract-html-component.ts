@@ -1,3 +1,4 @@
+import { localComponentDirs } from '../contracts/project-component-dirs.js';
 import type { z } from 'zod';
 import { DesignError } from '../contracts/common.js';
 import type { extractHtmlComponentSchema, HtmlComponentPlan } from '../contracts/legacy-component.js';
@@ -12,7 +13,7 @@ export async function extractHtmlComponent(workspace: WorkspaceService, input: z
   const { workingCopyId, operationId, expectedRevision, selector, css, name } = input;
   const reader = await workspace.openSnapshot(workingCopyId, expectedRevision);
   const { manifest, topology } = await readSnapshotTopology(reader);
-  const dirs = manifest.componentDirs ?? [];
+  const dirs = localComponentDirs(manifest.componentDirs);
   const directory = manifest.defaultComponentDir ?? dirs[0] ?? 'project-components';
   const componentPath = `${directory}/${name}.fragment.html`;
   const stylesheetPath = css ? `${directory}/${name}.fragment.css` : undefined;
@@ -77,7 +78,7 @@ export async function extractHtmlComponent(workspace: WorkspaceService, input: z
   changes.push({ path: componentPath, content: fragment, expectedHash: null });
   if (stylesheetPath && css) changes.push({ path: stylesheetPath, content: css, expectedHash: null });
   if (!dirs.length) changes.push({ path: 'design.manifest.json', expectedHash: reader.members.get('design.manifest.json')?.hash ?? null,
-    content: descriptorText({ ...manifest, componentDirs: [directory], defaultComponentDir: directory }) });
+    content: descriptorText({ ...manifest, componentDirs: [...(manifest.componentDirs ?? []), directory], defaultComponentDir: directory }) });
   const result = await workspace.applyFiles({ workingCopyId, expectedRevision, operationId, changeScope: { kind: 'project' }, changes });
   return { ...plan, contentRevision: result.contentRevision, result };
 }

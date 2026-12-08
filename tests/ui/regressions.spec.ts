@@ -65,8 +65,8 @@ test("reply identity and region coordinates stay with their own target", async (
     page.getByLabel("Ответ в обсуждении", { exact: true }),
   ).toHaveValue("");
   await expect(
-    page.getByRole("button", { name: "Отправить ответ", exact: true }),
-  ).toBeDisabled();
+    page.locator(".canvas-thread-popup").getByRole("button", { name: "Сохранить", exact: true }),
+  ).toHaveCount(0);
   await page
     .getByLabel("Ответ в обсуждении", { exact: true })
     .fill("Reply to secondary");
@@ -74,7 +74,7 @@ test("reply identity and region coordinates stay with their own target", async (
     response.url().endsWith("/design_reply_comment"),
   );
   await page
-    .getByRole("button", { name: "Отправить ответ", exact: true })
+    .getByRole("button", { name: "Сохранить", exact: true })
     .click();
   const sent = (await reply).request().postDataJSON();
   expect(sent.threadId).toBe(threads[1]?.id);
@@ -88,7 +88,7 @@ test("reply identity and region coordinates stay with their own target", async (
   await frame
     .getByRole("button", { name: "Start your workspace", exact: true })
     .click();
-  await page.getByText("Параметры комментария", { exact: true }).click();
+  await page.getByRole("button", { name: "Новый комментарий", exact: true }).click();
   await expect(page.getByLabel("ID компонента", { exact: true })).toHaveValue(
     "component-button",
   );
@@ -115,7 +115,7 @@ test("reply identity and region coordinates stay with their own target", async (
   await page.mouse.down();
   await page.mouse.move(bounds.x + 300 * sx, bounds.y + 220 * sy, { steps: 6 });
   await page.mouse.up();
-  await page.getByText("Параметры комментария", { exact: true }).click();
+  await page.getByRole("button", { name: "Новый комментарий", exact: true }).click();
   await expect(
     page.getByRole("combobox", { name: "Область изменения", exact: true }),
   ).toHaveValue("artboard");

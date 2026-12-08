@@ -1,6 +1,7 @@
 import { test, expect } from './fixture.js';
 import { commentsSchema, threadSchema } from './comments.js';
 import { z } from 'zod';
+import type { Page } from '@playwright/test';
 
 test('comment gestures target disabled controls and cancel or save a drawn region', async ({ page, design }) => {
   const errors: string[] = [];
@@ -84,14 +85,12 @@ test('comment gestures target disabled controls and cancel or save a drawn regio
   await page.mouse.up();
   await textbox.fill('Проверить выделенную область');
   await expect(draft.getByRole('button', { name: 'Добавить комментарий' })).toBeEnabled();
-  // A rejected optimistic save restores the actual text and click for the next attempt.
+  // A rejected submission preserves the same draft for the next attempt.
   await page.route('**/api/operations/design_create_comment', route => route.fulfill({
     contentType: 'application/json', body: JSON.stringify({ ok: false, error: { code: 'invalid_input', message: 'Сохранение отклонено' } }),
   }), { times: 1 });
   await textbox.press('Enter');
-  const failure = page.getByRole('alert').filter({ hasText: 'Проверить выделенную область' });
-  await expect(failure).toBeVisible();
-  await failure.getByRole('button', { name: 'Вернуть в черновик' }).click();
+  await expect(draft.getByRole('alert')).toContainText('Сохранение отклонено');
   await expect(textbox).toHaveValue('Проверить выделенную область');
   // The initial save can take arbitrarily long. Keep the point visible until the durable response.
   let resume!: () => void;
@@ -101,7 +100,7 @@ test('comment gestures target disabled controls and cancel or save a drawn regio
   await textbox.press('Enter');
   try {
     await expect(page.getByRole('status', { name: 'Сохранение комментария' })).toBeVisible();
-    await expect(draft).toBeHidden();
+    await expect(draft).toBeVisible();
     expect((await list()).threads).toHaveLength(0);
   } finally { resume(); }
   expect(await (await save).json()).toMatchObject({ ok: true, data: { originalCapturePending: true } });
@@ -140,7 +139,7 @@ test('a comment rejected during Play can be restored and retried', async ({ page
   const submit = draft.getByRole('button', { name: 'Добавить комментарий', exact: true });
   const body = 'Сохранить черновик при переключении в просмотр';
   await textbox.fill(body);
-  await draft.getByText('Параметры комментария').click();
+  await draft.getByRole('button', { name: 'Новый комментарий', exact: true }).click();
   await capture.uncheck();
 
   let release = () => {};
@@ -168,13 +167,16 @@ test('a comment rejected during Play can be restored and retried', async ({ page
   await commentMode.click();
   await failure.getByRole('button', { name: 'Вернуть в черновик' }).click();
   await expect(textbox).toHaveValue(body);
-  await draft.getByText('Параметры комментария').click();
+  await draft.getByRole('button', { name: 'Новый комментарий', exact: true }).click();
   await expect(capture).not.toBeChecked();
 
   const retried = page.waitForResponse(isCommentPost);
   await submit.click();
   const saved = await retried;
-  expect(saved.request().postDataJSON()).toEqual(firstRequest.postDataJSON());
+  const original = firstRequest.postDataJSON();
+  const retry = saved.request().postDataJSON();
+  expect(retry).toEqual({ ...original, submissionId: expect.any(String) });
+  expect(retry.submissionId).not.toBe(original.submissionId);
   const { data: thread } = z.object({ ok: z.literal(true), data: threadSchema }).parse(await saved.json());
   await expect(page.locator(`.comment-pin[data-thread-id="${thread.id}"]`)).toBeVisible();
   await expect(failure).toHaveCount(0);
@@ -187,6 +189,8 @@ test('open tabs reconcile create, reply and delete without reloading frames or l
   const heavy: string[] = [];
   const errors: string[] = [];
   const artboardId = 'artboard-landing-desktop';
+  const deliveryStatus = (tab: Page) => tab.waitForResponse(response =>
+    response.request().method() === 'GET' && response.url().endsWith('/dispatches'));
   for (const tab of tabs) {
     tab.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     tab.on('pageerror', error => errors.push(error.message));
@@ -204,16 +208,23 @@ test('open tabs reconcile create, reply and delete without reloading frames or l
   const draft = page.locator(".canvas-comment-composer");
   await draft.getByRole("textbox").fill("Проверка синхронизации обсуждений");
   const saved = page.waitForResponse(response => response.url().endsWith("/design_create_comment"));
+  const creatorStatus = deliveryStatus(page);
   await draft.getByRole("button", { name: "Добавить комментарий", exact: true }).click();
   const { data: thread } = z.object({ ok: z.literal(true), data: threadSchema }).parse(await (await saved).json());
   for (const tab of tabs) {
     const pin = tab.locator(`.comment-pin[data-thread-id="${thread.id}"]`);
     await expect(pin).toBeVisible();
-    await pin.click();
   }
+  const otherStatus = deliveryStatus(other);
+  await other.locator(`.comment-pin[data-thread-id="${thread.id}"]`).click();
+  for (const response of await Promise.all([creatorStatus, otherStatus])) expect(response.ok()).toBe(true);
+
   const scope = { workingCopyId: design.workingCopyId, threadId: thread.id };
+  const replyStatuses = Promise.all(tabs.map(deliveryStatus));
   const reply = await design.client.operation('design_reply_comment', { ...scope, expectedThreadVersion: thread.threadVersion, body: 'Ответ во второй вкладке' }, threadSchema);
   for (const tab of tabs) await expect(tab.locator('.canvas-thread-popup')).toContainText('Ответ во второй вкладке');
+  // Delete after both tabs finish the delivery refresh triggered by the new reply.
+  for (const response of await replyStatuses) expect(response.ok()).toBe(true);
   await design.client.operation('design_delete_comment', { ...scope, expectedThreadVersion: reply.threadVersion }, z.object({ deleted: z.literal(true) }));
   for (const tab of tabs) {
     await expect(tab.locator(`.comment-pin[data-thread-id="${thread.id}"]`)).toHaveCount(0);

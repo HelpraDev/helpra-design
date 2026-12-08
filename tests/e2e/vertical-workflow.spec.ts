@@ -71,7 +71,7 @@ test('browser comment → MCP shared primary edit → all three canvases → vis
   expect(['component', 'variant']).toContain(thread.changeScope.kind);
   expect(thread.changeScope.componentId).toBe('component-button');
   expect(thread.originalCapture?.mode).toBe('scenario-replay');
-  await page.getByText('Контекст и проверка', { exact: true }).click();
+  await page.getByRole('button', { name: 'Контекст и проверка', exact: true }).click();
   await expect(page.getByText('Сохранённый снимок сценария', { exact: true })).toBeVisible();
   await expect(page.getByText('Интерактивное состояние вкладки не сохранено', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Все комментарии', exact: true }).click();
@@ -143,7 +143,7 @@ test('browser comment → MCP shared primary edit → all three canvases → vis
     await page.getByRole('button', { name: 'Все комментарии', exact: true }).click();
     await page.getByRole('button', { name: new RegExp(body.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click();
     await page.getByRole('button', { name: 'Закрыть панель', exact: true }).click();
-    await page.getByText('Контекст и проверка', { exact: true }).click();
+    await page.getByRole('button', { name: 'Контекст и проверка', exact: true }).click();
     await expect(page.getByText(/^Проверка и изменения$/i)).toBeVisible();
     await expect(page.getByText('schemas', { exact: true })).toBeVisible();
     await saveEvidence(testInfo, 'addressed-review.png', await page.screenshot(), { contentRevision: applied.contentRevision, validationId: validation.id, threadId: thread.id });

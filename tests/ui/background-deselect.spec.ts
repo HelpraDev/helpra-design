@@ -60,7 +60,7 @@ test("blank canvas click clears frame and DOM selection while pan, wheel, space 
   await expect(draft).toBeVisible();
   await draft.fill("Неотправленный черновик");
   const composer = page.locator(".canvas-comment-composer");
-  await composer.getByText("Параметры комментария", { exact: true }).click();
+  await composer.getByRole("button", { name: "Новый комментарий", exact: true }).click();
   const originalTarget = await composer.locator(".comment-target").innerText();
   expect(originalTarget).toContain("hero-primary-control");
   await page.mouse.click(blank.x, blank.y);

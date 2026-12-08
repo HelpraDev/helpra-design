@@ -39,7 +39,7 @@ export async function validateAddressedEvidence(workspace: WorkspaceService, evi
   const unknown = report.usageCoverage.unknown.length > 0;
   if ((!capturesComplete || unknown) && !(input.limitations?.length)) throw new DesignError('validation_incomplete', 'Missing capture or unknown usage coverage must remain explicit');
   if (!capturesComplete && !incomplete.some((check) => check.name === 'visual' && check.diagnostics.some((diagnostic) => diagnostic.code === 'capture_unavailable' || diagnostic.code === 'visual_validation_unavailable'))) throw new DesignError('validation_incomplete', 'Missing visual evidence needs a persisted unavailable result');
-  await workspace.ensureSnapshot(input.workingCopyId, input.contentRevision);
+  await workspace.ensureSnapshot(input.workingCopyId, input.contentRevision, { transient: true });
   return { threadVersion: thread.threadVersion, contentRevision: input.contentRevision, validationId: input.validationId, captureIds: ids, summary: input.summary, limitations, complete: incomplete.length === 0 && capturesComplete && !unknown && missingCanvases.length === 0 };
 }
 

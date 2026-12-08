@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { build as bundle } from 'vite';
 import type { z } from 'zod';
 import { DesignError } from '../contracts/common.js';
 import type { dsLifecycleSchemas } from '../contracts/design-system-lifecycle.js';
@@ -38,7 +37,8 @@ async function componentBundle(files: DesignSystemFiles, component: Component): 
       if (tag) sample.append(document.createElement(tag));
     }
   `;
-  const result = await bundle({
+  const { build } = await import('vite');
+  const result = await build({
     configFile: false, publicDir: false, envDir: false, envPrefix: [], logLevel: 'silent',
     esbuild: false,
     build: { write: false, minify: false, target: 'es2022', rolldownOptions: {

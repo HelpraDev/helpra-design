@@ -1,0 +1,61 @@
+.dialog.demo-notice {
+  width: min(640px, calc(100vw - 24px));
+  max-width: none;
+  background: var(--float-bg);
+}
+
+.demo-notice > .helpra-modal__header {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.demo-notice .helpra-modal__close { display: none; }
+
+.demo-notice-content {
+  display: grid;
+  gap: 14px;
+  padding: clamp(16px, 4vw, 24px);
+}
+
+.demo-notice-top,
+.demo-notice-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+
+.demo-notice-top {
+  justify-content: space-between;
+}
+
+.demo-notice h2 {
+  margin: 0;
+  font-size: clamp(20px, 4vw, 24px);
+  line-height: 1.2;
+}
+
+.demo-notice h2:focus {
+  outline: none;
+}
+
+.demo-notice p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.demo-notice-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.demo-notice-actions a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.demo-notice-actions a:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 2px;
+}

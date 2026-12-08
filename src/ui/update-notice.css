@@ -1,0 +1,137 @@
+:root { --update-notice-panel-width: 320px; }
+
+.update-progress {
+  position: fixed;
+  inset: auto 20px 20px auto;
+  max-width: calc(100vw - 40px);
+  z-index: 55;
+  border: 0;
+  box-shadow: var(--shadow-modal);
+}
+
+.update-layer {
+  order: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin: 0 4px 4px 0;
+  max-width: calc(100% - 4px);
+}
+
+.toast-stack:has(.update-toast[data-exiting]) .update-layer { display: none; }
+
+.update-pill,
+.update-popover,
+.update-progress {
+  color: var(--ink);
+}
+
+.update-popover { border: 0; box-shadow: var(--shadow-overlay); }
+
+.update-popover,
+.update-progress {
+  background: var(--panel);
+  border-radius: var(--radius-card);
+  padding: var(--space-3) var(--space-4);
+}
+
+.toast-card.update-toast,
+.update-popover {
+  width: min(var(--update-notice-panel-width), 100%);
+}
+
+.update-toast {
+  order: 2;
+  display: block;
+  padding: var(--space-3) var(--space-4);
+}
+
+.update-toast-heading,
+.update-pill,
+.update-progress > .helpra-modal__body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.update-toast-heading strong { flex: 1; font-size: 13px; }
+.update-version { color: var(--text-muted); font-weight: 500; white-space: nowrap; }
+.update-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--copper); }
+
+.update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.update-pill {
+  border-radius: 999px;
+  padding: 3px;
+  gap: 0;
+}
+
+.update-pill .button {
+  border-radius: inherit;
+  min-height: 30px;
+}
+
+.update-pill .update-pill-action { padding: 5px 8px 5px 10px; }
+.update-close.button { min-height: 28px; width: 28px; padding: 3px; color: var(--text-muted); }
+.update-close.button svg { width: 13px; height: 13px; }
+.update-pill .update-close { opacity: 0; pointer-events: none; transition: opacity var(--motion-fast); }
+.update-pill:is(:hover, :focus-within) .update-close { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .update-pill .update-close { opacity: 1; pointer-events: auto; } }
+
+.update-versions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: 12px; }
+.update-message { margin: var(--space-2) 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+.update-feedback { margin: 0; font-size: 12px; }
+.update-progress { margin: 0; font-size: 13px; flex-direction: row-reverse; gap: var(--space-2); align-items: center; }
+.helpra-modal-backdrop:has(> .update-progress) { --modal-scrim: transparent; }
+.update-progress h2 { font-size: inherit; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .update-pill { animation: update-notice-enter var(--motion-base); }
+  @keyframes update-notice-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+}
+
+@media (max-height: 260px) {
+  .update-toast[data-update-mode="kubernetes"] { padding-block: var(--space-2); }
+  .update-toast[data-update-mode="kubernetes"] > .helpra-toast__copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+  .update-toast[data-update-mode="kubernetes"] .update-toast-heading { grid-column: 1 / -1; }
+  .update-toast[data-update-mode="kubernetes"] :is(.update-message, .update-actions) { margin: 0; }
+
+  /* Beside the pill, the details stay below the canvas controls in short windows. */
+  .update-layer:has(> .update-popover[role="region"]) {
+    flex-direction: row;
+    align-items: flex-end;
+  }
+  .update-layer > .update-popover[role="region"] {
+    max-block-size: 40px;
+    padding-block: var(--space-1);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .update-layer > .update-pill { flex-shrink: 0; }
+}
+
+@media (min-width: 640px) and (min-height: 200px) and (max-height: 260px) {
+  /* Wrap the tools alongside the toast so the upper canvas controls remain accessible. */
+  :root:has(.update-toast[data-update-mode="kubernetes"]) .editor-center {
+    --canvas-toolbar-inset: 16px;
+    --canvas-toolbar-lift: 0px;
+  }
+  :root:has(.update-toast[data-update-mode="kubernetes"]) .editor-toolbar {
+    left: var(--space-3);
+    max-width: calc(100% - var(--update-notice-panel-width) - 20px - 2 * var(--space-3));
+    transform: none;
+  }
+  :root:has(.update-toast[data-update-mode="kubernetes"]) .editor-tools { padding-inline: 2px; }
+  :root:has(.update-toast[data-update-mode="kubernetes"]) .editor-tools .button { width: 30px; }
+}

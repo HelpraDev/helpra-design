@@ -5,7 +5,7 @@ import { workspaceScreenCss } from './screen-workspace-styles.js';
 
 const colors = [
   'page-bg', 'window', 'card-bg', 'card-in', 'field-bg', 'ink', 'text-muted',
-  'button-secondary-bg', 'works-primary-bg', 'works-primary-ink', 'focus-ring',
+  'button-secondary-bg', 'works-primary-bg', 'works-primary-ink', 'focus-ring', 'field-focus-ring',
   'button-hover-overlay', 'button-active-overlay', 'status-neutral-bg', 'status-success-bg',
   'status-warning-bg', 'status-danger-bg',
   ...screenPaletteDomainColors,
@@ -82,8 +82,15 @@ export const baseScreenPaletteCssTemplate = `
 .hd-screen-button--secondary{background:var(--hd-screen-button-secondary-bg);color:var(--hd-screen-ink)}
 .hd-screen-button:hover{background-image:linear-gradient(var(--hd-screen-button-hover-overlay),var(--hd-screen-button-hover-overlay))}
 .hd-screen-button:active{background-image:linear-gradient(var(--hd-screen-button-active-overlay),var(--hd-screen-button-active-overlay))}
-:is(.hd-screen-button,.hd-screen-field input,.hd-screen-field textarea):focus-visible{
+.hd-screen-button:focus-visible{
   outline:${ref('size.focus-ring-width')} solid var(--hd-screen-focus-ring);outline-offset:${ref('size.focus-ring-offset')};
+}
+.hd-screen-field :is(input,textarea):focus-visible{
+  box-shadow:inset 0 0 0 ${ref('size.focus-ring-width')} var(--hd-screen-field-focus-ring);
+  outline:${ref('size.focus-ring-width')} solid transparent;outline-offset:calc(0px - ${ref('size.focus-ring-width')});
+}
+@media(forced-colors:active){
+  .hd-screen-field :is(input,textarea):focus-visible{outline-color:Highlight}
 }
 @media(max-width:600px){
   .hd-screen-columns{grid-template-columns:minmax(0,1fr)}

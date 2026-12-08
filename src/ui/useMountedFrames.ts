@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type RefObject } from "react";
-import type { Camera } from "./camera.js";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { Rect } from '../contracts/common.js';
+import type { CameraStore } from "./cameraStore.js";
 import type { FrameRender } from "./canvas-render-state.js";
-import { sameIds, selectMountedFrames, visibleWorkspace, type MountCandidate } from "./frameMounting.js";
+import { sameIds, selectMountedFrames, visibleWorkspace } from "./frameMounting.js";
+import type { SceneFrame } from './scene.js';
 
 interface Input {
   surface: RefObject<HTMLDivElement | null>;
   records: ReadonlyMap<string, FrameRender>;
-  sceneKey: string;
-  camera: Camera;
+  frames: readonly SceneFrame[];
+  cameraStore: CameraStore;
   /** Selected frame, pan-owning frame, comment draft and open discussion owners. */
   pinned: readonly (string | undefined)[];
 }
@@ -44,7 +46,7 @@ function useFocusedFrame(surface: RefObject<HTMLDivElement | null>) {
 }
 
 /** Keeps live iframes only for visible, buffered or pinned frames. */
-export function useMountedFrames({ surface, records, sceneKey, camera, pinned }: Input) {
+export function useMountedFrames({ surface, records, frames, cameraStore, pinned }: Input) {
   const focused = useFocusedFrame(surface);
   const pinnedKey = JSON.stringify([...pinned, focused].filter(Boolean).toSorted());
   const pinnedIds = useMemo(() => new Set<string>(JSON.parse(pinnedKey) as string[]), [pinnedKey]);
@@ -56,35 +58,49 @@ export function useMountedFrames({ surface, records, sceneKey, camera, pinned }:
     },
     [records],
   );
-  const measure = useCallback(() => {
+  const [bounds, setBounds] = useState<Rect>();
+  useLayoutEffect(() => {
     const element = surface.current;
     if (!element) return;
-    const bounds = element.getBoundingClientRect();
-    const viewport = visibleWorkspace(bounds, innerWidth, innerHeight);
-    // Batch layout reads before the state write.
-    const frames: MountCandidate[] = [];
-    for (const article of element.querySelectorAll<HTMLElement>("article.artboard[data-artboard-id]")) {
-      const id = article.dataset.artboardId;
-      if (id) frames.push({ id, rect: article.getBoundingClientRect(), ready: isReady(id) });
-    }
-    setMounted((previous) => {
-      const next = selectMountedFrames({ frames, viewport, pinned: pinnedIds, mounted: previous });
-      return sameIds(previous, next) ? previous : next;
-    });
-  }, [surface, isReady, pinnedIds]);
-
-  useLayoutEffect(measure, [measure, camera.x, camera.y, camera.zoom, sceneKey]);
-  useEffect(() => {
-    const element = surface.current;
-    if (!element) return;
+    const measure = () => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      setBounds(previous => previous?.x === x && previous.y === y && previous.width === width && previous.height === height
+        ? previous : { x, y, width, height });
+    };
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    window.addEventListener("resize", measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
+    window.addEventListener('resize', measure);
+    measure();
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
+  }, [surface]);
+
+  const frameUpdate = useRef(0);
+  useLayoutEffect(() => {
+    if (!bounds || !frames.length) { setMounted(previous => previous.size ? new Set() : previous); return; }
+    const viewport = visibleWorkspace(bounds, innerWidth, innerHeight);
+    const compute = () => {
+      frameUpdate.current = 0;
+      const { x, y, zoom } = cameraStore.get();
+      const candidates = frames.map(({ artboard, position }) => ({ id: artboard.id, ready: isReady(artboard.id), rect: {
+        x: bounds.x + x + position.x * zoom, y: bounds.y + y + position.y * zoom,
+        width: artboard.viewport.width * zoom, height: artboard.viewport.height * zoom,
+      } }));
+      setMounted(previous => {
+        const next = selectMountedFrames({ frames: candidates, viewport, pinned: pinnedIds, mounted: previous });
+        return sameIds(previous, next) ? previous : next;
+      });
     };
-  }, [surface, measure]);
+    const schedule = () => {
+      if (!frameUpdate.current) frameUpdate.current = requestAnimationFrame(compute);
+    };
+    schedule();
+    const unsubscribe = cameraStore.subscribe(schedule);
+    return () => {
+      unsubscribe();
+      cancelAnimationFrame(frameUpdate.current);
+      frameUpdate.current = 0;
+    };
+  }, [bounds, frames, cameraStore, pinnedIds, isReady]);
   // A pinned frame mounts as soon as its render is available, before the next measurement.
   return useCallback((id: string) => mounted.has(id) || (pinnedIds.has(id) && isReady(id)), [mounted, pinnedIds, isReady]);
 }

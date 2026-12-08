@@ -1,6 +1,6 @@
 import { mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { DesignError, relativePathSchema, jsonValueSchema, type Diagnostic, type JsonValue } from '../contracts/common.js';
+import { DesignError, jsonValueSchema, type Diagnostic, type JsonValue } from '../contracts/common.js';
 import { injectPreviewHead } from './html-head.js';
 import { emitStaticOutput, staticAssetFiles } from './static-build.js';
 import { runtimeScript } from './runtime.js';
@@ -10,20 +10,20 @@ import { tokenCssName } from '../system/token-values.js';
 import { expandHtmlFragments } from '../project/html-fragments.js';
 import { inputReferences } from './input-references.js';
 import { assertAssetClosure } from './asset-safety.js';
-import { contained, isForbiddenSourcePath, validateCanonicalDirectory } from '../project/paths.js';
+import { contained, validateCanonicalDirectory } from '../project/paths.js';
+import { permittedFile, previewBuildsRoot } from './preview-build-paths.js';
+import { renderIdPattern } from './render-keys.js';
 import type { ViteBuildParams } from './vite-build.js';
 import type { BuildInput, BuiltOutput } from './build.types.js';
 
-export function permittedFile(file: string): boolean {
- return relativePathSchema.safeParse(file).success && !isForbiddenSourcePath(file);
-}
 const scriptJson = (value: unknown): string => JSON.stringify(value).replaceAll('<', '\\u003c');
 async function outputFiles(root: string, prefix = ''): Promise<string[]> {
  const entries = await readdir(path.join(root, prefix), { withFileTypes: true });
  return (await Promise.all(entries.map((entry) => entry.isDirectory() ? outputFiles(root, `${prefix}${entry.name}/`) : [`${prefix}${entry.name}`]))).flat();
 }
 
-export async function buildPreview(input: BuildInput, runBuild: (params: ViteBuildParams) => Promise<void> = async (params) => (await import('./vite-build.js')).executeViteBuild(params)): Promise<BuiltOutput> {
+export async function buildPreview(input: BuildInput, runBuild: (params: ViteBuildParams) => Promise<void> = async (params) => (await import('./vite-build.js')).executeViteBuild(params), signal?: AbortSignal): Promise<BuiltOutput> {
+ signal?.throwIfAborted();
  const { record, artboard } = input;
  let inputs = input.inputs;
  const entry = artboard.entrypoint.path;
@@ -39,12 +39,10 @@ export async function buildPreview(input: BuildInput, runBuild: (params: ViteBui
   });
   inputs = new Map(inputs).set(entry, Buffer.from(expanded));
  }
- if (!/^render-[a-f0-9-]{36}$/.test(record.renderId)) throw new DesignError('invalid_input', 'Invalid build identity');
- await mkdir(input.stateDir, { recursive: true });
- const buildsRoot = path.join(await realpath(input.stateDir), 'builds');
- await mkdir(buildsRoot, { recursive: true });
- await validateCanonicalDirectory(buildsRoot, { requireCanonical: true });
- const buildRoot = path.join(buildsRoot, record.renderId);
+ const buildId = input.stagingId ?? record.renderId;
+ if (!renderIdPattern.test(record.renderId) || !renderIdPattern.test(buildId)) throw new DesignError('invalid_input', 'Invalid build identity');
+ const buildsRoot = await previewBuildsRoot(input.stateDir, true);
+ const buildRoot = path.join(buildsRoot, buildId);
  const inputRoot = path.join(buildRoot, 'input');
  const outDir = path.join(buildRoot, 'output');
  // Exclusive ownership precedes cleanup: existing previews or active jobs are never ours.
@@ -60,7 +58,7 @@ export async function buildPreview(input: BuildInput, runBuild: (params: ViteBui
    await mkdir(inputRoot);
    for (const [file, bytes] of inputs) {
     await mkdir(path.dirname(path.join(inputRoot, file)), { recursive: true });
-    await writeFile(path.join(inputRoot, file), bytes);
+    await writeFile(path.join(inputRoot, file), bytes, { signal });
    }
   }
   const sources = sourceMap(input.inputs);
@@ -105,14 +103,17 @@ export async function buildPreview(input: BuildInput, runBuild: (params: ViteBui
   const sdk = `<script data-helpra-sdk>${runtimeScript({ ...navigation, renderId: record.renderId, channelId: record.channelId, controlOrigin: input.controlOrigin, scenario: record.scenario, sources, tokenPaths: input.tokenPaths })}</script>`;
   const document = injectPreviewHead(html, sdk + init);
   if (staticFiles) {
-   await emitStaticOutput(outDir, staticFiles, entryFile, document, inputs);
+   await emitStaticOutput(outDir, staticFiles, entryFile, document, inputs, signal);
+   signal?.throwIfAborted();
    complete = true;
    return { ...navigation, root: outDir, files: staticFiles, entryFile, sources, tokenPaths: input.tokenPaths, diagnostics };
   }
   await writeFile(path.join(inputRoot, entryFile), document);
   const canonicalDesignSystemRoot = input.designSystemRoot ? await validateCanonicalDirectory(input.designSystemRoot) : undefined;
   await runBuild({ inputRoot, outDir, entryFile, inputKeys: [...inputs.keys()], componentDirs: input.componentDirs, importSpecifier: input.importSpecifier, designSystemRoot: canonicalDesignSystemRoot });
+  signal?.throwIfAborted();
   const files = await outputFiles(outDir);
+  signal?.throwIfAborted();
   complete = true;
   return { ...navigation, root: outDir, files, entryFile, sources, tokenPaths: input.tokenPaths, diagnostics };
  } finally { await rm(complete ? inputRoot : buildRoot, { recursive: true, force: true }); }

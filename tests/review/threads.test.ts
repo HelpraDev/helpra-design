@@ -3,6 +3,7 @@ import { DesignError } from '../../src/contracts/common.js';
 import { cp, mkdtemp, readFile, rm, symlink, mkdir, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { acquireSourceLock } from '../../src/project/locks.js';
 import { createReviewService } from '../../src/review/index.js';
 import { setup, nextRevision, node, type Fixture, addressedInput } from './fixture.js';
 
@@ -17,7 +18,7 @@ describe('durable review threads', () => {
     f.renders.get('render_before')!.status = 'stale';
     const thread = await f.service.createThread(f.input, 'human');
     f.reports.get('validation_one')!.createdAt = new Date(Date.parse(thread.createdAt) + 1).toISOString();
-    expect(thread.observed).toEqual(f.input.observed);
+    expect(thread.observed).toEqual({ ...f.input.observed, verifiedNodeRect: node('button_one').rect });
     expect(thread.warnings?.[0]?.code).toBe('original_capture_unavailable');
     expect(thread.messages[0]?.author).toBe('human');
     expect(f.snapshots.has(f.input.observed.contentRevision)).toBe(true);
@@ -52,6 +53,22 @@ describe('durable review threads', () => {
       });
     }
     expect(created.slice(0, 2).map(thread => thread.target.instanceId)).toEqual(['row_one', 'row_one']);
+  });
+
+  it('projects a live iframe click into the verified node even when layout metrics differ', async () => {
+    const canonical = node('button_one', 'row_one');
+    f.setNodes([canonical]);
+    const target = { ...f.input.target, rect: { x: 15, y: 24, width: 120, height: 36 },
+      hints: { relativePoint: { x: 105, y: 42 } } };
+    const input = { ...f.input, target, observed: { ...f.input.observed, scroll: { x: 0, y: 0 } } };
+    await expect(f.service.createThread(input, 'human')).rejects.toMatchObject({ code: 'invalid_input' });
+    const thread = await f.service.createThread({ ...input, liveNodeGeometry: true }, 'human');
+    expect(thread.target).toMatchObject({ rect: canonical.rect, hints: { relativePoint: { x: 85, y: 40 } } });
+
+    await expect(f.service.createThread({ ...input, liveNodeGeometry: true,
+      target: { ...target, hints: { relativePoint: { x: 136, y: 42 } } } }, 'human')).rejects.toMatchObject({ code: 'invalid_input' });
+    f.setNodes([canonical, { ...canonical, id: 'duplicate-button' }]);
+    await expect(f.service.createThread({ ...input, liveNodeGeometry: true }, 'human')).rejects.toMatchObject({ code: 'invalid_input' });
   });
 
   it('rejects new pins outside the viewport, node, region or replayed document while reading old threads', async () => {
@@ -223,6 +240,38 @@ describe('durable review threads', () => {
     await expect(f.service.setThreadStatus({ workingCopyId: 'wc_one', threadId: thread.id, expectedThreadVersion: replied.threadVersion, status: 'resolved' }, 'agent')).rejects.toMatchObject({ code: 'forbidden' });
   });
 
+  it.each([
+    { member: { pageId: 'page_one' }, outside: { pageId: 'page_other' } },
+    { member: { canvasId: 'canvas_one' }, outside: { canvasId: 'canvas_other' } },
+  ])('checks revision and membership independently when resolving in $member', async ({ member, outside }) => {
+    const { workingCopyId, observed } = f.input;
+    const thread = await f.service.createThread(f.input, 'human');
+    const input = { workingCopyId, threadId: thread.id, expectedThreadVersion: thread.threadVersion, status: 'resolved' as const };
+    f.setRevision(nextRevision);
+    await expect(f.service.setThreadStatus({ ...input, scope: { ...member, expectedRevision: observed.contentRevision } }, 'human'))
+      .rejects.toMatchObject({ code: 'source_conflict', details: { currentRevision: nextRevision } });
+    await expect(f.service.setThreadStatus({ ...input, scope: { ...outside, expectedRevision: nextRevision } }, 'human'))
+      .rejects.toMatchObject({ code: 'source_conflict' });
+    expect(await f.service.getThread(workingCopyId, thread.id)).toEqual(thread);
+    await expect(f.service.setThreadStatus({ ...input, scope: { ...member, expectedRevision: nextRevision } }, 'human'))
+      .resolves.toMatchObject({ status: 'resolved', threadVersion: thread.threadVersion + 1 });
+  });
+
+  it('keeps a scoped resolution out of a concurrent source write', async () => {
+    const { workingCopyId, observed } = f.input;
+    const thread = await f.service.createThread(f.input, 'human');
+    const release = await acquireSourceLock(f.root);
+    try {
+      await expect(f.service.setThreadStatus({
+        workingCopyId, threadId: thread.id, expectedThreadVersion: thread.threadVersion, status: 'resolved',
+        scope: { pageId: 'page_one', expectedRevision: observed.contentRevision },
+      }, 'human')).rejects.toMatchObject({ code: 'writer_busy' });
+      expect(await f.service.getThread(workingCopyId, thread.id)).toEqual(thread);
+    } finally {
+      await release();
+    }
+  });
+
   it('bounds project scans per operation while preserving source and attachment checks', async () => {
     const project = vi.spyOn(f.workspace, 'getProject');
     const published = createReviewService(f.workspace, { evidence: f.evidence, requireCurrentSavedSnapshot: true });
@@ -289,8 +338,10 @@ describe('durable review threads', () => {
     expect((await f.service.listComments({ workingCopyId: 'wc_one', status: 'resolved' })).threads).toHaveLength(1);
   });
 
-  it('rejects spoofed author fields and unsafe metadata symlinks', async () => {
-    await expect(f.service.createThread({ ...f.input, author: 'agent' } as typeof f.input, 'human')).rejects.toMatchObject({ code: 'invalid_input' });
+  it('attributes comments to the authenticated actor and rejects unsafe metadata symlinks', async () => {
+    const thread = await f.service.createThread({ ...f.input, author: 'agent', authorName: 'Spoofed author' }, 'human');
+    expect(thread.messages[0]?.author).toBe('human');
+    expect(thread.messages[0]?.authorName).toBeUndefined();
     const outside = await mkdtemp(join(tmpdir(), 'helpra-review-outside-'));
     extraRoots.push(outside);
     await rm(join(f.root, '.system'), { recursive: true, force: true });

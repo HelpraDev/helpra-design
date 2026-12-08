@@ -12,6 +12,7 @@ export const reviewImageInputSchema = z.strictObject({
 });
 export const uploadReviewImageSchema = reviewImageInputSchema.extend({ workingCopyId: idSchema });
 export const attachmentIdsSchema = z.array(reviewImageIdSchema).max(MAX_REVIEW_ATTACHMENTS);
+export const missingStagedAttachmentsSchema = z.object({ stagedAttachmentIds: attachmentIdsSchema.min(1) });
 export const inlineAttachmentFields = {
   attachmentIds: attachmentIdsSchema.optional(),
   inlineAttachments: z.array(reviewImageInputSchema).max(MAX_REVIEW_ATTACHMENTS).optional(),

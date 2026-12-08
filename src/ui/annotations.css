@@ -8,9 +8,12 @@
   overflow-wrap: anywhere;
   border: 0;
 }
-.canvas-annotation.selected,
-.canvas-annotation:focus-visible {
+.canvas-annotation.selected {
   outline: 1px solid var(--text-copper);
+  outline-offset: 0;
+}
+.canvas-annotation:focus-visible {
+  outline: 1px solid var(--focus-ring);
   outline-offset: 0;
 }
 .canvas-annotation.note {
@@ -48,16 +51,17 @@
   white-space: pre-wrap;
 }
 .annotation-object-actions {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  display: flex;
+  position: fixed;
+  inset: auto;
+  margin: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   width: max-content;
-  max-width: 360px;
+  max-width: min(360px, var(--annotation-actions-width));
+  overflow: auto;
   padding: 6px;
+  border: 0;
   border-radius: var(--radius-menu);
   background: var(--panel);
   color: var(--ink);
@@ -67,7 +71,11 @@
   font-style: normal;
   line-height: 1.4;
   white-space: normal;
-  transform-origin: top left;
+}
+.annotation-object-actions:popover-open { display: flex; }
+.annotation-object-actions:popover-open:is([inert], [inert] *) {
+  visibility: hidden;
+  pointer-events: none;
 }
 .annotation-object-actions .button {
   min-height: 29px;
@@ -102,8 +110,11 @@
 .annotation-properties input,
 .annotation-properties textarea {
   border: 0;
-  box-shadow: none;
   background: var(--panel-strong);
+}
+.annotation-properties input:not(:focus-visible),
+.annotation-properties textarea:not(:focus-visible) {
+  box-shadow: none;
 }
 .annotation-field-grid {
   display: grid;

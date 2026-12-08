@@ -3,6 +3,7 @@ import { DesignError } from '../contracts/common.js';
 import type { OperationActor, OperationDispatcher, OperationName } from '../contracts/operations.js';
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/;
+const directoryQuery = new Set(['contentRevision', 'sourceId', 'offset', 'limit', 'contentHash', 'componentId']);
 const projectRoutes = new Map<string, OperationName>([
   ['POST artboards', 'design_create_artboard'],
   ['POST artboards/duplicate', 'design_duplicate_artboard'],
@@ -24,10 +25,14 @@ const itemRoutes = new Map<string, [OperationName, 'artboardId' | 'sourceArtboar
 ]);
 
 export async function workspaceRoute(
-  method: string | undefined, pathname: string, actor: OperationActor, operations: OperationDispatcher,
+  method: string | undefined, url: URL, actor: OperationActor, operations: OperationDispatcher,
   body: () => Promise<unknown>, send: (result: Awaited<ReturnType<OperationDispatcher['execute']>>) => void,
 ): Promise<boolean> {
-  const [, api, collection, workingCopyId, group, item, action, extra] = pathname.split('/');
+  if (method === 'GET' && url.pathname === '/api/working-copies') {
+    send(await operations.execute('design_list_projects', {}, actor));
+    return true;
+  }
+  const [, api, collection, workingCopyId, group, item, action, extra] = url.pathname.split('/');
   if (api !== 'api' || !workingCopyId || !identifier.test(workingCopyId) || extra !== undefined) return false;
   let name: OperationName | undefined;
   let params: Record<string, string> = { workingCopyId };
@@ -42,7 +47,13 @@ export async function workspaceRoute(
     }
   }
   if (!name) return false;
-  const payload = method === 'GET' ? {} : await body();
+  const query = new Map<string, string | number>();
+  if (name === 'design_list_project_component_dirs') for (const [key, value] of url.searchParams) {
+    if (!directoryQuery.has(key) || query.has(key)) throw new DesignError('invalid_input', 'Unsupported or duplicate component directory parameter');
+    if ((key === 'offset' || key === 'limit') && !/^\d+$/.test(value)) throw new DesignError('invalid_input', 'Invalid component page size or offset');
+    query.set(key, key === 'offset' || key === 'limit' ? Number(value) : value);
+  }
+  const payload = method === 'GET' ? Object.fromEntries(query) : await body();
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)
     || Object.entries(params).some(([key, value]) => key in payload && Reflect.get(payload, key) !== value)) {
     throw new DesignError('invalid_input', 'Request body must match the workspace route');

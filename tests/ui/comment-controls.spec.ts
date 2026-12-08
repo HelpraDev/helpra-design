@@ -134,7 +134,7 @@ test("review mutations refresh comments without waiting for the scene", async ({
     await pickCommentTarget(page, frame.contentFrame().getByRole("button", { name: "Start your workspace", exact: true }));
     const composer = page.locator(".canvas-comment-composer");
     await composer.getByRole("textbox", { name: "Текст комментария" }).fill("Refresh isolation");
-    await composer.getByText("Параметры комментария", { exact: true }).click();
+    await composer.getByRole("button", { name: "Новый комментарий", exact: true }).click();
     await composer.getByLabel("Сохранить снимок области").uncheck();
     await composer.getByRole("button", { name: "Добавить комментарий", exact: true }).click();
     await expect(composer).toHaveCount(0);
@@ -144,12 +144,12 @@ test("review mutations refresh comments without waiting for the scene", async ({
     await expect(popup).toContainText("Refresh isolation");
     const reply = popup.getByRole("textbox", { name: "Ответ в обсуждении" });
     await reply.fill("Reply without scene refresh");
-    await popup.getByRole("button", { name: "Отправить ответ", exact: true }).click();
+    await popup.getByRole("button", { name: "Сохранить", exact: true }).click();
     await expect(popup).toContainText("Reply without scene refresh");
     await expect(reply).toHaveValue("");
     await reply.focus();
     await expect(reply).toBeFocused();
-    await popup.getByRole("button", { name: "Закрыть обсуждение", exact: true }).click();
+    await popup.locator("footer").getByRole("button", { name: "Решить", exact: true }).click();
     await expect(popup.getByRole("button", { name: "Открыть снова", exact: true })).toBeEnabled();
     expect(await frame.getAttribute("src")).toBe(originalFrame);
     expect(await page.locator(".canvas-space").getAttribute("style")).toBe(camera);
@@ -159,10 +159,10 @@ test("review mutations refresh comments without waiting for the scene", async ({
     await page.route("**/api/operations/design_list_comments", (route) => route.abort());
     await popup.getByRole("button", { name: "Открыть снова", exact: true }).click();
     await expect(popup).toContainText("Изменение сохранено, но список обсуждений не обновлён");
-    await expect(popup.getByRole("button", { name: "Закрыть обсуждение", exact: true })).toBeEnabled();
+    await expect(popup.locator("footer").getByRole("button", { name: "Решить", exact: true })).toBeEnabled();
     await page.unroute("**/api/operations/design_list_comments");
     await reply.fill("Next version survives read failure");
-    await popup.getByRole("button", { name: "Отправить ответ", exact: true }).click();
+    await popup.getByRole("button", { name: "Сохранить", exact: true }).click();
     await expect(popup).toContainText("Next version survives read failure");
     await expect(reply).toHaveValue("");
 
@@ -173,7 +173,7 @@ test("review mutations refresh comments without waiting for the scene", async ({
       return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ ok: false, error: { code: "thread_conflict", message: "Fixture thread conflict" } }) });
     });
     await reply.fill("Keep this draft");
-    await popup.getByRole("button", { name: "Отправить ответ", exact: true }).click();
+    await popup.getByRole("button", { name: "Сохранить", exact: true }).click();
     await expect(popup).toContainText("Fixture thread conflict");
     await expect(reply).toHaveValue("Keep this draft");
     expect(failedPosts).toBe(1);
@@ -196,7 +196,7 @@ test("review mutations refresh comments without waiting for the scene", async ({
       await route.fulfill({ response }).catch(() => {});
     });
     await reply.fill("Late reply belongs to the previous project");
-    await popup.getByRole("button", { name: "Отправить ответ", exact: true }).click();
+    await popup.getByRole("button", { name: "Сохранить", exact: true }).click();
     await expect.poll(() => replySaved).toBe(true);
     try {
       await page.getByTitle("Действия проекта", { exact: true }).click();

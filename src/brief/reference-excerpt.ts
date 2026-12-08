@@ -1,5 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes } from 'parse5';
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from '../project/compilers.js';
 
 function htmlExcerpt(source: string, limit: number): string {
   const document = parse(source, { sourceCodeLocationInfo: true });
@@ -34,6 +35,7 @@ function htmlExcerpt(source: string, limit: number): string {
 const voidElements = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
 
 function reactExcerpt(source: string, limit: number): string {
+  const ts = loadTypeScript();
   const file = ts.createSourceFile('screen.tsx', source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
   const fragments: string[] = [];
   let remaining = limit;

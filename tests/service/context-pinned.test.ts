@@ -75,6 +75,42 @@ describe('pinned selected implementation and exact bounded source bytes', () => 
   expect(full.chunk?.complete).toBe(true); expect(full.nextCursor).toBeUndefined();
   expect(Buffer.from(full.chunk?.content ?? '', full.chunk?.encoding === 'utf8' ? 'utf8' : 'base64')).toEqual(expected);
  });
+ test('both artboard-scoped pages verify a real 4 MiB + 1 entrypoint without buffering it', async () => {
+  const file = 'src/landing.html', size = 4 * 1024 * 1024 + 1;
+  const original = await readFile(path.join(f.root, file), 'utf8');
+  const html = original + 'a'.repeat(size - Buffer.byteLength(original));
+  const expected = Buffer.from(html), hash = paths.hashBytes(expected);
+  const request = { workingCopyId: f.project.workingCopyId, detail: 'files', read: 'chunk',
+   artboardId: 'artboard-landing-desktop', paths: [file] };
+  await writeFile(path.join(f.root, file), html);
+  try {
+   const { contentRevision } = await f.workspace.revision(request.workingCopyId);
+   await f.workspace.ensureSnapshot(request.workingCopyId, contentRevision);
+   const read = vi.spyOn(paths, 'readProjectBytes'), verify = vi.spyOn(paths, 'verifyProjectFileDigest'), alloc = vi.spyOn(Buffer, 'alloc');
+   const page = async (offset: number, cursor?: string) => {
+    read.mockClear(); verify.mockClear(); alloc.mockClear();
+    const result = await f.call('design_get_context', { ...request, contentRevision, ...(cursor ? { cursor } : {}) });
+    expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(16 * 1024);
+    const { chunk, nextCursor } = body(result);
+    expect(chunk).toMatchObject({ path: file, offset, size, hash, complete: false });
+    expect(chunk?.content).toBe(expected.subarray(offset, chunk?.nextOffset).toString('utf8'));
+    expect(read.mock.calls.some(([, relative]) => relative.endsWith('/' + file))).toBe(false);
+    expect(verify.mock.calls.filter(([, relative]) => relative.endsWith('/' + file))).toHaveLength(1);
+    expect(alloc.mock.calls.every(([length]) => length <= 64 * 1024)).toBe(true);
+    if (!chunk || !nextCursor) throw new Error('Expected a bounded page and cursor');
+    return { nextOffset: chunk.nextOffset, nextCursor };
+   };
+   const first = await page(0);
+   await page(first.nextOffset, first.nextCursor);
+  } finally { await writeFile(path.join(f.root, file), original); }
+ });
+ test('a scoped chunk admits a transitive dependency and rejects unrelated project sources', async () => {
+  const args = { ...input(), artboardId: 'artboard-landing-desktop', detail: 'files', read: 'chunk' };
+  const dependency = await f.call('design_get_context', { ...args, paths: ['assets/helpra-mark.svg'] });
+  expect(body(dependency).chunk).toMatchObject({ path: 'assets/helpra-mark.svg', offset: 0 });
+  const unrelated = await f.call('design_get_context', { ...args, paths: ['src/admin.html'] });
+  expect(JSON.parse(unrelated.content[0]?.text ?? '{}')).toMatchObject({ ok: false, error: { code: 'missing_reference' } });
+ });
  test('MCP files default is bounded while direct common operations keep legacy whole-text behavior', async () => {
   const response = await f.call('design_get_context', { ...input(), detail: 'files', paths: ['src/escaped.txt'] });
   expect(body(response).chunk?.nextOffset).toBeLessThan(Buffer.byteLength(f.unicode));

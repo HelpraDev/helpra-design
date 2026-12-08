@@ -1,3 +1,4 @@
+import { browserUuid } from '../shared/browser-uuid.js';
 import { localized } from "./localizedCopy.js";
 import { useEffect, useRef, useState } from "react";
 import type { Artboard } from "../contracts/project.js";
@@ -9,6 +10,8 @@ import { exportResultSchema, type OpenProject } from "./models.js";
 import { Button, Notice } from "./primitives.js";
 import { usePopover } from "./usePopover.js";
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
+import { hasProjectPermission } from "./external/useProjectAccess.js";
+import { downloadPreparedDesignExport } from "./designExportDownload.js";
 
 function pause(signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.reject(signal.reason);
@@ -23,14 +26,6 @@ function pause(signal: AbortSignal): Promise<void> {
     }, 1000);
     signal.addEventListener("abort", aborted, { once: true });
   });
-}
-
-function triggerDownload(url: string, filename: string): void {
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.referrerPolicy = "no-referrer";
-  link.click();
 }
 
 interface Props {
@@ -61,8 +56,7 @@ export function ExportMenu({ client, project, pageId, artboard }: Props) {
     );
     if (ticket.state !== "ready")
       throw new Error(localized("Файл ещё не готов к скачиванию."));
-    const url = client.sourceExportUrl(ticket.download.url);
-    triggerDownload(url, exported.files[0]?.name ?? "export");
+    downloadPreparedDesignExport(client, ticket.download.url, exported.files[0]?.name ?? "export");
   }
 
   async function runPngExport(scopeKind: "page" | "artboard") {
@@ -102,6 +96,22 @@ export function ExportMenu({ client, project, pageId, artboard }: Props) {
     }
   }
 
+  const external = client.identity?.mode === "external";
+  const canExportFullSource = client.can("design_prepare_source_export");
+  const canExportCurrentSource = external && hasProjectPermission(client, "canvas.edit");
+
+  async function downloadCurrentSource(signal: AbortSignal) {
+    const exported = await client.operation("design_export", {
+      workingCopyId: project.workingCopyId,
+      contentRevision: project.contentRevision,
+      format: "source",
+      scope: { kind: "project" },
+      scale: 1,
+    }, exportResultSchema, signal);
+    await downloadLegacyExport(exported, signal);
+    menu.close();
+  }
+
   async function runSourceExport() {
     if (busy) return;
     setBusy(true);
@@ -110,10 +120,11 @@ export function ExportMenu({ client, project, pageId, artboard }: Props) {
     controller.current?.abort();
     controller.current = abort;
     try {
+      if (canExportCurrentSource && !canExportFullSource) return await downloadCurrentSource(abort.signal);
       const identity = {
         workingCopyId: project.workingCopyId,
         contentRevision: project.contentRevision,
-        requestId: `source-${crypto.randomUUID()}`,
+        requestId: `source-${browserUuid()}`,
       };
       let job: SourceExportResult;
       try {
@@ -130,20 +141,7 @@ export function ExportMenu({ client, project, pageId, artboard }: Props) {
           reason.code !== "export_not_configured"
         )
           throw reason;
-        const legacy = await client.operation(
-          "design_export",
-          {
-            workingCopyId: project.workingCopyId,
-            contentRevision: project.contentRevision,
-            format: "source",
-            scope: { kind: "project" },
-            scale: 1,
-          },
-          exportResultSchema,
-          abort.signal,
-        );
-        await downloadLegacyExport(legacy, abort.signal);
-        menu.close();
+        await downloadCurrentSource(abort.signal);
         return;
       }
       const deadline = Date.now() + 600_000;
@@ -160,7 +158,7 @@ export function ExportMenu({ client, project, pageId, artboard }: Props) {
       }
       if (job.state === "failed")
         throw new Error(localized("Не удалось подготовить архив (%1).", job.errorCode));
-      triggerDownload(client.sourceExportUrl(job.download.url), "project-source.zip");
+      downloadPreparedDesignExport(client, job.download.url, "project-source.zip");
       menu.close();
     } catch (reason) {
       if (!abort.signal.aborted) setError(errorMessage(reason));
@@ -203,14 +201,14 @@ export function ExportMenu({ client, project, pageId, artboard }: Props) {
             {t("exportArtboardPng")}
           </Button>
         )}
-        <Button
+        {(!external || canExportCurrentSource || canExportFullSource) && <Button
           variant="ghost"
           icon="code"
           disabled={busy}
           onClick={() => void runSourceExport()}
         >
           {t("exportSourceZip")}
-        </Button>
+        </Button>}
         {error && <Notice error>{error}</Notice>}
       </div>
     </div>

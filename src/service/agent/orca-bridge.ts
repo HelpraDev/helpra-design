@@ -7,6 +7,7 @@ import { acquireSourceLock } from '../../project/locks.js';
 import { atomicProjectWrite, isMissing, readProjectBytes } from '../../project/paths.js';
 import { discoverOrca, orcaCommand, resolveOrcaCli, sendToOrca, type OrcaCommand } from './orca.js';
 import { dispatchPayloadSchema } from './payload.js';
+import { orcaAddress, orcaIdentity, sameOrcaIdentity, terminalRef, type OrcaIdentity } from './orca-recipient.js';
 
 const eventSchema = z.strictObject({ attempt: z.number().int().positive(), payload: dispatchPayloadSchema });
 const outcomeSchema = z.strictObject({
@@ -43,23 +44,34 @@ async function saved<T>(directory: string, file: string, schema: z.ZodType<T>) {
   catch (error) { if (isMissing(error)) return undefined; throw error; }
 }
 
+async function uniqueBridgeRecipient(run: OrcaCommand, origin: string, signal?: AbortSignal, bridgeTargetRef?: string) {
+  const targets = await discoverOrca(run, origin, 'Electron/1.0', { signal, legacyBridge: true, bridgeTargetRef }).catch(() => []);
+  return targets.length === 1 ? targets[0] : undefined;
+}
+
 export async function forwardBridgeEvent(event: z.infer<typeof eventSchema>, options: {
-  origin: string; targetRef: string; directory: string; run: OrcaCommand;
+  origin: string; targetRef: string; directory: string; run: OrcaCommand; shutdown?: AbortSignal;
+  expectedIdentity: OrcaIdentity;
 }): Promise<z.infer<typeof outcomeSchema>> {
   const { payload, attempt } = event;
+  const { shutdown } = options;
+  shutdown?.throwIfAborted();
   if (new URL(payload.deepLink).origin !== options.origin || payload.targetAgentId !== options.targetRef) {
     return { delivered: false };
   }
   const filename = `orca-bridge/outcomes/${payload.dispatchId}.${attempt}.json`;
   const previous = await saved(options.directory, filename, outcomeSchema);
   if (previous) return previous;
-  const target = (await discoverOrca(options.run, options.origin, 'Electron/1.0').catch(() => []))[0];
-  if (target?.currentAgent.targetRef !== options.targetRef) return { delivered: false };
+  const target = await uniqueBridgeRecipient(options.run, options.origin, shutdown, options.targetRef);
+  shutdown?.throwIfAborted();
+  if (target?.currentAgent.targetRef !== options.targetRef || !sameOrcaIdentity(options.expectedIdentity, orcaIdentity(target, 'bridge'))) {
+    return { delivered: false };
+  }
   const unknown = { delivered: false, uncertain: true };
-  await atomicProjectWrite(options.directory, filename, JSON.stringify(unknown), true);
+  await atomicProjectWrite(options.directory, filename, JSON.stringify(unknown), true, shutdown && (() => shutdown.throwIfAborted()));
   let outcome: z.infer<typeof outcomeSchema>;
   try {
-    const messageId = await sendToOrca(options.run, options.directory, options.targetRef, payload);
+    const messageId = await sendToOrca(options.run, options.directory, orcaAddress(options.expectedIdentity, options.targetRef), payload);
     outcome = { delivered: true, ...(messageId ? { messageId } : {}) };
   } catch (error) {
     outcome = error instanceof DesignError ? { delivered: false } : unknown;
@@ -87,19 +99,28 @@ export async function runOrcaBridge(options: {
     const bridgeId = await saved(directory, key, z.uuid({ version: 'v4' })) ?? randomUUID();
     await atomicProjectWrite(directory, key, JSON.stringify(bridgeId), true);
     while (!signal.aborted) {
-      const target = (await discoverOrca(run, origin, 'Electron/1.0').catch(() => []))[0]?.currentAgent;
+      const target = await uniqueBridgeRecipient(run, origin, signal);
+      if (signal.aborted) break;
       if (target) {
+        const { agentName, targetRef } = target.currentAgent;
+        const expectedIdentity = orcaIdentity(target, 'bridge');
+        const provenance = 'orcaBotChat' in expectedIdentity ? { botChat: expectedIdentity.orcaBotChat }
+          : terminalRef.test(targetRef) ? {} : { standalone: true };
         const renew = new AbortController();
+        const streamSignal = AbortSignal.any([signal, renew.signal]);
+        let checking = false;
         const watch = setInterval(() => {
-          void discoverOrca(run, origin, 'Electron/1.0').then(targets => {
-            if (targets[0]?.currentAgent.targetRef !== target.targetRef) renew.abort();
-          }, () => renew.abort());
+          if (checking) return;
+          checking = true;
+          void uniqueBridgeRecipient(run, origin, streamSignal, targetRef).then(current => {
+            if (current?.currentAgent.targetRef !== targetRef || !sameOrcaIdentity(expectedIdentity, orcaIdentity(current, 'bridge'))) renew.abort();
+          }).finally(() => { checking = false; });
         }, 4000);
         try {
           const response = await request(origin + '/api/orca-bridge/events', {
             method: 'POST', redirect: 'error', headers,
-            body: JSON.stringify({ bridgeId, agentName: target.agentName, targetRef: target.targetRef }),
-            signal: AbortSignal.any([signal, renew.signal]),
+            body: JSON.stringify({ bridgeId, agentName, targetRef, ...provenance }),
+            signal: streamSignal,
           });
           if (response.status === 401 || response.status === 403) throw new DesignError('unauthorized', 'Remote server rejected the bridge credential');
           if (!response.ok || !response.body || !response.headers.get('Content-Type')?.startsWith('text/event-stream')) {
@@ -107,7 +128,9 @@ export async function runOrcaBridge(options: {
             throw new DesignError('service_unavailable', 'Remote server did not open the bridge stream');
           }
           for await (const event of commentEvents(response.body)) {
-            const result = await forwardBridgeEvent(event, { origin, directory, run, targetRef: target.targetRef });
+            // Stream renewal closes the subscription while this event remains in flight.
+            const result = await forwardBridgeEvent(event, { origin, directory, run, targetRef, expectedIdentity, shutdown: signal });
+            if (signal.aborted) break;
             const ack = await request(`${origin}/api/orca-bridge/${event.payload.dispatchId}/result`, {
               method: 'POST', redirect: 'error', headers, signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
               body: JSON.stringify({ bridgeId, attempt: event.attempt, ...result }),

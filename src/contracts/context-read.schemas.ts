@@ -25,7 +25,7 @@ export const contextInputSchema = z.strictObject({
  if (input.detail === 'files' && (input.read === 'chunk' || input.read === 'full') && input.paths?.length !== 1) context.addIssue({ code: 'custom', path: ['paths'], message: 'Choose exactly one source path' });
  if (!pinned && input.artboardId) context.addIssue({ code: 'custom', path: ['artboardId'], message: 'Requires implementation or an explicit source read mode' });
  if (!pinned && input.contentRevision && input.detail !== 'topology') context.addIssue({ code: 'custom', path: ['contentRevision'], message: 'Requires topology, implementation or an explicit source read mode' });
-}).describe('Read one native artboard with detail:implementation and explicit saved contentRevision; returns declared render identity and verified source/asset refs. Use detail:files with read:chunk for exact bounded bytes or read:full explicitly. Summary/system/default topology retain legacy project-wide behavior. topologyView:compact is verified published navigation metadata with extensions omitted; cursors bind the view.');
+}).describe('Read one native artboard with detail:implementation and explicit saved contentRevision; returns declared render identity and verified source/asset refs. Use detail:files with read:chunk for exact bounded bytes or read:full explicitly. Topology is paginated and cursors bind the view and revision. topologyView:compact is verified published navigation metadata with extensions omitted.');
 
 export const sourceReferenceSchema = z.strictObject({
  path: relativePathSchema, hash: hashSchema, size: z.number().int().nonnegative(), mimeType: z.string(),

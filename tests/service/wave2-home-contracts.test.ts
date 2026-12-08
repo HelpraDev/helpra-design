@@ -1,8 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createDemoProject } from '../../src/project/index.js';
+import * as projectPaths from '../../src/project/paths.js';
+import * as revisions from '../../src/project/revisions.js';
+import { publishSourceView } from '../../src/project/source-view.js';
 import { createService } from '../../src/service/index.js';
 
 const REMOVED_OPERATIONS = [
@@ -37,20 +40,18 @@ describe('Wave 2 backend cleanup & Home H01/H02 contracts', () => {
   let stateDir: string;
   let service: Awaited<ReturnType<typeof createService>>;
 
+  const startService = () => createService({ stateDir, controlPort: 0, previewPort: 0, loopbackAutoAuth: true });
+
   beforeEach(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), 'helpra-wave2-contracts-'));
     projectDir = path.join(root, 'demo-project');
     stateDir = path.join(root, 'state');
     await createDemoProject(projectDir);
-    service = await createService({
-      stateDir,
-      controlPort: 0,
-      previewPort: 0,
-      loopbackAutoAuth: true,
-    });
+    service = await startService();
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await service.close();
     await rm(root, { recursive: true, force: true });
   });
@@ -132,6 +133,132 @@ describe('Wave 2 backend cleanup & Home H01/H02 contracts', () => {
     expect(entryAfter?.pendingApprovalCount).toBe(1);
     const canvasSum = (entryAfter?.canvases ?? []).reduce((sum, c) => sum + c.pendingApprovalCount, 0);
     expect(entryAfter?.pendingApprovalCount).toBe(canvasSum);
+  });
+
+  it('updates the catalog date after an artboard source edit while ignoring newer untracked files', async () => {
+    const human = { kind: 'human' as const, trustedLocal: true };
+    const manifest = path.join(projectDir, 'design.manifest.json');
+    const past = new Date('2024-01-01T00:00:00.000Z');
+    await utimes(manifest, past, past);
+    const { workingCopyId, contentRevision } = await service.workspace.openProject({ rootPath: projectDir });
+    const before = await service.operations.execute('design_list_projects', {}, human);
+    if (!before.ok) throw new Error(before.error.message);
+    const previous = before.data.projects.find(project => project.workingCopyId === workingCopyId);
+
+    const relative = 'src/landing.html';
+    const filename = path.join(projectDir, relative);
+    const source = await service.workspace.readFile(workingCopyId, relative);
+    const result = await service.operations.execute('design_apply_changes', {
+      workingCopyId, expectedRevision: contentRevision, operationId: 'edit-project-source', changeScope: { kind: 'project' },
+      changes: [{ path: relative, expectedHash: source.hash, content: source.content + '\n<!-- Updated landing source -->' }],
+    }, human);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.data.contentRevision).not.toBe(contentRevision);
+    expect((await stat(manifest)).mtime.toISOString()).toBe(past.toISOString());
+
+    const edited = new Date(Date.now() + 60_000);
+    await utimes(filename, edited, edited.getTime() / 1000 + 0.0007);
+    const sourceUpdatedAt = (await stat(filename)).mtime.toISOString();
+    const unrelated = path.join(projectDir, 'local-draft.log');
+    await writeFile(unrelated, 'Local diagnostics');
+    await utimes(unrelated, edited, new Date(edited.getTime() + 60_000));
+
+    const after = await service.operations.execute('design_list_projects', {}, human);
+    if (!after.ok) throw new Error(after.error.message);
+    expect(after.data.projects).toContainEqual(expect.objectContaining({
+      workingCopyId, updatedAt: sourceUpdatedAt, projectFolder: 'demo-project',
+    }));
+    expect(previous?.updatedAt).toBeDefined();
+    expect(previous?.updatedAt).not.toBe(sourceUpdatedAt);
+  });
+
+  it('returns an external manifest rename and its new date on the first catalog read of an unwatched copy', async () => {
+    const { workingCopyId } = await service.workspace.openProject({ rootPath: projectDir });
+    await service.close();
+    service = await startService();
+    const human = { kind: 'human' as const, trustedLocal: true };
+    const before = await service.operations.execute('design_list_projects', {}, human);
+    if (!before.ok) throw new Error(before.error.message);
+    expect(before.data.projects).toContainEqual(expect.objectContaining({ workingCopyId, name: 'Helpra Studio' }));
+
+    const filename = path.join(projectDir, 'design.manifest.json');
+    const manifest = JSON.parse(await readFile(filename, 'utf8'));
+    manifest.name = 'Renamed outside Helpra Design';
+    const canvasFile = path.join(projectDir, 'canvases/landing/canvas.json');
+    const canvas = JSON.parse(await readFile(canvasFile, 'utf8'));
+    canvas.name = 'Renamed landing canvas';
+    await writeFile(canvasFile, JSON.stringify(canvas));
+    await writeFile(filename, JSON.stringify(manifest));
+    const edited = new Date(Date.now() + 60_000);
+    await utimes(filename, edited, edited.getTime() / 1000 + 0.0007);
+    const updatedAt = (await stat(filename)).mtime.toISOString();
+
+    const first = await service.operations.execute('design_list_projects', {}, human);
+    if (!first.ok) throw new Error(first.error.message);
+    expect(first.data.projects).toContainEqual(expect.objectContaining({
+      workingCopyId, name: manifest.name, updatedAt,
+      canvases: expect.arrayContaining([expect.objectContaining({ id: 'canvas-landing', name: canvas.name })]),
+    }));
+  });
+
+  it('stats referenced source on catalog reads without scanning or opening a large asset inventory', async () => {
+    const { workingCopyId } = await service.workspace.openProject({ rootPath: projectDir });
+    await service.close();
+    const asset = Buffer.alloc(32 * 1024, 5);
+    for (let start = 0; start < 1_200; start += 40) {
+      await Promise.all(Array.from({ length: 40 }, (_, offset) =>
+        writeFile(path.join(projectDir, 'assets', `image-${start + offset}.png`), asset)));
+    }
+    service = await startService();
+    const source = path.join(projectDir, 'src/landing.html');
+    const edited = new Date(Date.now() + 60_000);
+    await utimes(source, edited, edited);
+
+    const scan = vi.spyOn(revisions, 'scanRevision');
+    const hash = vi.spyOn(projectPaths, 'hashBytes');
+    const enumerate = vi.spyOn(projectPaths, 'projectEntries');
+    const read = vi.spyOn(projectPaths, 'readProjectFile');
+    for (let request = 0; request < 2; request++) {
+      const catalog = await service.operations.execute('design_list_projects', {}, { kind: 'human', trustedLocal: true });
+      if (!catalog.ok) throw new Error(catalog.error.message);
+      expect(catalog.data.projects).toContainEqual(expect.objectContaining({ workingCopyId, updatedAt: edited.toISOString() }));
+    }
+    expect(scan).not.toHaveBeenCalled();
+    expect(hash).not.toHaveBeenCalled();
+    expect(enumerate).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalled();
+    expect(read.mock.calls.map(([, file]) => file)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(assets|src|fixtures)\//)]));
+  });
+
+  it('keeps current approval counts while Home reads the pinned snapshot date', async () => {
+    const { workingCopyId, contentRevision } = await service.workspace.openProject({ rootPath: projectDir });
+    const saved = await service.workspace.ensureSnapshot(workingCopyId, contentRevision);
+    const human = { kind: 'human' as const, trustedLocal: true };
+    const approval = await service.operations.execute('design_set_artboard_approval', {
+      workingCopyId, artboardId: 'artboard-landing-desktop', status: 'pending_approval', expectedRevision: contentRevision,
+    }, human);
+    if (!approval.ok) throw new Error(approval.error.message);
+    const filename = path.join(projectDir, 'src/landing.html');
+    const edited = new Date(Date.now() + 60_000);
+    await writeFile(filename, (await readFile(filename, 'utf8')) + '\n<!-- External edit -->');
+    await utimes(filename, edited, edited);
+
+    const expectCatalog = async (updatedAt: string) => {
+      const result = await service.operations.execute('design_list_projects', {}, human);
+      if (!result.ok) throw new Error(result.error.message);
+      const project = result.data.projects.find(project => project.workingCopyId === workingCopyId);
+      expect(project?.updatedAt).toBe(updatedAt);
+      expect(project?.pendingApprovalCount).toBe(1);
+      expect(project?.canvases?.find(canvas => canvas.id === 'canvas-landing')?.pendingApprovalCount).toBe(1);
+    };
+    await expectCatalog(edited.toISOString());
+    await publishSourceView(projectDir, contentRevision);
+    await expectCatalog(saved.createdAt);
+    const historical = await service.workspace.summarizeProjectCatalog(workingCopyId, { revision: contentRevision, includeMetadata: true });
+    expect(historical.updatedAt).toBe(saved.createdAt);
+    expect(historical.pendingApprovalCount).toBe(0);
+    await publishSourceView(projectDir);
+    await expectCatalog(edited.toISOString());
   });
 
   it('updates manifest name & description via PATCH /api/working-copies/:id and syncs recents.json (0600)', async () => {

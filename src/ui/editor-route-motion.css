@@ -1,0 +1,37 @@
+main:is(.canvas-loading, .ds-shell)[data-editor-route-focus="loading"]:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-editor-transition] { --editor-route-duration: 220ms; }
+
+  :root[data-editor-transition]::view-transition {
+    pointer-events: none;
+  }
+
+  :root[data-editor-transition]::view-transition-group(root) {
+    animation-duration: var(--editor-route-duration);
+  }
+
+  :root[data-editor-transition]::view-transition-old(root) {
+    z-index: 1;
+    mix-blend-mode: normal;
+    animation: editor-screen-out var(--editor-route-duration) cubic-bezier(.32, 0, .68, 1) both;
+  }
+
+  :root[data-editor-transition]::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-editor-transition]::view-transition-group(root),
+  :root[data-editor-transition]::view-transition-old(root),
+  :root[data-editor-transition]::view-transition-new(root) { animation: none; }
+}
+
+@keyframes editor-screen-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}

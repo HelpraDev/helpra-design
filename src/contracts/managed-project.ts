@@ -4,6 +4,10 @@ import { artboardThemeSchema } from './artboard-appearance.js';
 import { projectComponentDirsSchema } from './project-component-dirs.js';
 
 export const projectSlugSchema = z.string().min(1).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).pipe(relativePathSchema);
+
+export function projectNameKey(name: string): string {
+  return name.trim().normalize('NFC').toLowerCase();
+}
 export const createProjectInputSchema = z.strictObject({
   operationId: idSchema, name: z.string().trim().min(1).max(120), slug: projectSlugSchema.optional(),
   description: z.string().trim().max(1000).optional(), designSystemId: idSchema.optional(), componentDirs: projectComponentDirsSchema.optional(),

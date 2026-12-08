@@ -1,11 +1,9 @@
 :root {
   --approvals-width: 312px;
+  --approvals-edge-offset: 12px;
   --approvals-surface: var(--overlay-bg);
-  --approvals-edge: var(--hairline);
   --approvals-line: var(--hairline-subtle);
   --approvals-selected: color-mix(in srgb, var(--logo-copper) 24%, var(--approvals-surface));
-  --approvals-selected-edge: color-mix(in srgb, var(--logo-copper) 48%, var(--approvals-surface));
-  --approvals-shadow: var(--shadow-overlay);
 }
 
 :root[data-theme="light"] {
@@ -13,19 +11,23 @@
 }
 
 .approvals-panel {
+  --approvals-header-height: 36px;
+  --approvals-list-min-height: 46px;
+  --approvals-viewport-height: calc(100dvh - 84px);
+  --approvals-max-height: min(var(--approvals-viewport-height), var(--canvas-status-drawer-max-height, 100dvh), var(--canvas-empty-drawer-limit, 100dvh));
   position: fixed;
   top: 60px;
-  right: 12px;
+  right: var(--approvals-edge-offset);
   z-index: 100;
   display: flex;
   flex-direction: column;
-  width: min(var(--approvals-width), calc(100vw - 24px));
-  max-height: calc(100dvh - 84px);
+  width: min(var(--approvals-width), calc(100vw - 2 * var(--approvals-edge-offset)));
+  max-height: var(--approvals-max-height);
   border: 0;
   border-radius: 16px;
   background: var(--float-bg);
   color: var(--ink);
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-lift);
 }
 
 .approvals-header,
@@ -35,15 +37,31 @@
 }
 
 .approvals-header {
+  position: relative;
   flex: none;
-  height: 36px;
+  height: var(--approvals-header-height);
   justify-content: space-between;
   padding: 0 14px 0 16px;
+}
+.approvals-header::after {
+  content: "";
+  position: absolute;
+  inset: auto 12px 0;
+  height: 1px;
+  background: var(--hairline);
+  pointer-events: none;
 }
 
 .approvals-queue-nav {
   gap: 3px;
 }
+
+.approvals-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 
 .approvals-icon-btn {
   display: grid;
@@ -76,8 +94,6 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--approvals-edge) transparent;
 }
 
 .approvals-section + .approvals-section {
@@ -113,16 +129,11 @@
 }
 
 .approvals-section-toggle:focus-visible {
-  outline-offset: -2px;
+  outline-offset: -1px;
 }
 
 .approvals-section-toggle svg {
   flex: none;
-  transition: transform 140ms ease;
-}
-
-.approvals-section-toggle[aria-expanded="true"] svg {
-  transform: rotate(90deg);
 }
 
 .approvals-list {
@@ -160,24 +171,23 @@
 .approval-row-main {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   align-items: flex-start;
+  justify-content: flex-start;
   gap: 8px;
   padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
   text-align: left;
 }
-
-.approval-row:hover {
-  background: var(--hover-veil);
+.approval-row .approval-row-main:is(:hover, :active) {
+  background: transparent;
 }
 
-.approval-row[aria-current="true"] {
-  background: var(--approvals-selected);
-  border: 0;
-  box-shadow: var(--shadow-lift);
+.approval-row.is-selected {
+  --selectable-selected-bg: var(--approvals-selected);
+}
+.approval-row.is-selected:hover {
+  --selectable-selected-bg: color-mix(in srgb, var(--approvals-selected), var(--ink) 4%);
 }
 
 .approval-row-quick-actions {
@@ -276,6 +286,7 @@
 .approvals-footer {
   flex: none;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 12px 14px;
   border-top: 1px solid var(--approvals-line);
@@ -283,57 +294,81 @@
 
 .approvals-action-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
-.approvals-action-row > button,
-.approvals-approved {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 500;
+.approvals-footer[data-revision-open] {
+  max-height: calc(var(--approvals-max-height) - var(--approvals-header-height) - var(--approvals-list-min-height));
+  grid-template-rows: minmax(0, 1fr);
+  border-top: 0;
+  background: var(--panel);
+  border-radius: 0 0 16px 16px;
+}
+
+.approvals-panel:has([data-revision-open]) .approvals-scroll {
+  min-height: var(--approvals-list-min-height);
+}
+
+.approvals-panel:has([data-revision-open]) .approval-row-quick-actions {
+  visibility: hidden;
+}
+
+.approval-revision-composer {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+.approval-revision-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-2);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.approval-revision-body p {
+  margin: 0;
+}
+
+.approval-delivery-pending {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.approval-recovery-actions {
+  justify-content: flex-end;
+}
+
+.approval-revision-composer .canvas-comment-heading {
+  position: static;
+  padding: 0;
+}
+
+.approval-revision-composer .comment-textarea:focus {
+  box-shadow: inset 0 0 0 1px var(--field-focus-ring);
+}
+
+.approval-revision-composer .comment-pool-options {
+  --works-primary-bg: var(--button-secondary-bg);
+}
+
+.approval-revision-composer .comment-pool-options svg {
+  color: var(--copper);
+}
+
+.approvals-action-row > button {
+  min-height: 32px;
   white-space: nowrap;
 }
 
-.approvals-approve-btn {
-  color: var(--works-primary-ink);
-  background: var(--works-primary-bg);
-}
-
-.approvals-action-row > .approvals-approve-btn,
-.approvals-action-row > .approvals-rework-btn {
-  border: 0;
-  box-shadow: var(--shadow-lift);
-}
-
-.approvals-approve-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--works-primary-bg) 90%, var(--ink) 10%);
-}
-
 .approvals-rework-btn {
-  background: var(--button-secondary-bg);
-  color: var(--ink);
-}
-
-.approvals-rework-btn:hover:not(:disabled),
-.approvals-more-btn:hover:not(:disabled),
-.approvals-more-btn[aria-expanded="true"] {
-  background: var(--hover-veil);
-}
-
-.approvals-approved {
-  padding-left: 2px;
-  color: var(--text-muted);
-}
-
-.approvals-approved svg {
-  color: var(--hw-green);
+  --helpra-button-bg: var(--button-secondary-bg);
 }
 
 .approvals-more {
@@ -347,27 +382,17 @@
   border-radius: 9px;
 }
 
-.approvals-more-btn svg {
-  stroke-width: 2.6;
+.approvals-more-btn[aria-expanded="true"] {
+  color: var(--ink);
 }
 
 .approvals-menu {
   min-width: 160px;
   padding: 4px;
-  border: 0;
-  background: var(--float-bg);
-  box-shadow: var(--shadow-float);
-  position-area: top span-left;
-  margin-bottom: 6px;
-}
-
-.approvals-menu:not([popover]) {
-  position: absolute;
-  right: 0;
-  bottom: 100%;
 }
 
 .approvals-menu button {
+  justify-content: flex-start;
   min-height: 30px;
   padding: 5px 9px;
   border-radius: 7px;
@@ -377,12 +402,17 @@
   white-space: nowrap;
 }
 
-.approvals-menu button:hover:not(:disabled) {
-  background: var(--hover-veil);
+.approvals-menu .helpra-action-menu__item[aria-checked="true"] {
+  background: var(--selectable-selected-bg);
+}
+
+.approvals-review-menu {
+  max-height: min(360px, calc(100dvh - 16px));
 }
 
 .approvals-note-wrap {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 6px;
 }
@@ -391,7 +421,11 @@
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  animation: approvals-note-enter 140ms ease-out;
+}
+
+.approvals-note > .helpra-field {
+  flex: 1;
+  min-width: 0;
 }
 
 .approval-quick-rework-popover {
@@ -400,7 +434,7 @@
   width: min(280px, calc(100vw - 16px));
   margin: 0;
   padding: 8px;
-  border: 1px solid var(--hairline);
+  border: 0;
   border-radius: var(--radius-menu);
   background: var(--float-bg);
   color: var(--ink);
@@ -418,22 +452,12 @@
   font-weight: 500;
 }
 
-@keyframes approvals-note-enter {
-  from { opacity: 0; transform: translateY(3px); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .approvals-note { animation: none; }
   .approvals-section-toggle svg { transition: none; }
 }
 
 .header-actions .header-approvals-btn {
   gap: 6px;
-}
-
-.header-actions .header-approvals-btn[aria-pressed="true"],
-.header-actions .header-approvals-btn[aria-pressed="true"]:hover {
-  background: var(--hover-veil);
 }
 
 .header-actions > .header-approvals-btn > .approval-glyph,
@@ -457,8 +481,8 @@
 }
 
 @media (min-width: 781px) {
-  .approvals-open .zoom-control {
-    right: calc(var(--approvals-width) + 24px);
+  .approvals-open .editor-center {
+    --canvas-panel-offset: calc(var(--approvals-width) + var(--approvals-edge-offset));
   }
   .approvals-open .page-chooser {
     max-width: min(380px, calc(100% - var(--approvals-width) - 204px));
@@ -470,7 +494,7 @@
 
 @media (max-width: 780px) {
   .approvals-panel {
+    --approvals-viewport-height: calc(100dvh - 178px);
     top: 108px;
-    max-height: calc(100dvh - 178px);
   }
 }

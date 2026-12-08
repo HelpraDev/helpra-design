@@ -1,0 +1,10 @@
+/* Fallbacks match the --bg values in @helpra/ui/tokens.css. */
+:where(:root) {
+  color-scheme: dark;
+  background-color: var(--bg, #1d1d1d);
+}
+
+:where(:root[data-theme="light"]) {
+  color-scheme: light;
+  background-color: var(--bg, #e8e3da);
+}

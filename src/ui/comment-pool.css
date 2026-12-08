@@ -1,0 +1,70 @@
+.comment-pool-recipient { min-width: 0; }
+.comment-pool-recipient .agent-delivery-picker > button { max-width: min(23vw, 160px); }
+.comment-pool-segment {
+  --pool-segment-size: 48px;
+  flex: none;
+  inline-size: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+.comment-pool-segment[data-wide] { --pool-segment-size: 62px; }
+.comment-pool-segment[data-open] {
+  inline-size: var(--pool-segment-size);
+  opacity: 1;
+}
+.comment-pool-segment > .button {
+  inline-size: var(--pool-segment-size);
+  min-height: 30px;
+  gap: var(--space-1);
+  padding-inline: var(--space-1);
+  border-radius: 0;
+  border-inline-start: 1px solid var(--hairline);
+  color: var(--copper);
+  font-variant-numeric: tabular-nums;
+}
+.comment-pool-segment > .button[aria-disabled="true"] { opacity: 0.6; }
+.comment-pool-segment > .button:focus-visible {
+  outline-offset: -1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .comment-pool-segment { transition: inline-size var(--motion-base), opacity var(--motion-base); }
+}
+
+.comment-pool-split {
+  display: inline-flex;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+}
+.comment-pool-split :is(.button, .comment-pool-options) { border-radius: 0; }
+.comment-pool-split :is(.button, .comment-pool-options):focus-visible { outline-offset: -1px; }
+.comment-pool-options { align-self: stretch; border-radius: 0; }
+.comment-pool-split > .helpra-button:focus-visible {
+  box-shadow: none;
+  outline: 1px solid var(--focus-ring);
+}
+.comment-pool-options > svg { rotate: 90deg; }
+
+.discussion-pool-action { display: inline-flex; }
+.discussion-sent-pool {
+  display: grid;
+  place-items: center;
+  min-height: 26px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-detail);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.discussion-sent-pool > span {
+  grid-area: 1 / 1;
+  color: var(--text-muted);
+}
+.discussion-sent-pool > span + span {
+  color: var(--text-copper-card);
+  opacity: 0;
+}
+.discussion-sent-pool:is(:hover, :focus-visible):enabled > span:first-child { opacity: 0; }
+.discussion-sent-pool:is(:hover, :focus-visible):enabled > span + span { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .discussion-sent-pool > span { transition: opacity var(--motion-fast); }
+}

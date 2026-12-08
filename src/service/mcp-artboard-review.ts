@@ -33,11 +33,14 @@ const receiptSchema = z.object({
   steps: z.array(z.array(z.object({ id: z.string(), entity: z.string() }))).optional(),
 });
 
-function reviewTargets(name: OperationName, request: z.infer<typeof requestSchema>, receipt: z.infer<typeof receiptSchema>, topology: ProjectTopology): Set<string> {
+export function reviewTargets(name: OperationName, request: z.infer<typeof requestSchema>, receipt: z.infer<typeof receiptSchema>, topology: ProjectTopology): Set<string> {
   const touched = new Set(receipt.changedPaths);
   const impacted = new Set(receipt.impact.artboardIds);
-  if (namedArtboards.has(name)) return new Set(receipt.artboardId ? [receipt.artboardId] : []);
-  if (topologyEdits.has(name)) return new Set(receipt.steps?.flatMap(step => step.filter(item => item.entity === 'artboard' && impacted.has(item.id)).map(item => item.id)));
+  if (namedArtboards.has(name) && receipt.artboardId) return new Set([receipt.artboardId]);
+  if (topologyEdits.has(name) && receipt.steps) return new Set(receipt.steps.flatMap(step => step.filter(item => item.entity === 'artboard' && impacted.has(item.id)).map(item => item.id)));
+  if (topologyEdits.has(name) || namedArtboards.has(name)) {
+    return new Set(topology.artboards.filter(board => touched.has(board.path) && impacted.has(board.value.id)).map(board => board.value.id));
+  }
   if (descriptorEdits.has(name)) return new Set(topology.artboards.filter(board => touched.has(board.path)).map(board => board.value.id));
   const target = topology.artboards.find(board => board.value.id === request.changeScope?.artboardId && impacted.has(board.value.id));
   if (!target) return new Set();

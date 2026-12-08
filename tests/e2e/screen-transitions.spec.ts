@@ -1,6 +1,8 @@
+import { expectPopupExit, expectReducedPopup, pauseNextPopupEntrance } from '../fixtures/popup-exit-motion.js';
+import { expectCompactPopup } from '../fixtures/compact-popup-shadows.js';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect, type DesignScenario } from './fixture.js';
 
 const landingDesktopId = 'artboard-landing-desktop';
@@ -18,6 +20,32 @@ async function openArtboard(page: Page, design: DesignScenario, artboardId = lan
   return frame;
 }
 
+async function previewCenter(iframe: Locator, target: Locator) {
+  const point = await target.evaluate(element => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return { x: (left + width / 2) / innerWidth, y: (top + height / 2) / innerHeight };
+  });
+  const bounds = await iframe.boundingBox();
+  if (!bounds) throw new Error('Missing preview bounds');
+  // Pointer input uses editor coordinates, including the canvas zoom applied to the iframe.
+  return { x: bounds.x + point.x * bounds.width, y: bounds.y + point.y * bounds.height };
+}
+
+async function waitForCameraToSettle(page: Page) {
+  await page.locator('.canvas-space').evaluate(element => new Promise<void>(resolve => {
+    let previous = '';
+    let stableFrames = 0;
+    const sample = () => {
+      const transform = getComputedStyle(element).transform;
+      stableFrames = transform === previous ? stableFrames + 1 : 0;
+      previous = transform;
+      if (stableFrames >= 3) resolve();
+      else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }));
+}
+
 async function postTransitions(design: DesignScenario, body: Record<string, unknown>) {
   const response = await fetch(
     `${design.controlOrigin}/api/working-copies/${design.workingCopyId}/transitions`,
@@ -33,6 +61,109 @@ async function postTransitions(design: DesignScenario, body: Record<string, unkn
   expect(response.status).toBe(200);
   return response.json();
 }
+
+test('transition hint disappears on leaving the button or jumping directly to the canvas', async ({ design, page }) => {
+  await postTransitions(design, {
+    transitions: [{ artboardId: landingDesktopId, nodeId: 'hero-primary-control', targetArtboardId: appDesktopId }],
+  });
+  const frame = await openArtboard(page, design);
+  const iframe = frame.locator('iframe');
+  const preview = frame.frameLocator('iframe');
+  const start = preview.getByRole('button', { name: 'Start your workspace', exact: true });
+  const tooltip = preview.locator('[data-helpra-transition-tooltip]');
+
+  await start.hover();
+  await expect(tooltip).toHaveText('→ app desktop');
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toHaveCSS('pointer-events', 'none');
+  await expectCompactPopup(tooltip, await tooltip.getAttribute('data-theme') === 'light' ? 'light' : 'dark', 'lift');
+  const hint = await previewCenter(iframe, tooltip);
+  await page.mouse.move(hint.x, hint.y);
+  await expect(preview.locator('[data-helpra-transition-tooltip]:popover-open')).toHaveCount(0);
+  await expect(tooltip).toBeHidden();
+
+  await start.hover();
+  await expect(tooltip).toBeVisible();
+  const canvas = await page.locator('.workspace').evaluate(element => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    for (const x of [left + 8, left + width - 8]) {
+      for (const y of [top + 8, top + height - 8]) {
+        if (document.elementFromPoint(x, y) === element) return { x, y };
+      }
+    }
+    throw new Error('No blank canvas point outside the artboards');
+  });
+  await page.mouse.move(canvas.x, canvas.y, { steps: 1 });
+  await expect(tooltip).toBeHidden();
+
+  await page.locator('.workspace').focus();
+  await start.hover();
+  await expect(tooltip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toBeHidden();
+
+  await page.mouse.move(canvas.x, canvas.y);
+  await start.hover();
+  await expect(tooltip).toBeVisible();
+  await page.mouse.move(-1, -1);
+  await expect(tooltip).toBeHidden();
+});
+
+test('transition hint clears on canvas wheel, zoom, right drag, blur and mode changes', async ({ design, page }) => {
+  await postTransitions(design, {
+    transitions: [{ artboardId: landingDesktopId, nodeId: 'hero-primary-control', targetArtboardId: appDesktopId }],
+  });
+  const frame = await openArtboard(page, design);
+  const iframe = frame.locator('iframe');
+  const preview = frame.frameLocator('iframe');
+  const start = preview.getByRole('button', { name: 'Start your workspace', exact: true });
+  const tooltip = preview.locator('[data-helpra-transition-tooltip]');
+  const canvas = page.locator('.canvas-space');
+  const showHint = async () => {
+    await waitForCameraToSettle(page);
+    await page.mouse.move(15, 20);
+    const point = await previewCenter(iframe, start);
+    await page.mouse.move(point.x, point.y, { steps: 8 });
+    await expect(tooltip).toBeVisible();
+    return point;
+  };
+
+  await showHint();
+  const originalTransform = await canvas.getAttribute('style');
+  await page.mouse.wheel(0, 70);
+  await expect(tooltip).toBeHidden();
+  await expect(canvas).not.toHaveAttribute('style', originalTransform ?? '');
+
+  await showHint();
+  const pannedTransform = await canvas.getAttribute('style');
+  await page.keyboard.down('Control');
+  try { await page.mouse.wheel(0, -80); }
+  finally { await page.keyboard.up('Control'); }
+  await expect(tooltip).toBeHidden();
+  await expect(canvas).not.toHaveAttribute('style', pannedTransform ?? '');
+
+  await page.getByRole('button', { name: 'Масштаб', exact: true }).click();
+  await page.getByRole('button', { name: 'Уместить макет', exact: true }).click();
+  const point = await showHint();
+  const zoomedTransform = await canvas.getAttribute('style');
+  await page.mouse.down({ button: 'right' });
+  try {
+    await expect(tooltip).toBeHidden();
+    await page.mouse.move(point.x + 25, point.y + 10);
+  } finally { await page.mouse.up({ button: 'right' }); }
+  await expect(tooltip).toBeHidden();
+  await expect(canvas).not.toHaveAttribute('style', zoomedTransform ?? '');
+
+  const play = page.getByRole('button', { name: 'Просмотр', exact: true });
+  await play.focus();
+  await showHint();
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(tooltip).toBeHidden();
+  await showHint();
+  await page.keyboard.press('Enter');
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await expect(tooltip).toBeHidden();
+});
 
 test('canvas click transitions across canvases with hover tooltip, smooth flyTo, back pill, Alt+Left, and Alt+Click inspect', async ({
   design,
@@ -84,8 +215,15 @@ test('canvas click transitions across canvases with hover tooltip, smooth flyTo,
   await expect(backPill).toContainText('landing desktop');
 
   // Second hop: app desktop -> admin desktop
-  const settingsBtn = appFrame.frameLocator('iframe').getByRole('button', { name: 'Settings', exact: true });
-  await settingsBtn.click();
+  await waitForCameraToSettle(page);
+  const appPreview = appFrame.frameLocator('iframe');
+  const settingsBtn = appPreview.getByRole('button', { name: 'Settings', exact: true });
+  await expect(settingsBtn).toHaveCSS('cursor', 'pointer');
+  const settings = await previewCenter(appFrame.locator('iframe'), settingsBtn);
+  await page.mouse.move(15, 20);
+  await page.mouse.move(settings.x, settings.y, { steps: 8 });
+  await expect(appPreview.locator('[data-helpra-transition-tooltip]:popover-open')).toHaveText('→ admin desktop');
+  await page.mouse.click(settings.x, settings.y);
   await expect(page.locator('article.artboard.active')).toHaveAttribute('data-artboard-id', adminDesktopId);
   await expect(page.locator('.workspace')).toHaveAttribute('data-canvas-id', 'canvas-admin');
   await expect(backPill).toContainText('app desktop');
@@ -138,22 +276,31 @@ test('supports declarative HTML transition attributes (data-design-link, data-na
   expect(applyRes.status).toBe(200);
 
   const frame = await openArtboard(page, design, landingDesktopId);
+  const iframe = frame.locator('iframe');
+  const preview = iframe.contentFrame();
   const backPill = page.getByTestId('transition-back-pill');
+  const clickLink = async (link: Locator) => {
+    await waitForCameraToSettle(page);
+    const point = await previewCenter(iframe, link);
+    await page.mouse.move(15, 20);
+    await page.mouse.move(point.x, point.y, { steps: 8 });
+    await page.mouse.click(point.x, point.y);
+  };
 
   // 1. data-design-link
-  await frame.frameLocator('iframe').getByRole('button', { name: 'Open App Link', exact: true }).click();
+  await clickLink(preview.getByRole('button', { name: 'Open App Link', exact: true }));
   await expect(page.locator('article.artboard.active')).toHaveAttribute('data-artboard-id', appDesktopId);
   await backPill.getByRole('button', { name: /Назад: landing desktop/ }).click();
   await expect(page.locator('article.artboard.active')).toHaveAttribute('data-artboard-id', landingDesktopId);
 
   // 2. data-navigate-to
-  await frame.frameLocator('iframe').getByRole('button', { name: 'Open Admin Nav', exact: true }).click();
+  await clickLink(preview.getByRole('button', { name: 'Open Admin Nav', exact: true }));
   await expect(page.locator('article.artboard.active')).toHaveAttribute('data-artboard-id', adminDesktopId);
   await backPill.getByRole('button', { name: /Назад: landing desktop/ }).click();
   await expect(page.locator('article.artboard.active')).toHaveAttribute('data-artboard-id', landingDesktopId);
 
   // 3. href="#artboard:..."
-  await frame.frameLocator('iframe').getByRole('link', { name: 'Open Mobile Hash', exact: true }).click();
+  await clickLink(preview.getByRole('link', { name: 'Open Mobile Hash', exact: true }));
   await expect(page.locator('article.artboard.active')).toHaveAttribute('data-artboard-id', landingMobileId);
 });
 
@@ -284,3 +431,64 @@ test('UI Inspector transition picker saves fast without reloading iframes, works
   await panel.getByRole('button', { name: 'Удалить переход', exact: true }).click();
   await expect(panel.getByRole('button', { name: 'Переход → Выбрать экран', exact: true })).toBeVisible();
 });
+
+for (const theme of ['dark', 'light'] as const) {
+  for (const language of ['ru', 'en'] as const) {
+    test(`Frame export and transition picker accelerate and honor reduced motion in ${theme} ${language}`, async ({ design, page }) => {
+      await page.addInitScript(({ theme, language }) => {
+        localStorage.setItem('helpra-design-ui-theme', theme);
+        localStorage.setItem('helpra.ui.language', language);
+      }, { theme, language });
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+      const frame = await openArtboard(page, design);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const ru = language === 'ru';
+      await frame.locator('.artboard-paper').hover();
+      const exportTrigger = frame.getByRole('button', { name: ru ? 'Экспорт макета' : 'Export artboard', exact: true });
+      await verifyPopupProfile(exportTrigger, '.frame-export-popover');
+
+      await page.getByRole('button', { name: ru ? 'Свойства' : 'Properties', exact: true }).click();
+      await frame.frameLocator('iframe').getByRole('button', { name: 'Start your workspace', exact: true }).click();
+      const targetTrigger = page.getByTestId('element-transition-section')
+        .getByRole('button', { name: ru ? 'Переход → Выбрать экран' : 'Transition → Choose screen', exact: true });
+      await verifyPopupProfile(targetTrigger, '.transition-picker-popover');
+
+      const picker = page.locator('.transition-picker-popover:not([data-overlay-exit])');
+      await targetTrigger.click();
+      const saved = page.waitForResponse(response => response.url().endsWith('/design_set_screen_transitions') && response.ok());
+      await picker.locator(`[data-target-artboard-id="${appDesktopId}"]`).click();
+      await saved;
+      const changeTarget = page.getByRole('button', { name: ru ? 'Сменить' : 'Change', exact: true });
+      await pauseNextPopupEntrance(page, '.transition-picker-popover');
+      await changeTarget.click();
+      await expect.poll(() => picker.evaluate(panel => panel.getAnimations().length)).toBe(1);
+      const selected = picker.locator(`[data-target-artboard-id="${appDesktopId}"][aria-selected="true"]`);
+      const tokens = await selected.evaluate(item => {
+        const reference = document.createElement('span');
+        reference.style.cssText = 'background-color: var(--accent-soft); color: var(--text-copper-card)';
+        item.append(reference);
+        const { backgroundColor, color } = getComputedStyle(reference);
+        reference.remove();
+        return { backgroundColor, color };
+      });
+      const proof = await expectPopupExit(picker, '.transition-picker-popover');
+      expect(proof.first.opacity).toBe(1);
+      expect(proof.selectedPaint).toEqual(tokens);
+      expect(proof.exitSelectedPaint).toEqual(tokens);
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+async function verifyPopupProfile(trigger: Locator, selector: string) {
+  const page = trigger.page();
+  await expectReducedPopup(trigger, selector);
+  await pauseNextPopupEntrance(page, selector);
+  await Promise.all([
+    expectPopupExit(page.locator(`${selector}:not([data-overlay-exit])`), selector, { at: 35 }),
+    trigger.click(),
+  ]);
+  await expect(trigger).toBeFocused();
+}

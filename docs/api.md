@@ -12,10 +12,31 @@ Local mode listens only on `127.0.0.1`. It uses separate control and preview por
 
 The server accepts exact control Host and Origin values. Preview responses have no control API. Tokens are never cookies, query parameters, embedded in UI JavaScript, or part of portable projects. A browser served from a different origin cannot call the control API.
 
+## Agent delivery
+
+The browser sends an authenticated human session and `X-Helpra-UI-Session`. This scopes target preferences to the working copy and tab. The status and dispatch endpoints use `X-Helpra-Agent-Contract: 2` for the provider contract. Requests without that header on legacy endpoints retain the version 1 schemas. Unknown contract versions are rejected.
+
+| Request | Version 2 behavior |
+| --- | --- |
+| `GET /api/working-copies/:wc/agent-targets` | Returns provider readiness, eligible targets, remembered choice and `selectionVersion` |
+| `POST /api/working-copies/:wc/agent-targets/select` | Takes `expectedSelectionVersion` and `destination`, `requested`, or both. A null destination clears the explicit selection |
+| `POST /api/working-copies/:wc/agent-targets/t3code/bind` | Takes `threadId` and `expectedSelectionVersion` and verifies that thread's T3 project |
+| `POST /api/comments/:threadId/dispatch-agent` | Takes `workingCopyId`, `messageId` and `destination`. A Retry sets `retry: true` and reuses the original destination |
+| `GET /api/working-copies/:wc/comments/:threadId/dispatches` | Lists receipts for the saved discussion messages |
+| `POST /api/working-copies/:wc/artboards/:artboardId/approval-comment` | Materializes the exact previously saved single-artboard operation as a review discussion |
+
+Send `X-Helpra-Agent-Runtime-Status: 1` on working-copy target requests to receive the Orca provider's `runtimeDetected` field. This reports desktop availability independently of `discovery_failed`, which indicates an incomplete target scan. Requests without the header keep the original v2 provider fields.
+
+A destination contains `providerId`, `instanceId`, and `targetRef`. Version 2 receipts contain an attempt number, the frozen destination, a delivery phase and optional image evidence classifications. A settled receipt records `accepted`, `queued`, `failed`, or `unknown`. Only a confirmed failure with `retryable: true` permits Retry. A confirmed provider queue projects to `delivered` for legacy clients. An unknown outcome projects to `failed` with `delivery_unknown`.
+
+Approval materialization takes `approvalOperation`, `expectedReviewRevision` from the saved approval response, and an optional `observedRenderId`. The operation must identify a saved note or attachments, one artboard, a content revision, and an operation ID. Reusing the exact saved operation returns the same `threadId` and `messageId`. The caller then sends the saved review message through the regular dispatch route.
+
+The legacy agent discovery, selection, host ACK and Orca bridge routes continue to accept version 1 bodies. The Embed Bridge and webhook payloads retain `schemaVersion: 1`. [Orca delivery protocol](orca-integration.md) · [T3 Code configuration](t3-code-integration.md)
+
 | Operations | Purpose |
 | --- | --- |
 | `design_list_projects`, `design_open_project`, `design_clone_project` | Registered working copies and trusted local project selection |
-| `design_get_context`, `design_get_system` | Summary, system, topology, or file context |
+| `design_get_context`, `design_get_system`, `design_get_design_system` | Summary, system, topology, or file context |
 | `design_get_project_brief` | Project map, representative live screens, shell evidence, system digest and authoring guardrails |
 | `design_find_elements` | Static element occurrences and structural clusters in a saved revision |
 | `design_find_usages`, `design_inspect` | Shared consumers and source/DOM mapping |
@@ -35,7 +56,21 @@ Call `design_get_project_brief({workingCopyId})` before authoring. It returns th
 
 MCP includes up to five reference screenshots as native PNG blocks. HTTP carries their resource references. Pass `canvasId` or `pageId` to prioritize reference images and use `remainingReferenceIds` to fetch the rest. Pass `contentRevision` to read saved history. The default is the current revision or verified publication.
 
-Use `view: "legacy"` for the older sampled topology and composition guide with `focus`, `maxSamples`, `includeTokens` and `includeComponents`. That view is bounded at 65,536 bytes. Read `design_get_guide({view:"section",section:"designing-screens"})` for donor selection and pilot verification.
+Both `design_get_design_system` and `design_get_system` in metadata or full mode return the active root `SKILL.md` as `skillMarkdown`. The default `design_get_project_brief` and explicit `view: "authoring"` include the same Markdown in both `designSystem.skillMarkdown` and the `design-system/SKILL.md` entry of `designSystem.documents`. If the file is absent, the skill fields are omitted.
+
+The inline file limit is 262,144 UTF-8 bytes. A larger skill leaves the rest of the system data available and returns `skillDiagnostic` with code `skill_size_limit`, `actualBytes` and `limitBytes`. For briefs, the diagnostic is inside `designSystem`. Metadata reports a rule over the same limit as unaudited (`rule_size_limit`) when the system registers it as a rule.
+
+Use `view: "legacy"` for the older sampled topology and composition guide with `focus`, `maxSamples`, `includeTokens` and `includeComponents`. That view is bounded at 65,536 bytes for the entire encoded response. If an otherwise admissible skill does not fit, `designSystem.skillDiagnostic` reports `skill_legacy_response_limit`. These diagnostics provide a `read` call at the selected revision when a verified checkpoint can be leased. If a large skill is available in the live tree but that checkpoint is still pending or storage prevents leasing it, metadata returns `skill_checkpoint_unavailable` with `actualBytes` and `limitBytes`. The diagnostic has no `read` call. Retry the metadata request after checkpoint maintenance or when storage becomes available. Component-only briefs, including the work-limit fallback, return that call as `skillRead`. Read `design_get_guide({view:"section",section:"designing-screens"})` for donor selection and pilot verification.
+
+Follow the supplied `design_get_design_system({workingCopyId, contentRevision, detail:"skill"})` call. This projection returns only the fixed `design-system/SKILL.md` member as `chunk` with byte offsets, size, hash and encoding. A missing skill yields an empty skill projection. Pass `nextCursor` as `cursor` on the same call until the last chunk, decoding each chunk according to its encoding. The MCP envelope is bounded at 16 KiB independently of component and rule inventory. External callers use their existing system metadata permission. General project source reads via `design_get_context` still require source permission.
+
+A paginated `design_get_context` source read (`detail:"files", read:"chunk"`) also returns the byte window directly. With `artboardId`, the service verifies membership in the selected saved artboard before reading the window and binds the cursor to the current visibility version. Dependency discovery can return `resource_limit` if an intermediate source exceeds 1 MiB or the inventory exceeds its work budget. An artboard's declared entrypoint and fixture do not require dependency discovery. Use `read:"refs"` for resource links or `read:"full"` for an explicit whole-file response.
+
+Skill and public topology cursors point to verified, immutable saved revisions. Topology cursors bind the working copy, revision, detail, view and visibility version. Under storage pressure or while a checkpoint is pending, a topology request still serves a bounded live first page. If more entries remain, the response carries `topologyIncomplete: true` and a warning with no cursor. Each page has a 512 KiB response budget. Oversized optional metadata may be omitted with a warning so pagination can continue. A skill read that requires a saved checkpoint can return `export_storage_busy` if bounded checkpoint admission is unavailable.
+
+The editor fetches remaining topology through its authenticated browser route. Each page verifies its revision and reads the required headers and rows. The editor projection omits import extensions. If optional notes exceed the page budget, the response identifies the affected page and the editor marks it. Visual-only clients receive an allowlist of safe topology warnings. A live source change yields HTTP 409 (`source_conflict`). This includes a temporarily missing descriptor from the previously verified inventory and an ordinary file replaced during a read. The editor restarts from the first page once and keeps the last verified partial view if the retry also conflicts. Saved history integrity failures still return `snapshot_unavailable`. Local preview rendering and design-system metadata can also read verified live inputs. Submitting a comment on a live preview can save the exact observed revision as review evidence.
+
+Automatic checkpoints retain up to 20 recent unpinned entries, subject to a 450 MiB project history budget and entry and volume limits. The service reclaims older eligible checkpoints first, including legacy snapshots without an automatic marker. Byte and entry limits can reduce the available window below 15. The current revision, explicit and transactional rollback snapshots, open or addressed discussions, active workflow references and restorable trash stay protected. Active continuation and export readers take renewable leases. Resolved discussions retain their metadata and saved attachments even when rotation removes their original replay or source diff. Maintenance runs in the background when a working copy is accessed. The service rechecks the live revision before recording a detached checkpoint and again immediately before the first physical deletion. A changed revision restores the intact checkpoint and clears its rotation record. During recovery, two verified copies are consolidated. A conflict between copies is isolated so other eligible history can still rotate. Destructive rotation requires an OS-bound directory handle. It currently uses Linux directory descriptors through `/proc/self/fd`. On environments without this backend, including macOS and Windows, history is left intact. If the checkpoint would require rotation, the service skips it and logs a server warning. Project and topology reads continue.
 
 Call `design_find_elements({workingCopyId,selector:'button.action[role="switch"]',text:"notify",scope:{pageId}})` to search saved artboard entrypoints. The selector, case-insensitive normalized descendant text, structural hash, and native scope IDs are intersected. Omit filters to enumerate. HTML tags and attribute names fold to lowercase. Class tokens and attribute values are exact. The selector accepts a comma-separated list of compound selectors built from a tag, ID, class and attribute predicates.
 

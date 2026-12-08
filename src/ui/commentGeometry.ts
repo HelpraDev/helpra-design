@@ -1,17 +1,20 @@
+import { commentPopupMargin } from "./commentPopupDrag.js";
 import type { Rect } from "../contracts/common.js";
+import { markerNodeKey } from "./previewMarkerRects.js";
 import type { Anchor, AnchorResolution, Thread } from "../contracts/review.js";
 import { anchorClickPoint } from "../contracts/review-geometry.js";
 import type { Camera, Comments, OpenProject } from "./models.js";
 import type { PreviewContext } from "./Preview.js";
 import type { CanvasScene, SceneFrame } from "./scene.js";
 import type { FrameRender } from "./useCanvasRenders.js";
+import { projectArtboardOrigin, type CanvasPixelGrid } from "./camera.js";
 
 export interface CommentGeometry {
   project: OpenProject;
-  renderRevision?: string;
   scene: CanvasScene;
   framesById?: ReadonlyMap<string, SceneFrame>;
   camera: Camera;
+  pixelGrid?: CanvasPixelGrid;
   records: Map<string, FrameRender>;
   contexts: Map<string, PreviewContext>;
 }
@@ -24,6 +27,16 @@ export interface BoxSize {
   height: number;
 }
 
+interface ThreadAnchor {
+  thread: Thread;
+  anchorStatus?: AnchorResolution;
+  anchorPending?: boolean;
+}
+
+function isConfirmedMissingNode({ thread, anchorStatus, anchorPending }: ThreadAnchor): boolean {
+  return thread.target.kind === "node" && !anchorPending && anchorStatus?.status === "missing";
+}
+
 function currentPreview(anchor: Anchor, geometry: CommentGeometry) {
   const { project, scene, records, contexts } = geometry;
   const frame = geometry.framesById?.get(anchor.artboardId) ?? scene.frames.find(
@@ -31,7 +44,6 @@ function currentPreview(anchor: Anchor, geometry: CommentGeometry) {
   );
   const rendered = records.get(anchor.artboardId);
   const record = rendered?.record;
-  const expectedRenderRevision = geometry.renderRevision ?? project.contentRevision;
   if (
     !frame ||
     rendered?.status !== "ready" ||
@@ -40,7 +52,6 @@ function currentPreview(anchor: Anchor, geometry: CommentGeometry) {
     anchor.projectId !== project.projectId ||
     record.projectId !== project.projectId ||
     record.workingCopyId !== project.workingCopyId ||
-    record.contentRevision !== expectedRenderRevision ||
     record.artboardId !== frame.artboard.id
   )
     return null;
@@ -57,6 +68,8 @@ function currentPreview(anchor: Anchor, geometry: CommentGeometry) {
 
 function liveRect(anchor: Anchor, context: PreviewContext): Rect | null {
   if (anchor.kind === "region") return anchor.rect ?? null;
+  const key = markerNodeKey(anchor);
+  if (context.markerRects?.has(key)) return context.markerRects.get(key) ?? null;
   const matches = context.nodes.filter(
     (node) =>
       node.nodeId === anchor.nodeId && node.instanceId === anchor.instanceId,
@@ -109,16 +122,24 @@ export function commentAnchorGeometry(
     (expectedRenderId && preview.record.renderId !== expectedRenderId)
   )
     return null;
-  const rect = liveRect(anchor, preview.context);
+  return projectAnchor(anchor, liveRect(anchor, preview.context), geometry, preview.frame,
+    preview.record.viewport, preview.context.scroll, drawing);
+}
+
+export function draftAnchorGeometry(anchor: Anchor, geometry: CommentGeometry, record: PreviewContext["record"], scroll: ScreenPoint) {
+  const frame = geometry.framesById?.get(anchor.artboardId);
+  if (!frame || record.artboardId !== frame.artboard.id || record.workingCopyId !== geometry.project.workingCopyId) return null;
+  return projectAnchor(anchor, anchor.rect, geometry, frame, record.viewport,
+    geometry.contexts.get(record.renderId)?.scroll ?? scroll);
+}
+
+function projectAnchor(anchor: Anchor, rect: Rect | null | undefined, { camera, pixelGrid }: CommentGeometry, frame: SceneFrame,
+  viewport: BoxSize, scroll: ScreenPoint, drawing?: Thread["drawingGeometry"]) {
   if (!rect || rect.width <= 0 || rect.height <= 0) return null;
-  const { viewport } = preview.record;
-  const scroll = preview.context.scroll;
   const point = anchorPin(anchor, rect, scroll, drawing)?.point;
   // A scrolled-out target must not put a pin over a different frame.
   if (!point || !isPointInViewport(point, viewport)) return null;
-  const { camera } = geometry;
-  const frameLeft = camera.x + preview.frame.position.x * camera.zoom;
-  const frameTop = camera.y + preview.frame.position.y * camera.zoom;
+  const { x: frameLeft, y: frameTop } = projectArtboardOrigin(camera, frame.position, pixelGrid);
   const left = rect.x - (drawing ? 0 : scroll.x);
   const top = rect.y - (drawing ? 0 : scroll.y);
   const visibleLeft = Math.max(0, left);
@@ -147,25 +168,25 @@ export function commentThreadGeometry(
     comments.projectId !== geometry.project.projectId ||
     comments.workingCopyId !== geometry.project.workingCopyId ||
     comments.contentRevision !== geometry.project.contentRevision ||
+    item.anchorPending ||
     anchorStatus.status !== "exact"
   )
     return null;
-  const expectedRenderRevision = geometry.renderRevision ?? geometry.project.contentRevision;
   if (thread.drawingGeometry && !thread.observed.renderId) {
     const frame = geometry.framesById?.get(anchor.artboardId) ?? geometry.scene.frames.find(({ artboard }) => artboard.id === anchor.artboardId);
     const rect = anchorStatus.rect;
     const pin = thread.drawingGeometry.pin;
     if (!frame || !rect || !sameRect(rect, anchor.rect) || pin.artboardId !== frame.artboard.id) return null;
-    const { x, y, zoom } = geometry.camera;
-    const left = x + frame.position.x * zoom;
-    const top = y + frame.position.y * zoom;
+    const { camera, pixelGrid } = geometry;
+    const { zoom } = camera;
+    const { x: left, y: top } = projectArtboardOrigin(camera, frame.position, pixelGrid);
     return { point: { x: left + pin.x * zoom, y: top + pin.y * zoom },
       outline: { left: left + rect.x * zoom, top: top + rect.y * zoom, width: rect.width * zoom, height: rect.height * zoom } };
   }
   if (
     anchor.kind === "region" &&
     (thread.observed.renderId !== anchorStatus.renderId ||
-      thread.observed.contentRevision !== expectedRenderRevision ||
+      thread.observed.contentRevision !== geometry.records.get(anchor.artboardId)?.record?.contentRevision ||
       !sameRect(thread.target.rect, anchor.rect) ||
       !sameRect(anchor.rect, anchorStatus.rect))
   )
@@ -181,14 +202,14 @@ function clampToViewport(point: ScreenPoint, viewport: BoxSize): ScreenPoint {
 }
 
 /**
- * Fallback pin projection when live DOM resolution is unavailable (e.g. preview scenario
- * did not confirm readiness, empty artboard, or unresolved selector). Always uses the
- * saved relativePoint / rect / drawingGeometry coordinates — never the top-right corner.
+ * Projects saved coordinates while live geometry is unavailable.
+ * A confirmed missing node has no current pin.
  */
 export function commentFallbackPinGeometry(
   item: Comments["threads"][number],
   geometry: CommentGeometry,
 ) {
+  if (isConfirmedMissingNode(item)) return null;
   const { thread } = item;
   const anchor = effectiveCommentAnchor(item);
   const frame = geometry.framesById?.get(anchor.artboardId) ?? geometry.scene.frames.find(
@@ -233,9 +254,8 @@ export function commentFallbackPinGeometry(
   }
 
   if (!localPoint) return null;
-  const { camera } = geometry;
-  const frameLeft = camera.x + frame.position.x * camera.zoom;
-  const frameTop = camera.y + frame.position.y * camera.zoom;
+  const { camera, pixelGrid } = geometry;
+  const { x: frameLeft, y: frameTop } = projectArtboardOrigin(camera, frame.position, pixelGrid);
   return {
     point: {
       x: frameLeft + localPoint.x * camera.zoom,
@@ -252,7 +272,7 @@ export interface ResolvedArtboardPin {
 }
 
 export function effectiveCommentAnchor(
-  item: { thread: Thread; anchorStatus?: AnchorResolution },
+  item: ThreadAnchor,
 ): Anchor {
   return item.anchorStatus?.status === "exact"
     ? item.anchorStatus.anchor
@@ -260,20 +280,19 @@ export function effectiveCommentAnchor(
 }
 
 export function commentVerifiedLivePin(
-  item: { thread: Thread; anchorStatus?: AnchorResolution },
+  item: ThreadAnchor,
   records: ReadonlyMap<string, FrameRender>,
   contexts: ReadonlyMap<string, PreviewContext>,
-  renderRevision?: string,
 ): ResolvedArtboardPin | undefined {
   const { thread, anchorStatus } = item;
   const anchor = effectiveCommentAnchor(item);
   const rendered = records.get(anchor.artboardId);
   const record = rendered?.record;
   if (
+    item.anchorPending ||
     !record ||
     rendered?.status !== "ready" ||
     record.status !== "ready" ||
-    (renderRevision && record.contentRevision !== renderRevision) ||
     (anchorStatus?.status === "exact" &&
       anchorStatus.renderId &&
       anchorStatus.renderId !== record.renderId)
@@ -291,11 +310,11 @@ export function commentVerifiedLivePin(
 }
 
 export function commentLiveArtboardPin(
-  item: { thread: Thread; anchorStatus?: AnchorResolution },
+  item: ThreadAnchor,
   records: ReadonlyMap<string, FrameRender>,
   contexts: ReadonlyMap<string, PreviewContext>,
-  renderRevision?: string,
-): ResolvedArtboardPin | undefined {
+): ResolvedArtboardPin | null {
+  if (isConfirmedMissingNode(item)) return null;
   const { thread } = item;
   const anchor = effectiveCommentAnchor(item);
   const rendered = records.get(anchor.artboardId);
@@ -303,13 +322,12 @@ export function commentLiveArtboardPin(
   const context =
     record &&
     rendered?.status === "ready" &&
-    record.status === "ready" &&
-    (!renderRevision || record.contentRevision === renderRevision)
+    record.status === "ready"
       ? contexts.get(record.renderId)
       : undefined;
   const rect = context ? liveRect(anchor, context) : (anchor.rect ?? null);
   const pin = anchorPin(anchor, rect, context?.scroll ?? { x: 0, y: 0 }, thread.drawingGeometry);
-  return pin ? { artboardId: anchor.artboardId, ...pin } : undefined;
+  return pin ? { artboardId: anchor.artboardId, ...pin } : null;
 }
 
 export function positionCommentPopup(
@@ -317,7 +335,7 @@ export function positionCommentPopup(
   viewport: BoxSize,
   popup: BoxSize,
 ): ScreenPoint {
-  const margin = 16;
+  const margin = commentPopupMargin;
   const gap = 18;
   const width = Math.min(popup.width, Math.max(0, viewport.width - margin * 2));
   const height = Math.min(

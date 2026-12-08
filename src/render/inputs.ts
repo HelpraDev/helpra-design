@@ -1,3 +1,4 @@
+import { localComponentDirs } from '../contracts/project-component-dirs.js';
 import { isEmptySketch } from '../project/artboard-source.js';
 import { manifestSchema } from '../contracts/project.js';
 import type { z } from 'zod';
@@ -7,6 +8,7 @@ import { systemSchema } from '../contracts/system.js';
 import { CSS_TEMPLATE_SUFFIX } from '../contracts/screen-constants.js';
 import { screenComponentIds } from '../contracts/screen-recipe.js';
 import { workspaceScreenId } from '../contracts/screen-workspace-template.js';
+import { workspaceSelectionScript } from '../contracts/screen-workspace-palette.js';
 import { verifyScreenStylesheet } from '../project/screen-styles.js';
 import { ProjectScreenPool, usesScreenPool } from '../project/screen-pool.js';
 import { checkComponentBarrel, COMPONENT_LIBRARY } from '../project/component-library.js';
@@ -15,10 +17,37 @@ import { hashBytes } from '../project/paths.js';
 export { readRenderSelection } from '../project/snapshot-selection.js';
 import { compileDesignTokens, type TokenBuild } from '../system/tokens.js';
 import { CONTROLLED_DEPENDENCIES } from './module-policy.constants.js';
-import { inputReferences, resolveInputReference } from './input-references.js';
+import { inputReferences, resolveRenderDependency } from './input-references.js';
 import type { RenderInputs, RenderSelection } from './inputs.types.js';
 import { matchesStandardPublicScreen } from './static-public-screen.js';
 import { permitsArchiveWorkspaceNavigation } from './archive-workspace.js';
+
+export async function withRenderReader<T>(reader: SnapshotReader, signal: AbortSignal | undefined, use: (reader: SnapshotReader) => Promise<T>): Promise<T> {
+ if (!signal) return use(reader);
+ const pending = new Set<Promise<unknown>>();
+ const check = async <Value>(read: () => Promise<Value>): Promise<Value> => {
+  signal.throwIfAborted();
+  const operation = read();
+  pending.add(operation);
+  try {
+   const value = await operation;
+   signal.throwIfAborted();
+   return value;
+  } finally { pending.delete(operation); }
+ };
+ const readDescriptor = reader.readDescriptor?.bind(reader);
+ try {
+  return await use({
+   ...reader,
+   readBytes: path => check(() => reader.readBytes(path)),
+   readFile: path => check(() => reader.readFile(path)),
+   readDescriptor: readDescriptor && ((path, tag, parse) => check(() => readDescriptor(path, tag, parse))),
+  });
+ } finally {
+  // A batch can reject on its first error while other file reads are still running.
+  if (pending.size) await Promise.allSettled(pending);
+ }
+}
 
 async function descriptor<T>(reader: SnapshotReader, file: string, schema: z.ZodType<T>): Promise<T> {
  const { content } = await reader.readFile(file);
@@ -40,12 +69,9 @@ export async function collectRenderClosure(reader: SnapshotReader, initial: stri
    inputs.set(owner, bytes);
    for (const reference of inputReferences(owner, bytes)) {
     if (directories === undefined && (reference.kind === 'fragment' || reference.kind === 'module' && reference.value.startsWith('@project-components/'))) {
-     directories = (await descriptor(reader, 'design.manifest.json', manifestSchema)).componentDirs ?? [];
+     directories = localComponentDirs((await descriptor(reader, 'design.manifest.json', manifestSchema)).componentDirs);
     }
-    const dependency = resolveInputReference(owner, reference, reader.members, directories, importSpecifier);
-    if (reference.kind === 'fragment' && (!dependency || !directories?.some(dir => dependency.startsWith(dir + '/')))) {
-     throw new DesignError('forbidden_path', 'HTML fragments must be inside a registered project component directory', { path: owner });
-    }
+    const dependency = resolveRenderDependency(owner, reference, reader.members, directories, importSpecifier);
     if (dependency && reference.kind === 'module' && (reference.value === importSpecifier || reference.value === COMPONENT_LIBRARY) && !checkedBarrel) {
      checkComponentBarrel((await reader.readFile(dependency)).content);
      checkedBarrel = true;
@@ -77,22 +103,75 @@ function tokenBuildFitsCache(build: TokenBuild): boolean {
  return true;
 }
 
-export class RenderTokenCache {
- private readonly entries = new Map<string, TokenBuild>();
+interface CachedThemeRenderTokens {
+ readonly css: string;
+ readonly tokenPaths: Readonly<Record<string, string>>;
+ readonly sortedTokenPathEntries: readonly (readonly [string, string])[];
+ readonly diagnostics: readonly import('../contracts/common.js').Diagnostic[];
+ readonly passed: boolean;
+}
 
- compile(system: Parameters<typeof compileDesignTokens>[0], files: Record<string, string>): TokenBuild {
+interface CachedTokenEntry {
+ readonly build: TokenBuild;
+ readonly byTheme: ReadonlyMap<string, CachedThemeRenderTokens>;
+}
+
+function deepFreeze<T>(value: T): T {
+ if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+  Object.freeze(value);
+  for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
+ }
+ return value;
+}
+
+function buildRenderThemeMap(build: TokenBuild): ReadonlyMap<string, CachedThemeRenderTokens> {
+ const map = new Map<string, CachedThemeRenderTokens>();
+ for (const [themeName, tokens] of Object.entries(build.byTheme)) {
+  const tokenPaths: Record<string, string> = {};
+  for (const token of tokens.catalog) tokenPaths[token.cssName] = token.path;
+  const sortedTokenPathEntries = Object.entries(tokenPaths).sort();
+  map.set(themeName, deepFreeze({
+   css: tokens.css,
+   tokenPaths,
+   sortedTokenPathEntries,
+   diagnostics: structuredClone(tokens.diagnostics),
+   passed: tokens.passed,
+  }));
+ }
+ return map;
+}
+
+export class RenderTokenCache {
+ private readonly entries = new Map<string, CachedTokenEntry>();
+
+ private lookupOrCompile(system: Parameters<typeof compileDesignTokens>[0], files: Record<string, string>): CachedTokenEntry {
   const sources = Object.values(system.tokens).map(file => files[file]);
-  if (sources.reduce<number>((total, source) => total + (source ? Buffer.byteLength(source) : 0), 0) > MAX_CACHED_TOKEN_BUILD_BYTES)
-   return compileDesignTokens(system, files);
+  if (sources.reduce<number>((total, source) => total + (source ? Buffer.byteLength(source) : 0), 0) > MAX_CACHED_TOKEN_BUILD_BYTES) {
+   const build = compileDesignTokens(system, files);
+   return { build, byTheme: buildRenderThemeMap(build) };
+  }
   const key = hashBytes(JSON.stringify([system.tokens, system.themes, system.requiredRoles, sources]));
   const existing = this.entries.get(key);
-  if (existing) this.entries.delete(key);
-  const build = existing ?? compileDesignTokens(system, files);
-  if (!existing && !tokenBuildFitsCache(build)) return build;
-  this.entries.set(key, build);
+  if (existing) {
+   this.entries.delete(key);
+   this.entries.set(key, existing);
+   return existing;
+  }
+  const build = compileDesignTokens(system, files);
+  const entry: CachedTokenEntry = { build, byTheme: buildRenderThemeMap(build) };
+  if (!tokenBuildFitsCache(build)) return entry;
+  this.entries.set(key, entry);
   const oldest = this.entries.keys().next();
   if (this.entries.size > MAX_CACHED_TOKEN_BUILDS && !oldest.done) this.entries.delete(oldest.value);
-  return structuredClone(build);
+  return entry;
+ }
+
+ compile(system: Parameters<typeof compileDesignTokens>[0], files: Record<string, string>): TokenBuild {
+  return structuredClone(this.lookupOrCompile(system, files).build);
+ }
+
+ compileThemeForRender(system: Parameters<typeof compileDesignTokens>[0], files: Record<string, string>, theme: string): CachedThemeRenderTokens | undefined {
+  return this.lookupOrCompile(system, files).byTheme.get(theme);
  }
 
  clear(): void { this.entries.clear(); }
@@ -101,42 +180,44 @@ export class RenderTokenCache {
 export async function prepareRenderInputs(reader: SnapshotReader, selection: RenderSelection, theme: string, tokenCache?: RenderTokenCache): Promise<RenderInputs> {
  const system = await descriptor(reader, selection.manifest.designSystem, systemSchema);
  const tokenFiles: Record<string, string> = {};
- const provenance = new Map(selection.metadata);
- provenance.set(selection.manifest.designSystem, await reader.readBytes(selection.manifest.designSystem));
- for (const file of Object.values(system.tokens)) {
-  const bytes = await reader.readBytes(file);
-  provenance.set(file, bytes);
-  tokenFiles[file] = new TextDecoder().decode(bytes);
- }
- const catalog = tokenCache ? tokenCache.compile(system, tokenFiles) : compileDesignTokens(system, tokenFiles);
- const tokens = Object.hasOwn(catalog.byTheme, theme) ? catalog.byTheme[theme] : undefined;
+ const tokenPathsList = Object.values(system.tokens);
+ const decodedTokens = await Promise.all(tokenPathsList.map(async file => ({ file, text: new TextDecoder().decode(await reader.readBytes(file)) })));
+ for (const { file, text } of decodedTokens) tokenFiles[file] = text;
+ const cachedTheme = tokenCache ? tokenCache.compileThemeForRender(system, tokenFiles, theme) : undefined;
+ const rawTheme = cachedTheme ? undefined : (() => {
+  const catalog = compileDesignTokens(system, tokenFiles);
+  return Object.hasOwn(catalog.byTheme, theme) ? catalog.byTheme[theme] : undefined;
+ })();
+ const tokens = cachedTheme ?? (rawTheme ? {
+  css: rawTheme.css,
+  tokenPaths: Object.fromEntries(rawTheme.catalog.map(token => [token.cssName, token.path])),
+  sortedTokenPathEntries: Object.entries(Object.fromEntries(rawTheme.catalog.map(token => [token.cssName, token.path]))).sort(),
+  diagnostics: rawTheme.diagnostics,
+  passed: rawTheme.passed,
+ } : undefined);
  if (!tokens) throw new DesignError('invalid_input', `Theme "${theme}" is unavailable in this design system`);
- if (!tokens.passed || tokens.diagnostics.some((item) => item.severity === 'error')) throw new DesignError('build_failed', 'Design tokens cannot be compiled', tokens.diagnostics);
- const initial = [selection.artboard.entrypoint.path];
- if (selection.artboard.scenario.fixturePath) initial.push(selection.artboard.scenario.fixturePath);
- const inputs = await collectRenderClosure(reader, initial, selection.manifest.componentDirs, system.importSpecifier);
- for (const [file, bytes] of inputs) provenance.set(file, bytes);
- const { approval: _approval, borderRadius: _borderRadius, transitions: _transitions, reference: _reference, ...renderArtboard } = selection.artboard;
- const renderArtboardHash = hashBytes(JSON.stringify(renderArtboard));
- const verified = new Map([...provenance].map(([file, bytes]) => [
-  file,
-  selection.metadata.has(file) && file.endsWith('/artboard.json') ? renderArtboardHash : hashBytes(bytes),
- ]));
- const emptySketch = isEmptySketch(reader, selection.artboard.entrypoint.path);
- let standardPublicScreen = false;
+ if (!tokens.passed || tokens.diagnostics.some((item) => item.severity === 'error')) throw new DesignError('build_failed', 'Design tokens cannot be compiled', structuredClone([...tokens.diagnostics]));
+ const { entrypoint, scenario, background } = selection.artboard;
+ const initial = [entrypoint.path];
+ if (scenario.fixturePath) initial.push(scenario.fixturePath);
+ const componentDirs = localComponentDirs(selection.manifest.componentDirs);
+ const inputs = await collectRenderClosure(reader, initial, componentDirs, system.importSpecifier);
+ const verified = new Map([...inputs].map(([file, bytes]) => [file, hashBytes(bytes)]));
+ const emptySketch = isEmptySketch(reader, entrypoint.path);
+ let standardScreenBuild: boolean | 'workspace-selection-ready' = false;
  let archiveWorkspaceNavigation: RenderInputs['archiveWorkspaceNavigation'];
  if (usesScreenPool(selection.manifest, reader)) {
   const pool = new ProjectScreenPool(reader);
   const screen = await pool.verify(selection.artboard, { traceText: true });
-  const { scenario } = selection.artboard;
   if (screen.textSource) {
    const { recipe, html } = screen.textSource;
    if (screen.archiveIds.length) {
     if (screenComponentIds(recipe).has(workspaceScreenId) && permitsArchiveWorkspaceNavigation(selection.artboard.entrypoint.path, html, inputs)) {
      archiveWorkspaceNavigation = true;
     }
-   } else if (scenario.id === 'default' && !scenario.fixturePath) {
-    standardPublicScreen = await matchesStandardPublicScreen(reader, recipe, html);
+   } else if (scenario.id === 'default' && !scenario.fixturePath && await matchesStandardPublicScreen(reader, recipe, html)) {
+    // Invalidate old compiled previews only for the standard selector gaining readiness.
+    standardScreenBuild = html.includes(workspaceSelectionScript) ? 'workspace-selection-ready' : true;
    }
   }
   for (const file of inputs.keys()) {
@@ -151,11 +232,19 @@ export async function prepareRenderInputs(reader: SnapshotReader, selection: Ren
    if (member) verified.set(file, member.hash);
   }
  }
- const dependencies = [...verified].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([path, hash]) => ({ path, hash }));
+ const dependencies = [...verified].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+ const tokenPaths = { ...tokens.tokenPaths };
+ // Metadata is verified by readRenderSelection and participates in invalidation.
+ // The digest identifies the document inputs, including the compiled tokens of its theme.
  return {
-  dependencies: dependencies.map(member => member.path), inputs, componentDirs: selection.manifest.componentDirs, importSpecifier: system.importSpecifier, tokenCss: tokens.css, tokenPaths: Object.fromEntries(tokens.catalog.map(token => [token.cssName, token.path])),
-  dependencyDigest: hashBytes(JSON.stringify([CONTROLLED_DEPENDENCIES, dependencies, ...(standardPublicScreen ? ['standard-public-screen-readiness-v1'] : []), ...(emptySketch ? ['empty-sketch-preview-v1'] : []), ...(archiveWorkspaceNavigation ? ['archive-workspace-navigation-v1'] : [])])),
-  standardPublicScreen, emptySketch, archiveWorkspaceNavigation,
-  diagnostics: [...tokens.diagnostics, { code: 'selected_dependency_verification', severity: 'warning', message: 'Preview verifies saved topology, system tokens and the selected frame dependency closure; it is not a full-project history audit.' }],
+  dependencies: [...new Set([...selection.metadata.keys(), selection.manifest.designSystem, ...Object.keys(tokenFiles), ...verified.keys()])],
+  inputs, componentDirs, importSpecifier: system.importSpecifier, tokenCss: tokens.css, tokenPaths,
+  dependencyDigest: hashBytes(JSON.stringify([
+   CONTROLLED_DEPENDENCIES, entrypoint, scenario, background, componentDirs, system.importSpecifier,
+   dependencies, tokens.css, tokens.sortedTokenPathEntries,
+   standardScreenBuild, emptySketch, archiveWorkspaceNavigation,
+  ])),
+  standardPublicScreen: Boolean(standardScreenBuild), emptySketch, archiveWorkspaceNavigation,
+  diagnostics: [...structuredClone(tokens.diagnostics), { code: 'selected_dependency_verification', severity: 'warning', message: 'Preview verifies saved topology, system tokens and the selected frame dependency closure; it is not a full-project history audit.' }],
  };
 }

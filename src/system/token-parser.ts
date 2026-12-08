@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from '../project/compilers.js';
 import type { Diagnostic } from '../contracts/common.js';
 import { isRecord, TOKEN_TYPES, type TokenType } from './token-values.js';
 
@@ -7,6 +8,7 @@ export interface ParsedTokens { tokens: Map<string, RawToken>; diagnostics: Diag
 
 /** JSON.parse alone silently discards duplicate keys. Check its parsed JSON AST before flattening. */
 export function duplicateJsonKeys(text: string): string[] {
+  const ts = loadTypeScript();
   const source = ts.parseJsonText('tokens.json', text);
   const duplicates: string[] = [];
   const walk = (node: ts.Node, prefix: string): void => {

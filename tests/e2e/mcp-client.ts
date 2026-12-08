@@ -11,6 +11,7 @@ export async function connectMcp(design: DesignScenario): Promise<Client> {
     cwd: fileURLToPath(new URL('../../', import.meta.url)),
     env: {
       PATH: process.env.PATH ?? '',
+      NODE_OPTIONS: process.env.NODE_OPTIONS ?? '',
       DESIGN_CONTROL_ORIGIN: design.controlOrigin,
       DESIGN_AGENT_TOKEN: design.agentToken,
     },

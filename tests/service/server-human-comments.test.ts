@@ -56,7 +56,10 @@ describe('human comments on a verified published catalog', () => {
   const replied = await call('design_reply_comment', { ...reference, expectedThreadVersion: 1, body: 'A persisted human reply.' });
   expect(replied.status).toBe(200);
   expect(threadResult.parse(replied.body).data).toMatchObject({ threadVersion: 2, messages: [{ author: 'human' }, { author: 'human', body: 'A persisted human reply.' }] });
-  const resolved = await call('design_set_comment_status', { ...reference, expectedThreadVersion: 2, status: 'resolved' });
+  const resolved = await call('design_set_comment_status', {
+   ...reference, expectedThreadVersion: 2, status: 'resolved',
+   scope: { pageId: 'page-landing', expectedRevision: input.observed.contentRevision },
+  });
   expect(resolved.status).toBe(200);
   expect(threadResult.parse(resolved.body).data).toMatchObject({ threadVersion: 3, status: 'resolved' });
   for (const [name, value] of [
@@ -73,9 +76,17 @@ describe('human comments on a verified published catalog', () => {
   const listed = await call('design_list_comments', { workingCopyId: input.workingCopyId, artboardId: input.target.artboardId });
   expect(listed.status).toBe(200);
   expect(listed.body).toMatchObject({ ok: true, data: { contentRevision: input.observed.contentRevision, threads: [{ thread: stored, anchorStatus: { status: 'exact' } }] } });
+  const activeQuery = { workingCopyId: input.workingCopyId, artboardId: input.target.artboardId, status: 'active' };
+  expect(await call('design_list_comments', activeQuery)).toMatchObject({ status: 200, body: { ok: true, data: { threads: [], resolvedCount: 1 } } });
+  for (const invalid of [{ ...activeQuery, status: 'closed' }, { ...activeQuery, limit: 0 }, { ...activeQuery, cursor: 'not-a-cursor' }]) {
+   expect(await call('design_list_comments', invalid)).toMatchObject({ status: 400, body: { ok: false, error: { code: 'invalid_input' } } });
+  }
   const reopened = await call('design_set_comment_status', { ...reference, expectedThreadVersion: 3, status: 'open' });
   expect(reopened.status).toBe(200);
   expect(threadResult.parse(reopened.body).data).toMatchObject({ threadVersion: 4, status: 'open', messages: stored.messages });
+  expect(await call('design_list_comments', activeQuery)).toMatchObject({ status: 200, body: {
+   ok: true, data: { resolvedCount: 0, threads: [{ thread: { id: thread.id, status: 'open' }, anchorStatus: { status: 'exact' } }] },
+  } });
   expect((await service.workspace.revision(input.workingCopyId)).contentRevision).toBe(revisionBefore.contentRevision);
   expect(await treeMembers(f.storeRoot, '', new Set(STORE_DURABLE_PATHS))).toEqual(sourceBefore);
   expect(await treeMembers(f.roots.business, '.system/history')).toEqual(historyBefore);

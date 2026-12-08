@@ -21,11 +21,10 @@
   box-shadow: var(--shadow-lift);
 }
 
-.review-attachment-thumb img {
-  display: block;
+.review-attachment-thumb > .review-attachment-preview-btn {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  box-shadow: none;
 }
 
 .review-attachment-remove {
@@ -116,7 +115,7 @@
   padding: 12px;
   border-radius: var(--radius-window);
   background: var(--float-bg);
-  box-shadow: var(--shadow-overlay);
+  box-shadow: var(--shadow-modal);
 }
 
 .review-lightbox-head {

@@ -10,6 +10,7 @@ import type { SnapshotRecord } from '../../src/contracts/project.js';
 import { SearchBudget } from '../../src/search/budget.js';
 
 const source = 'src/landing.html';
+const checkpointLeasePrefix = '.system/local/checkpoint-leases/';
 
 describe('verified single snapshot member reads', () => {
   let directory: string;
@@ -45,7 +46,8 @@ describe('verified single snapshot member reads', () => {
     const manifests = vi.spyOn(projectPaths, 'readProjectFile');
     const read = vi.spyOn(projectPaths, 'readProjectBytes');
     for (const file of requested) expect(projectPaths.hashBytes(await workspace.readBytes(workingCopyId, file.path, snapshot.contentRevision))).toBe(file.hash);
-    expect(manifests.mock.calls.map(([, relative]) => relative)).toEqual(requested.map(() => `${historyPrefix(snapshot.contentRevision)}/manifest.json`));
+    expect(manifests.mock.calls.map(([, relative]) => relative).filter(relative => !relative.startsWith(checkpointLeasePrefix)))
+      .toEqual(requested.map(() => `${historyPrefix(snapshot.contentRevision)}/manifest.json`));
     expect(read.mock.calls.map(([, relative]) => relative)).toEqual(requested.map(file => `${historyPrefix(snapshot.contentRevision)}/files/${file.path}`));
     expect(snapshot.files.length).toBeGreaterThan(requested.length);
   });
@@ -150,7 +152,8 @@ describe('verified single snapshot member reads', () => {
       bytes.fill(0);
       expect(projectPaths.hashBytes(await reader.readBytes(file.path))).toBe(file.hash);
     }
-    expect(manifests.mock.calls.map(([, relative]) => relative)).toEqual([`${historyPrefix(snapshot.contentRevision)}/manifest.json`]);
+    expect(manifests.mock.calls.map(([, relative]) => relative).filter(relative => !relative.startsWith(checkpointLeasePrefix)))
+      .toEqual([`${historyPrefix(snapshot.contentRevision)}/manifest.json`]);
     expect(read.mock.calls.map(([, relative]) => relative)).toEqual(requested.map(file => `${historyPrefix(snapshot.contentRevision)}/files/${file.path}`));
     expect(Object.isFrozen(reader.record)).toBe(true);
     expect(Object.isFrozen(reader.record.files)).toBe(true);

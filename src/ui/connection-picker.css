@@ -1,0 +1,124 @@
+.ide-picker-popover.agent-delivery-popover.connection-picker {
+  gap: var(--space-3);
+  width: min(336px, calc(100vw - 16px));
+  padding: 10px;
+  border-radius: var(--radius-window);
+  box-shadow: var(--shadow-lift);
+}
+
+@media (forced-colors: none) {
+  .ide-status-dot-btn[data-connection-picker] .service-dot.detected {
+    background: var(--hw-green);
+  }
+}
+
+.connection-picker-section {
+  min-width: 0;
+}
+
+.connection-picker-section:not(:has(.agent-picker-rows > *)) { flex-shrink: 0; }
+
+.connection-picker-label {
+  margin-bottom: var(--space-2);
+  padding-inline: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--font-size-label);
+  font-weight: 600;
+  line-height: var(--line-height-body);
+}
+
+.connection-picker-section .agent-picker-search {
+  flex: none;
+  margin-block-end: var(--space-2);
+}
+
+@media (max-height: 360px) {
+  .ide-picker-popover.agent-delivery-popover.connection-picker { gap: var(--space-1); }
+  .connection-picker-section .connection-picker-label,
+  .connection-picker-section .agent-picker-search { margin-block-end: var(--space-1); }
+}
+
+.connection-picker-choices {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.connection-picker .connection-picker-choice {
+  --helpra-choice-card-bg: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  color: var(--ink);
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  text-align: start;
+}
+
+.connection-picker .connection-picker-choice:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.connection-picker-identity {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.connection-picker-identity .connection-picker-name {
+  flex: 0 1 auto;
+}
+
+.connection-picker-name {
+  flex: 1;
+}
+
+.connection-picker-name,
+.connection-picker-installation {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connection-picker-installation {
+  max-inline-size: 50%;
+  white-space: pre;
+}
+
+.connection-picker-check {
+  display: grid;
+  flex: 0 0 16px;
+  place-items: center;
+  color: var(--text-copper);
+}
+
+.connection-picker-dot {
+  flex: 0 0 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--hw-green);
+}
+
+.connection-picker-dot:is([data-state="busy"], [data-state="waiting-input"]) {
+  background: var(--amber);
+}
+
+.connection-picker-dot:is([data-state="unknown"], [data-state="unavailable"]) {
+  background: var(--text-muted);
+}
+
+@media (forced-colors: active) {
+  .connection-picker-dot {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

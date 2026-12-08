@@ -1,8 +1,9 @@
+import { MotionTabs } from "./MotionSelection.js";
 import { localized } from "./localizedCopy.js";
 import { z } from "zod";
 import { errorMessage, type DesignClient } from "./api.js";
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Icon } from "./primitives.js";
+import { Button, Dialog, DialogDismissButton, Icon } from "./primitives.js";
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
 
 type McpClientTab = "claude" | "codex" | "cursor" | "json";
@@ -29,6 +30,7 @@ function snippetHeading(tab: McpClientTab, lang: "ru" | "en"): string {
 
 function buildSnippet(tab: McpClientTab, origin: string, mode: string | undefined): string {
   const isRemote = mode === "server" || mode === "remote";
+  const args = ["-y", "@helpra/design", "mcp", ...(mode === "external" ? ["--origin", origin] : [])];
   if (tab === "codex") {
     if (isRemote) {
       return [
@@ -40,7 +42,7 @@ function buildSnippet(tab: McpClientTab, origin: string, mode: string | undefine
     return [
       "[mcp_servers.helpra-design]",
       'command = "npx"',
-      'args = ["-y", "@helpra/design", "mcp"]',
+      `args = [${args.map(arg => JSON.stringify(arg)).join(", ")}]`,
     ].join("\n");
   }
   const serverConfig = isRemote
@@ -50,7 +52,7 @@ function buildSnippet(tab: McpClientTab, origin: string, mode: string | undefine
       }
     : {
         command: "npx",
-        args: ["-y", "@helpra/design", "mcp"],
+        args,
       };
   return JSON.stringify({ mcpServers: { "helpra-design": serverConfig } }, null, 2);
 }
@@ -107,33 +109,30 @@ export function McpSettingsDialog({
   }
 
   return (
-    <Dialog title="MCP settings" onClose={onClose}>
+    <Dialog title={t("mcpSettings")} onClose={onClose}>
       <div className="dialog-body mcp-dialog-body" data-testid="mcp-settings-dialog">
-        <div className="segmented mcp-client-tabs" role="tablist" aria-label="MCP client">
-          {TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              className={tab === item.id ? "active" : ""}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="mcp-code-box" role="tabpanel">
-          <div className="mcp-code-heading">
-            <span>{snippetHeading(tab, language)}</span>
-            <Button variant="ghost" icon="copy" className="mcp-copy-btn" onClick={() => void copyText(code)}>
-              {language === "en" ? "Copy" : "Копировать"}
-            </Button>
-          </div>
-          <pre>
-            <code>{code}</code>
-          </pre>
-        </div>
+        <MotionTabs className="mcp-client-tabs" label={t("mcpClient")} items={TABS} activeTabId={tab}
+          onTabChange={id => { const clientTab = TABS.find(item => item.id === id); if (clientTab) setTab(clientTab.id); }}
+          panelPrefix={mode === "external" && (
+            <div className="mcp-personal-help">
+              <p>{language === "ru" ? "Сначала подключите этот сервер в терминале." : "Sign in to this server in your terminal first."}</p>
+              <code>npx -y @helpra/design login {client.origin}</code>
+              <a href="/settings/tokens">{language === "ru" ? "Персональные токены и устройства" : "Personal tokens and devices"}</a>
+            </div>
+          )}
+          panel={
+            <div className="mcp-code-box">
+              <div className="mcp-code-heading">
+                <span>{snippetHeading(tab, language)}</span>
+                <Button variant="ghost" icon="copy" className="mcp-copy-btn" onClick={() => void copyText(code)}>
+                  {language === "en" ? "Copy" : "Копировать"}
+                </Button>
+              </div>
+              <pre>
+                <code>{code}</code>
+              </pre>
+            </div>
+          } />
         {mode === "remote" && (
           <div className="mcp-code-box">
             <div className="mcp-code-heading">
@@ -159,9 +158,9 @@ export function McpSettingsDialog({
           </div>
         )}
         <footer>
-          <Button variant="primary" onClick={onClose}>
+          <DialogDismissButton variant="primary">
             {t("close")}
-          </Button>
+          </DialogDismissButton>
         </footer>
       </div>
     </Dialog>

@@ -1,11 +1,12 @@
 import { useCallback, useId, useLayoutEffect, useState } from "react";
-import type { Camera } from "../models.js";
+import type { CameraStore } from "../cameraStore.js";
 import type { useApprovalsPanel } from "./useApprovalsPanel.js";
 
 export type ApprovalControls = Pick<ReturnType<typeof useApprovalsPanel>,
-  "client" | "workingCopyId" | "busy" | "error" | "clearError" | "setStatus" | "optimisticApprovals" | "canEdit">;
+  "client" | "workingCopyId" | "busy" | "error" | "clearError" | "setStatus" | "saveNoteWithDelivery" |
+  "displayItems" | "statuses" | "canManageQueue" | "canEdit" | "cancelAdvanceForInlineDraft" | "trackInlineDraft">;
 
-export function useInlineApproval(camera: Camera, dragging: boolean, sceneKey: string, controls: ApprovalControls) {
+export function useInlineApproval(cameraStore: CameraStore, dragging: boolean, sceneKey: string, controls: ApprovalControls) {
   const id = useId();
   const [anchor, setAnchor] = useState<{ artboardId: string; button: HTMLButtonElement } | null>(null);
   const dismiss = useCallback(() => setAnchor(null), []);
@@ -14,7 +15,11 @@ export function useInlineApproval(camera: Camera, dragging: boolean, sceneKey: s
     setAnchor((opened) => opened?.button === button ? null : { artboardId, button });
   }, [controls.clearError]);
 
-  useLayoutEffect(dismiss, [camera, dragging, sceneKey, controls.canEdit, dismiss]);
+  useLayoutEffect(dismiss, [dragging, sceneKey, controls.canEdit, dismiss]);
+  useLayoutEffect(() => {
+    if (!anchor) return;
+    return cameraStore.subscribe(dismiss);
+  }, [anchor, cameraStore, dismiss]);
 
   return { id, anchor, toggle, dismiss, controls };
 }

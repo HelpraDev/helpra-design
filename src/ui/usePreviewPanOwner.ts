@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import type { PreviewPan } from "../contracts/render.js";
-import type { FrameRender } from "./canvas-render-state.js";
+import type { PreviewProps } from "./previewProps.js";
 
-type PanHandler = (renderId: string, event: PreviewPan) => void;
+type PanHandler = PreviewProps["onPan"];
 
 /**
  * The one frame whose iframe captured a pan stays live until the gesture ends. A canvas
@@ -10,9 +9,8 @@ type PanHandler = (renderId: string, event: PreviewPan) => void;
  */
 export function usePreviewPanOwner(
   input: { dragging: boolean; onPreviewPan: PanHandler; cancelPreviewPan: (renderId: string) => void },
-  records: ReadonlyMap<string, FrameRender>,
 ) {
-  const [owner, setOwner] = useState<string | null>(null);
+  const [owner, setOwner] = useState<{ artboardId: string; renderId: string } | null>(null);
   useEffect(() => {
     if (!input.dragging) setOwner(null);
   }, [input.dragging]);
@@ -21,21 +19,17 @@ export function usePreviewPanOwner(
     window.addEventListener("blur", clear);
     return () => window.removeEventListener("blur", clear);
   }, []);
-  const onPreviewPan: PanHandler = (renderId, event) => {
-    if (event.phase === "start") setOwner((previous) => (input.dragging && previous ? previous : renderId));
+  const onPreviewPan = (artboardId: string, ...pan: Parameters<PanHandler>) => {
+    const [renderId, event] = pan;
+    if (event.phase === "start") setOwner((previous) => (input.dragging && previous ? previous : { artboardId, renderId }));
     else if (event.phase === "end" || event.phase === "cancel")
-      setOwner((previous) => (previous === renderId ? null : previous));
-    input.onPreviewPan(renderId, event);
+      setOwner((previous) => (previous?.renderId === renderId ? null : previous));
+    input.onPreviewPan(...pan);
   };
   const cancelPreviewPan = (renderId: string) => {
-    setOwner((previous) => (previous === renderId ? null : previous));
+    setOwner((previous) => (previous?.renderId === renderId ? null : previous));
     input.cancelPreviewPan(renderId);
   };
   // Blur, capture loss and release end the camera drag even without a final bridge event.
-  const renderId = input.dragging ? owner : null;
-  let artboardId: string | undefined;
-  if (renderId)
-    for (const frame of records.values())
-      if (frame.record?.renderId === renderId) artboardId = frame.record.artboardId;
-  return { onPreviewPan, cancelPreviewPan, artboardId };
+  return { onPreviewPan, cancelPreviewPan, artboardId: input.dragging ? owner?.artboardId : undefined };
 }

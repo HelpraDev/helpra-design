@@ -1,0 +1,86 @@
+.canvas-loading {
+  min-height: 100dvh;
+  background: var(--bg);
+}
+.canvas-loading-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: var(--works-window-header-height);
+  padding: var(--space-1) var(--space-4);
+}
+.canvas-opening-feedback {
+  position: fixed;
+  left: var(--canvas-status-x, 50%);
+  top: var(--canvas-status-y, 50%);
+  translate: -50% -50%;
+  width: min(50px, var(--canvas-status-width, 100%), calc(var(--canvas-status-height, 100dvh) * 544 / 430));
+  aspect-ratio: 544 / 430;
+  height: fit-content;
+  z-index: 20;
+  pointer-events: none;
+}
+.canvas-empty-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: clip;
+  pointer-events: none;
+}
+.canvas-empty-status > .empty-state {
+  min-height: 0;
+  max-width: 100%;
+  padding: 0;
+}
+.canvas-empty-status[data-compact] .helpra-state__icon { display: none; }
+.canvas-view {
+  --canvas-status-drawer-max-height: calc(100dvh - var(--canvas-status-drawer-bottom, -108px) - 108px);
+}
+/* The opening mark can scale inside the strip reserved below narrow drawers. */
+@media (max-width: 900px) {
+  .canvas-view:has([data-canvas-status-loading]):has(.canvas-nav-panel):has(.inspector-panel, .approvals-panel) {
+    --canvas-status-drawer-bottom: 42dvh;
+  }
+}
+@media (max-width: 600px) {
+  .canvas-view:has([data-canvas-status-loading]) {
+    --canvas-status-drawer-bottom: 42dvh;
+  }
+}
+.canvas-opening-mark {
+  width: 100%;
+  aspect-ratio: 544 / 430;
+  background: var(--logo-copper);
+  mask: url("./assets/helpra-mark.svg?inline") center / contain no-repeat;
+  animation: canvas-mark-breathe 1800ms ease-in-out infinite;
+}
+.canvas-opening-feedback[data-leaving] .canvas-opening-mark {
+  animation-play-state: paused;
+}
+.workspace[data-canvas-opening="waiting"] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-opening-feedback {
+    animation: canvas-in 120ms cubic-bezier(.2, 0, 0, 1);
+  }
+  .canvas-opening-feedback[data-leaving] {
+    animation: canvas-mark-out 240ms cubic-bezier(.2, 0, 0, 1) both;
+  }
+  .workspace[data-canvas-opening="revealing"] {
+    animation: canvas-in 260ms cubic-bezier(.2, 0, 0, 1);
+  }
+}
+@keyframes canvas-mark-breathe {
+  0%, 100% { opacity: .85; scale: .96; }
+  50% { opacity: 1; scale: 1; }
+}
+@keyframes canvas-mark-out {
+  from { opacity: 1; scale: 1; }
+  to { opacity: 0; scale: .98; }
+}
+@keyframes canvas-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Input, Button as UiButton } from "@helpra/ui/primitives";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Topology } from "../models.js";
 import { Icon } from "../primitives.js";
@@ -11,7 +12,7 @@ const ANCHOR_GAP = 6;
 
 function placePopover(trigger: HTMLElement, popover: HTMLElement) {
   const anchor = trigger.getBoundingClientRect();
-  const { width, height } = popover.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = popover;
   const { clientWidth, clientHeight } = document.documentElement;
   const bottom = clientHeight - VIEWPORT_MARGIN;
   const below = anchor.bottom + ANCHOR_GAP;
@@ -44,9 +45,15 @@ export function TransitionPickerPopover({
   onRemove?: () => void;
   onClose: () => void;
 }) {
+  const { portal } = useCanvasSurface();
   const { t } = useWorkbenchLanguage();
   const [query, setQuery] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => {
+    const panel = panelRef.current;
+    if (panel?.isConnected && panel.matches(":popover-open")) panel.hidePopover();
+    onClose();
+  }, [onClose]);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const groups = useMemo(
@@ -57,6 +64,7 @@ export function TransitionPickerPopover({
   useLayoutEffect(() => {
     const element = panelRef.current;
     if (!element) return;
+    if (!element.matches(":popover-open")) element.showPopover?.();
     const place = () => placePopover(trigger, element);
     const observer = new ResizeObserver(place);
     observer.observe(element);
@@ -67,7 +75,7 @@ export function TransitionPickerPopover({
     function outside(event: Event) {
       const target = event.target;
       if (target instanceof Node && !element?.contains(target) && !trigger.contains(target)) {
-        onClose();
+        close();
       }
     }
 
@@ -75,26 +83,27 @@ export function TransitionPickerPopover({
       if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      close();
       if (trigger.isConnected) trigger.focus({ preventScroll: true });
     }
 
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("keydown", escape, true);
     window.addEventListener("resize", place);
-    window.addEventListener("blur", onClose);
+    window.addEventListener("blur", close);
     return () => {
       observer.disconnect();
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("keydown", escape, true);
       window.removeEventListener("resize", place);
-      window.removeEventListener("blur", onClose);
+      window.removeEventListener("blur", close);
     };
-  }, [trigger, onClose]);
+  }, [trigger, close]);
 
   return createPortal(
     <div
       ref={panelRef}
+      popover="manual"
       className="transition-picker-popover"
       role="dialog"
       aria-label={t("chooseTargetScreen")}
@@ -104,7 +113,7 @@ export function TransitionPickerPopover({
     >
       <div className="transition-picker-search">
         <Icon name="search" size={14} />
-        <input
+        <Input containerClassName="design-inline-field"
           ref={searchRef}
           type="search"
           aria-label={t("searchScreen")}
@@ -125,7 +134,7 @@ export function TransitionPickerPopover({
               {group.artboards.map((option) => {
                 const isSelected = option.artboardId === selectedTargetId;
                 return (
-                  <button
+                  <UiButton variant="ghost" size="sm"
                     key={option.artboardId}
                     type="button"
                     role="option"
@@ -134,7 +143,7 @@ export function TransitionPickerPopover({
                     data-target-artboard-id={option.artboardId}
                     onClick={() => {
                       onChoose(option.artboardId);
-                      onClose();
+                      close();
                       if (trigger.isConnected) trigger.focus({ preventScroll: true });
                     }}
                   >
@@ -147,7 +156,7 @@ export function TransitionPickerPopover({
                         <Icon name="check" size={13} />
                       </span>
                     )}
-                  </button>
+                  </UiButton>
                 );
               })}
             </div>
@@ -156,21 +165,22 @@ export function TransitionPickerPopover({
       </div>
       {onRemove && (
         <div className="transition-picker-footer">
-          <button
+          <UiButton variant="ghost" size="sm"
             type="button"
             className="transition-picker-remove"
             onClick={() => {
               onRemove();
-              onClose();
+              close();
               if (trigger.isConnected) trigger.focus({ preventScroll: true });
             }}
           >
             <Icon name="trash" size={13} />
             <span>{t("removeTransition")}</span>
-          </button>
+          </UiButton>
         </div>
       )}
     </div>,
-    document.body,
+    portal ?? document.body,
   );
 }
+import { useCanvasSurface } from './../external/canvas-surface.js';

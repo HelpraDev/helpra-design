@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import postcss from 'postcss';
 import type { SystemBrowserCatalog } from '../../src/contracts/system-browser.types.js';
 import { applyPatchToTokensCss } from '../../src/project/design-system-token-patches.js';
+import { hashBytes } from '../../src/project/paths.js';
 import { createService } from '../../src/service/index.js';
 import { resolveOpenDsTokenState } from '../../src/ui/system/open-ds/openDsCatalogData.js';
 import { buildScopedTokenCss } from '../../src/ui/system/open-ds/useOpenDsPersistence.js';
@@ -12,6 +14,58 @@ describe('themed design-system token editing', () => {
   let fixture: Awaited<ReturnType<typeof seedTokenEditingSystem>>;
   beforeEach(async () => { fixture = await seedTokenEditingSystem(); });
   afterEach(async () => { await rm(fixture.dir, { recursive: true, force: true }); });
+
+  it('emits canonical Open DS focus defaults and keeps saved colors per theme', () => {
+    const catalog: SystemBrowserCatalog = { kind: 'catalog', manifest: null, tokens: null, files: [], previews: [] };
+    const focusCss = (tokensCss?: string) => {
+      const state = resolveOpenDsTokenState(catalog, tokensCss ? { tokensCss } : {});
+      const root = postcss.parse(buildScopedTokenCss('focus-preview', state));
+      return Object.fromEntries(['light', 'dark'].map(theme => {
+        const values: Record<string, string> = {};
+        root.walkRules(rule => {
+          if (!rule.selectors.includes(`.ds-shell[data-ds-instance="focus-preview"] [data-theme="${theme}"]`)) return;
+          rule.walkDecls(/^--(?:field-)?focus-ring$/, decl => { values[decl.prop] = decl.value; });
+        });
+        return [theme, values];
+      }));
+    };
+    const dark = { '--focus-ring': '#9e928b', '--field-focus-ring': 'rgba(208, 167, 143, 0.38)' };
+    expect(focusCss()).toEqual({
+      light: { '--focus-ring': '#827873', '--field-focus-ring': 'rgba(147, 108, 88, 0.38)' },
+      dark,
+    });
+
+    const tokensCss = ':root[data-theme="light"] { --focus-ring: #234567; --field-focus-ring: #12345678; }';
+    expect(focusCss(tokensCss)).toEqual({
+      light: { '--focus-ring': '#234567', '--field-focus-ring': '#12345678' },
+      dark,
+    });
+  });
+
+  it('uses calm focus for the bundled catalog and keeps explicit saved values', async () => {
+    const source = await readFile(new URL('../../design-system/helpra/tokens.json', import.meta.url), 'utf8');
+    const path = 'design-system/tokens.json';
+    const catalog: SystemBrowserCatalog = {
+      kind: 'catalog', manifest: null, files: [], previews: [],
+      tokens: { path, hash: hashBytes(source), data: JSON.parse(source) },
+    };
+    const resolved = resolveOpenDsTokenState(catalog, {});
+    expect(resolved.colors['focus-ring']).toEqual({ light: '#827873', dark: '#9e928b' });
+    expect(resolved.colors['field-focus-ring']).toEqual({
+      light: 'rgba(147, 108, 88, 0.38)', dark: 'rgba(208, 167, 143, 0.38)',
+    });
+
+    const tokensCss = ':root[data-theme="dark"] { --focus-ring: #D98261; --field-focus-ring: #66778899; }';
+    const withCss = resolveOpenDsTokenState(catalog, { tokensCss });
+    expect(withCss.colors['focus-ring']).toEqual({ light: '#827873', dark: '#D98261' });
+    expect(withCss.colors['field-focus-ring']).toEqual({ light: 'rgba(147, 108, 88, 0.38)', dark: '#66778899' });
+
+    const customSource = source.replace('"{accent}"', '"#123456"');
+    expect(customSource).not.toBe(source);
+    const customCatalog = { ...catalog, tokens: { path, hash: hashBytes(customSource), data: JSON.parse(customSource) } };
+    expect(resolveOpenDsTokenState(customCatalog, {}).colors['focus-ring'])
+      .toEqual({ light: '#9D452F', dark: '#D98261' });
+  });
 
   it('P2-1: handles dark-first, single/unquoted theme selectors, and commented declarations in tokens.css', () => {
     const darkFirstCss = [

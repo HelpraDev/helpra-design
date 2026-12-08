@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from '../project/compilers.js';
 import { COMPONENT_LIBRARY } from '../project/component-library.js';
 import type { EntryPoint } from '../contracts/project.js';
 import type { ShellProfile } from '../contracts/project-brief.js';
@@ -12,6 +13,7 @@ export interface ShellEvidence { profile: ShellProfile; nativeUses: Map<string, 
 
 // Only count lexical imports that appear as JSX in the selected export's return tree.
 function nativeExport(checker: ts.TypeChecker, tag: ts.JsxTagNameExpression, importSpecifier: string) {
+ const ts = loadTypeScript();
  const name = ts.isPropertyAccessExpression(tag) ? tag.expression : tag;
  if (!ts.isIdentifier(name)) return;
  const decl = checker.getSymbolAtLocation(name)?.declarations?.[0];
@@ -27,6 +29,7 @@ function nativeExport(checker: ts.TypeChecker, tag: ts.JsxTagNameExpression, imp
 }
 
 export function profileShell(entry: EntryPoint, source: string, budget: SearchBudget, importSpecifier = COMPONENT_LIBRARY): ShellEvidence {
+ const ts = loadTypeScript();
  const profile: ShellProfile = { partial: false, hasSidebar: false, hasHeader: false, hasRightPanel: false, hasModal: false,
   headings: [], landmarkTags: [], topClasses: [], cssVariablesUsed: [], componentsUsed: [] };
  const nativeUses = new Map<string, number>();

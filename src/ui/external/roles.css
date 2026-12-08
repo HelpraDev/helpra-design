@@ -1,0 +1,54 @@
+.account-roles-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 232px) minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+.account-roles-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-role-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  text-align: start;
+}
+.account-role-row:hover:not([aria-current="true"]):not(:disabled) { background: var(--selectable-row-hover-bg); }
+.account-role-row[aria-current="true"] { background: var(--selectable-selected-bg); box-shadow: var(--shadow-lift); }
+.account-role-row > span:first-child, .account-role-permission > div { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+
+.account-role-editor {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.account-role-editor-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.account-role-editor h2 { min-width: 0; overflow-wrap: anywhere; }
+.account-role-fields { display: grid; gap: var(--space-3); }
+.account-role-fields textarea { min-height: 60px; padding: var(--space-2) 11px; resize: vertical; }
+.account-role-fields :is(input, textarea) { background: var(--input); }
+.account-role-permissions { margin-top: var(--space-2); }
+.account-role-permission {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-2);
+}
+.account-role-editor-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.account-role-editor-actions .button { min-height: 40px; }
+.account-role-editor-actions .account-remove-role { margin-inline-end: auto; color: var(--text-error-card); }
+
+.account-shell:not([data-wide-layout]) .account-roles-layout {
+  grid-template-columns: minmax(0, 1fr);
+}

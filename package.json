@@ -1,6 +1,6 @@
 {
   "name": "@helpra/design",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "author": "Helpra <support@helpra.app>",
   "homepage": "https://design.helpra.app",
   "repository": {
@@ -15,51 +15,63 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=24.0.0"
+    "node": "^22.22.0 || >=24.0.0"
   },
   "scripts": {
-    "start": "tsx src/service/cli.ts",
+    "start": "node bin/helpra-design.mjs",
     "dev": "tsx watch src/service/cli.ts",
-    "demo": "tsx src/service/cli.ts demo",
-    "mcp": "tsx src/service/stdio.ts",
+    "demo": "node bin/helpra-design.mjs demo",
+    "mcp": "node bin/helpra-design.mjs mcp",
     "typecheck": "tsc --noEmit && tsc -p templates/native-components",
-    "build": "vite build --config vite.ui.config.ts && tsc -p tsconfig.embed.json",
+    "build": "node scripts/build-all.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "lint": "eslint src tests templates/native-components *.ts eslint.config.js --max-warnings=0",
     "check": "npm run lint && npm run typecheck && npm test",
-    "server": "tsx src/service/server.ts",
-    "publication:validate": "tsx src/publication/cli.ts",
+    "server": "node dist/service/server.js",
+    "publication:validate": "node dist/publication/cli.js",
     "prepack": "npm run build",
     "pack:smoke": "node scripts/pack-smoke.mjs",
     "build:site": "vite build --config vite.site.config.ts && node scripts/build-site.mjs",
-    "test:site": "playwright test --config playwright.site.config.ts"
+    "test:site": "playwright test --config playwright.site.config.ts",
+    "build:service": "node scripts/build-service.mjs",
+    "pretest": "npm run build:service"
   },
   "dependencies": {
+    "@helpra/ui": "git+https://github.com/HelpraDev/helpra-ui.git#47728acf8416b6df0f744a06f7ae8574d862b3c7",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@noble/hashes": "2.0.1",
+    "@playwright/test": "1.65.0",
+    "acme-client": "5.4.0",
+    "acorn": "8.19.0",
     "chokidar": "6.0.0",
     "fflate": "0.8.3",
+    "koffi": "3.4.1",
     "lightningcss": "1.33.0",
     "lucide-react": "0.555.0",
+    "nodemailer": "10.6.2",
     "parse5": "8.1.1",
     "pdf-lib": "1.17.1",
     "postcss": "8.5.32",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "0.35.5",
+    "typescript": "6.0.3",
     "unicode-case-folding": "1.1.2",
     "vite": "8.3.8",
-    "zod": "4.6.7",
-    "tsx": "4.23.15",
-    "typescript": "6.0.3",
-    "@playwright/test": "1.65.0"
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "26.6.6",
+    "@types/nodemailer": "8.0.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "@types/smtp-server": "3.5.13",
     "eslint": "10.15.0",
+    "smtp-server": "3.21.8",
+    "tsx": "4.23.15",
     "typescript-eslint": "8.72.2",
     "vitest": "5.1.0"
   },
@@ -71,12 +83,28 @@
     "LICENSE",
     "bin",
     "design-system/helpra/tokens.json",
-    "dist/ui",
+    "dist/brief",
+    "dist/contracts",
     "dist/embed",
+    "dist/external",
+    "dist/graph",
+    "dist/guide",
+    "dist/project",
+    "dist/publication",
+    "dist/render",
+    "dist/review",
+    "dist/search",
+    "dist/service",
+    "dist/shared",
+    "dist/source-export",
+    "dist/system",
+    "dist/ui",
     "docs/agent-workflow.md",
+    "docs/external.md",
     "docs/orca-integration.md",
+    "docs/rendering.md",
+    "docs/t3-code-integration.md",
     "README.ru.md",
-    "src",
     "skills",
     "templates/native-components"
   ],
@@ -86,5 +114,8 @@
       "types": "./dist/embed/index.d.ts",
       "import": "./dist/embed/index.js"
     }
+  },
+  "optionalDependencies": {
+    "@napi-rs/keyring": "2.1.2"
   }
 }

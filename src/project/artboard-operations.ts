@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { DesignError } from '../contracts/common.js';
+import { DEFAULT_ARTBOARD_BORDER_RADIUS } from '../contracts/artboard-appearance.js';
 import { artboardPresets, type createArtboardInputSchema, type duplicateArtboardInputSchema, type setArtboardReferenceInputSchema } from '../contracts/artboard-topology.js';
 import type { ApplyChangesResult, Artboard, WorkspaceService } from '../contracts/project.js';
 import { artboardSchema } from '../contracts/project.js';
@@ -18,7 +19,7 @@ export async function createArtboard(workspace: WorkspaceService, input: z.outpu
   }
   const viewport = appearance.viewport ?? (preset ? artboardPresets[preset] : cloneFromArtboardId ? undefined : artboardPresets.desktop);
   const value = { ...appearance, viewport, ...(cloneFromArtboardId ? { cloneContent } : {
-    borderRadius: appearance.borderRadius ?? 16, emptySketch: mode === 'empty_sketch', composition,
+    borderRadius: appearance.borderRadius ?? DEFAULT_ARTBOARD_BORDER_RADIUS, emptySketch: mode === 'empty_sketch', composition,
   }) };
   return singleArtboard(await mutateTopologyBatch(workspace, { workingCopyId, expectedRevision, operationId, steps: [{
     kind: cloneFromArtboardId ? 'duplicate' : 'create', entity: 'artboard', id: cloneFromArtboardId, parentId: pageId, value,

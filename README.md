@@ -5,13 +5,13 @@
     <a href="LICENSE"><img alt="Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-59534e"></a>
     <a href="https://www.npmjs.com/package/@helpra/design"><img alt="npm: @helpra/design" src="https://img.shields.io/badge/npm-%40helpra%2Fdesign-CB3837?logo=npm"></a>
     <a href="https://design.helpra.app"><img alt="Live Demo: design.helpra.app" src="https://img.shields.io/badge/live_demo-design.helpra.app-a75536"></a>
-    <a href="#mcp-tools"><img alt="71 MCP tools" src="https://img.shields.io/badge/MCP-71_tools-326856"></a>
+    <a href="#mcp-tools"><img alt="MCP tools" src="https://img.shields.io/badge/MCP-tools-326856"></a>
     <a href="#quickstart"><img alt="macOS, Linux, and Windows" src="https://img.shields.io/badge/OS-macOS%20%2F%20Linux%20%2F%20Windows-475569"></a>
   </p>
   <p>
     <a href="https://design.helpra.app"><strong>Live Interactive Sandbox</strong></a> ·
     <a href="#quickstart"><strong>Quickstart</strong> (<code>npx @helpra/design</code>)</a> ·
-    <a href="#works-seamlessly-with-orca"><strong>Orca Integration</strong></a> ·
+    <a href="#first-class-integrations-orca--t3-code"><strong>Orca + T3 Code</strong></a> ·
     <a href="#mcp-tools"><strong>MCP Tools</strong></a>
   </p>
 </div>
@@ -30,13 +30,27 @@ npx @helpra/design
 
 From an interactive terminal, the studio opens in your browser at `http://127.0.0.1:4310` by default. Use the printed URL if the port is busy or the browser stays closed. Projects live under `~/.helpra/design`. To load the bundled Helpra Studio example, run `npx @helpra/design demo` and open the URL it prints.
 
-## Works seamlessly with Orca
+Preview cache cleanup uses Node.js with platform prebuilds. On Windows, automatic deletion requires a local NTFS volume. [Preview cache behavior](docs/rendering.md)
+
+For a self-hosted instance with personal accounts, prepare two HTTPS hostnames and run `npx @helpra/design --external`. The wizard saves the HTTPS settings and creates the first Admin. Sign in at the printed control URL to invite people, assign project roles, and configure Git, mail, and review statuses. [External setup](docs/external.md)
+
+On a workstation, run `npx @helpra/design login https://design.example.com`. To connect its Orca or T3 Code instance, run `npx @helpra/design bridge --origin https://design.example.com` there. [Personal bridge setup](docs/external.md#connect-orca-or-t3-code)
+
+## First-class integrations: Orca + T3 Code
+
+Save a design comment, reply, Pencil sketch, or approval note and hand it off to an agent from the same form. Each handoff includes the design context and the discussion link. Delivery receipts appear in the discussion.
+
+### Works seamlessly with Orca
 
 **Keep the canvas beside your agent's chat.** Open the studio in Orca's built-in browser from a workspace with an active bot or agent. Helpra Design finds the matching session automatically. The green dot in the Home header shows the active IDE, and clicking it reveals the selected target.
 
 Pin a comment to an artboard, sketch on a blank artboard with Pencil (`C02`), or attach screenshots. With **Send to agent** checked, saving delivers a compact message straight to the open Orca chat or agent terminal in one click. The agent gets the working-copy, artboard, and thread IDs, available anchor coordinates, the `deepLink`, and local file paths for available screenshots and attachments. Delivery status appears in the discussion.
 
-The stock Orca CLI handles local delivery and carries that context automatically. For a remote studio, run `orca-bridge` on the machine with Orca or configure a signed webhook for your own receiver. [Orca setup and remote delivery](docs/orca-integration.md)
+The stock Orca CLI handles local delivery and carries that context automatically. In LAN mode, run `orca-bridge` on the machine with Orca or configure a signed webhook for your receiver. [Orca setup and LAN delivery](docs/orca-integration.md)
+
+### Choose a thread in T3 Code
+
+With the T3 CLI available on the Helpra Design host, choose **T3 Code** and the thread in the target picker. The choice stays with the working copy in this browser tab. With **Send to agent** checked, saving sends to that thread in one click. T3 queues follow-ups for busy threads. [T3 Code setup and delivery](docs/t3-code-integration.md)
 
 ## What you can build
 
@@ -50,7 +64,7 @@ The stock Orca CLI handles local delivery and carries that context automatically
 
 ## MCP Tools
 
-The local server exposes **71 tools** to create projects, manage canvases and artboards, work with components and design systems, capture screens, and validate changes. Start with `design_list_projects` and `design_get_guide`, then call `design_get_project_brief` for canonical tokens, design-system rules, the component tree, and up to five reference PNGs over stdio. [MCP and CLI reference](docs/api.md#mcp-and-cli) · [Agent workflow](docs/agent-workflow.md)
+The local MCP server exposes tools to create projects, manage canvases and artboards, work with components and design systems, capture screens, and validate changes. Use `tools/list` to get the tool set for the running service. Start with `design_list_projects` and `design_get_guide`, then call `design_get_project_brief` for canonical tokens, design-system rules, the component tree, and up to five reference PNGs over stdio. [MCP and CLI reference](docs/api.md#mcp-and-cli) · [Agent workflow](docs/agent-workflow.md)
 
 ### Connect your agent
 
@@ -95,6 +109,21 @@ Open Cursor's `mcp.json`, Windsurf's MCP configuration, or Antigravity's `mcp_co
 ```
 
 </details>
+
+### Install the agent skill
+
+The npm package includes the [Helpra Design skill](skills/helpra-design/SKILL.md) and its screen-design, extraction, and comment-anchor references. Use Helpra Design MCP for project reads, edits, captures, and review.
+
+```sh
+helpra-design skills install
+helpra-design skills install --agents codex,claude,antigravity,agents
+helpra-design skills install --status
+helpra-design skills install --uninstall
+```
+
+Use `npx @helpra/design` in place of `helpra-design` to run from npm. The installer works on Windows, macOS, and Linux under the user's home directory. Use `--agents` to select targets explicitly. Use `--status` to inspect the bundle and `--uninstall` to remove managed copies and empty bundle folders. A custom file in a bundle blocks changes to that agent's copy. Re-run install to complete a partial bundle.
+
+Local startup can offer installation when stdin, stdout, and stderr are terminals. CI and `--no-skills` skip the offer. The workspace remembers the choice, including an accepted attempt that could not install. After fixing permissions, run `helpra-design skills install` to retry. Use `helpra-design setup` or `helpra-design connect` to revisit the choice. Configure the agent's MCP connection separately using the instructions above.
 
 ## Run it your way
 

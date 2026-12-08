@@ -13,7 +13,8 @@ export const artboardPresets = {
 };
 const mutation = { workingCopyId: idSchema, operationId: idSchema, expectedRevision: revisionSchema };
 export const deleteArtboardInputSchema = z.strictObject({ ...mutation, artboardId: idSchema });
-export const restoreArtboardInputSchema = z.strictObject({ ...mutation, deletionOperationId: idSchema });
+export const restoreArtboardInputSchema = z.strictObject({ ...mutation, deletionOperationId: idSchema,
+  group: z.literal(true).optional().describe('Restore the artboards from one batch deletion together.') });
 export const artboardTopologyPatchSchema = z.strictObject({
   artboardId: idSchema, pageId: idSchema, path: relativePathSchema,
   index: z.number().int().nonnegative(), artboard: artboardSchema.nullable(),

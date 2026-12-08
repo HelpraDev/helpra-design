@@ -58,7 +58,7 @@ test.runIf(process.platform !== 'win32')('discovery rejection, SDK legacy handsh
   // A connection probe must not depend on the service being replaced. The SDK,
   // rather than gateway-generated JSON-RPC, must answer this standard request.
   expect(await client.ping({ timeout: 2000 })).toEqual({});
-  expect((await client.listTools()).tools).toHaveLength(publisher ? 27 : 25);
+  expect((await client.listTools()).tools).toHaveLength(publisher ? 28 : 26);
   const started = performance.now();
   for (let poll = 0; poll < 2; poll++) {
    expect(await status(client)).toMatchObject(publisher

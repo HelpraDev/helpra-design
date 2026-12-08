@@ -1,7 +1,9 @@
 import { chromium, expect as ui, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { build } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, test } from 'vitest';
+import { focusThemes } from '../fixtures/focus-styles.js';
 
 let browser: Browser;
 let page: Page;
@@ -30,12 +32,52 @@ beforeEach(async () => { page = await browser.newPage(); });
 afterEach(async () => { await page?.close(); });
 afterAll(async () => { await browser?.close(); });
 
-async function mount(fixture: 'shell' | 'dialogs' | 'autofocus-dialogs' | 'programmatic-dialogs') {
+async function mount(fixture: 'shell' | 'dialogs' | 'autofocus-dialogs' | 'programmatic-dialogs' | 'resize-handles') {
   await page.setContent(`<!doctype html><body data-fixture="${fixture}"></body>`);
   await page.addStyleTag({ content: styles });
   page.setDefaultTimeout(3000);
   await page.addScriptTag({ content: script });
 }
+
+const resizerModes = focusThemes.flatMap(theme => (['none', 'active'] as const).map(forcedColors => ({ theme, forcedColors })));
+
+test.each(resizerModes)('native resize handles keep one visible focus line in $theme with forced-colors $forcedColors', async ({ theme, forcedColors }) => {
+  await mount('resize-handles');
+  const overlay = await readFile('templates/native-components/components/styles.css', 'utf8');
+  await page.addStyleTag({ content: overlay.replace(/^@import .*;$/gm, '') });
+  await page.emulateMedia({ colorScheme: theme, forcedColors });
+  await page.locator('html').evaluate((element, value) => { element.dataset.theme = value; }, theme);
+  let color = theme === 'light' ? 'rgb(130, 120, 115)' : 'rgb(158, 146, 139)';
+  if (forcedColors === 'active') {
+    color = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.cssText = 'background-color: Highlight; forced-color-adjust: none';
+      document.body.append(probe);
+      const highlight = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return highlight;
+    });
+  }
+  for (const [name, dimension] of [['Vertical resize', 'width'], ['Horizontal resize', 'height']] as const) {
+    const handle = page.getByRole('separator', { name });
+    await handle.hover();
+    await page.keyboard.press('Tab');
+    await ui(handle).toBeFocused();
+    await ui(handle.and(page.locator(':hover:focus-visible'))).toHaveCount(1);
+    await ui(handle).toHaveCSS('outline-style', 'none');
+    await ui(handle).toHaveCSS('box-shadow', 'none');
+    await ui(handle).toHaveCSS('forced-color-adjust', 'auto');
+    const lineStyle = () => handle.evaluate((element, property) => {
+      const line = getComputedStyle(element, '::before');
+      return [line.backgroundColor, line[property], line.forcedColorAdjust];
+    }, dimension);
+    const expected = [color, '1px', forcedColors === 'active' ? 'none' : 'auto'];
+    await ui.poll(lineStyle).toEqual(expected);
+    await page.mouse.move(300, 300);
+    await ui(handle.and(page.locator(':focus-visible:not(:hover)'))).toHaveCount(1);
+    await ui.poll(lineStyle).toEqual(expected);
+  }
+});
 
 test('shell renders both canonical navigation glyphs', async () => {
   await mount('shell');

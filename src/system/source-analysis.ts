@@ -1,5 +1,6 @@
 import path from 'node:path';
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from '../project/compilers.js';
 import { parse, type DefaultTreeAdapterTypes } from 'parse5';
 import { isExplicitComponentBarrel, parseProjectScript, checkComponentBarrel, COMPONENT_BARREL, COMPONENT_LIBRARY } from '../project/component-library.js';
 import { isForbiddenSourcePath } from '../project/paths.js';
@@ -79,6 +80,7 @@ function htmlNodes(text: string, identifiers?: Map<ModuleBinding, ts.Identifier>
 }
 
 export function analyzeSource(file: string, text: string, identifiers?: Map<ModuleBinding, ts.Identifier>): ModuleAnalysis {
+  const ts = loadTypeScript();
   const result: ModuleAnalysis = { imports: [], exports: new Map(), reexports: [], localExports: [], tags: [], nodes: [], tokenNames: [...new Set([...text.matchAll(/var\(\s*(--hd-[a-z0-9-]+)/g)].flatMap(match => match[1] ? [match[1]] : []))], styleSelectors: [], dynamic: false };
   if (/\.html?$/.test(file)) { Object.assign(result, htmlNodes(text, identifiers)); return result; }
   if (/\.css$/.test(file)) {

@@ -1,12 +1,9 @@
 #!/usr/bin/env node
-import { register } from 'tsx/esm/api';
-
-register();
 try {
-  const { main } = await import('../src/service/cli.ts');
+  const { main } = await import('../dist/service/cli.js');
   await main();
 } catch (error) {
-  const { failure } = await import('../src/service/results.ts');
+  const { failure } = await import('../dist/service/results.js');
   process.stderr.write(`${JSON.stringify(failure(error))}\n`);
   process.exitCode = 1;
 }

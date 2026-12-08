@@ -71,7 +71,7 @@ test("PageChooser stays opaque on hover and new comments show their saved pin im
   await composer
     .getByRole("textbox", { name: "Текст комментария" })
     .fill("Мгновенный пин после сохранения");
-  await composer.getByText("Параметры комментария", { exact: true }).click();
+  await composer.getByRole("button", { name: "Новый комментарий", exact: true }).click();
   await composer.getByLabel("Сохранить снимок области").uncheck();
 
   let releaseList = () => {};
@@ -283,7 +283,7 @@ test("optimistic pin appears before the initial comments list resolves and prior
     await composer
       .getByRole("textbox", { name: "Текст комментария" })
       .fill("Комментарий до загрузки списка");
-    await composer.getByText("Параметры комментария", { exact: true }).click();
+    await composer.getByRole("button", { name: "Новый комментарий", exact: true }).click();
     await composer.getByLabel("Сохранить снимок области").uncheck();
 
     const createdPromise = page.waitForResponse((response) =>

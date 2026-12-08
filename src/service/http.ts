@@ -1,5 +1,10 @@
-import { agentRoute } from './agent/http.js';
+import { previewLeaseInputSchema, previewLeasePath } from '../contracts/preview-lease.js';
+import type { LocalRendererService } from '../render/renderer.types.js';
+import { localPreviewSessions, previewCredential } from './preview-lease-session.js';
+import { assertHttpCommentAuthor } from './http-comment-author.js';
+import { mountedAgentRoutes } from './agent/http.js';
 import type { AgentDispatchService } from './agent/dispatch.js';
+import type { ApprovalComments } from './agent/approval-comment.js';
 import type { RemoteAgentTokens } from './remote-agent-tokens.js';
 import { authenticateMcp, stdioBridgeHeader } from './mcp-auth.js';
 import type { RemoteSessions } from './remote-session.js';
@@ -11,36 +16,49 @@ import { workspaceRoute, sendReviewResource } from './workspace-http.js';
 import packageMetadata from '../../package.json' with { type: 'json' };
 import { createHash } from 'node:crypto';
 import { uiSessionHeader, uiSessionIdSchema } from '../contracts/ui-session.js';
-import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { AUTHORING_BRIEF_MAX_BYTES, PROJECT_BRIEF_MAX_BYTES } from '../contracts/project-brief.js';
 import { FIND_ELEMENTS_RESPONSE_MAX_BYTES } from '../contracts/find-elements.js';
 import { DesignError, idSchema } from '../contracts/common.js';
 import type { OperationActor, OperationDispatcher } from '../contracts/operations.js';
+import { editorTopologyInput, editorTopologyPath } from '../contracts/editor-topology.js';
+import { whileResponseOpen } from './response-signal.js';
 import type { ResourceData } from '../contracts/render.js';
 import type { ProjectWorkspace } from '../project/workspace.js';
 import { authenticate, assertHost, assertOrigin, isLoopbackAddress, trustsLoopback } from './security.js';
 import type { GuideBundle } from '../contracts/guide.types.js';
-import type { ServiceIdentity, ServiceMode } from '../contracts/service.types.js';
+import type { LegacyServiceMode, ServiceIdentity } from '../contracts/service.types.js';
 import type { PublicationStore } from '../publication/store.js';
 import { createMcpHandler } from './mcp-http.js';
 import { externalResult } from './remote-results.js';
 import { failure, statusFor } from './results.js';
+import { logGitImportFailure } from './git-import-log.js';
 import { downloadSourceExport } from '../source-export/download.js';
 import type { SourceExportDownloads } from '../source-export/downloads.js';
 import { UiAssetCache } from './ui-asset-cache.js';
+import { publicAssetPolicy } from './external/public-assets.js';
+import { serveUi } from './ui-http.js';
+import { sendJson } from './http-json.js';
 import type { SourceExportTickets } from '../source-export/tickets.js';
 import { directoryPickerPath } from '../contracts/local-directory-picker.js';
 import { pickLocalDirectory } from './local-directory-picker.js';
+import { LocalEditorEvents } from './local-editor-events.js';
+import type { ApplicationUpdates } from './application-update.js';
+import { handleApplicationUpdate } from './application-update-http.js';
+import type { LocalGitHttp } from './local-git-http.js';
 
 interface HttpOptions {
   readGuide(): Promise<GuideBundle>;
-  mode?: ServiceMode;
+  updateDisplayLease?: LocalRendererService['updateDisplayLease'];
+  mode?: LegacyServiceMode;
+  updates?: ApplicationUpdates;
+  localGit?: LocalGitHttp;
   loopbackAutoAuth?: boolean;
   electronEmbed?: boolean;
   embedParentOrigin?: string;
   agentDispatch?: AgentDispatchService;
+  approvalComments?: ApprovalComments;
   remoteSessions?: RemoteSessions;
   remoteAgents?: RemoteAgentTokens;
   statelessMcp?: boolean;
@@ -58,15 +76,7 @@ interface HttpOptions {
   uiDir: string;
 }
 
-export function sendJson(response: ServerResponse, status: number, value: unknown, maximumBytes?: number): void {
-  let json = JSON.stringify(value);
-  if (maximumBytes && Buffer.byteLength(json) > maximumBytes) {
-    status = statusFor('resource_limit');
-    json = JSON.stringify(failure(new DesignError('resource_limit', 'Operation response exceeds its byte limit.')));
-  }
-  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  response.end(json);
-}
+export { sendJson } from './http-json.js';
 
 async function body(request: IncomingMessage, maximum = 10 * 1024 * 1024): Promise<unknown> {
   if (request.headers['content-type']?.split(';')[0] !== 'application/json') throw new DesignError('invalid_input', 'Send operation inputs as application/json.');
@@ -82,42 +92,11 @@ async function body(request: IncomingMessage, maximum = 10 * 1024 * 1024): Promi
   catch { throw new DesignError('invalid_input', 'Operation input is not valid JSON.'); }
 }
 
-const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
-function acceptsGzip(header: string | undefined): boolean {
-  return header?.split(',').some(encoding => {
-    const [name, quality] = encoding.trim().toLowerCase().split(';');
-    if (name?.trim() !== 'gzip') return false;
-    if (quality === undefined) return true;
-    const weight = Number(quality.trim().replace(/^q=/, ''));
-    return /^q=/.test(quality.trim()) && weight > 0 && weight <= 1;
-  }) ?? false;
-}
-async function serveUi(requestPath: string, request: IncomingMessage, options: HttpOptions, response: ServerResponse, cache: UiAssetCache): Promise<void> {
-  let decoded: string;
-  try { decoded = decodeURIComponent(requestPath); } catch { throw new DesignError('invalid_input', 'Malformed URL.'); }
-  const relative = decoded === '/' ? 'index.html' : decoded.slice(1);
-  if (!relative || relative.split('/').some((part) => !part || part.startsWith('.') || part === '..') || relative.includes('\\') || relative.includes('\0')) throw new DesignError('forbidden', 'UI asset path is not allowed.');
-  const extension = path.extname(relative);
-  const mime = MIME[extension];
-  if (!mime) throw new DesignError('missing_reference', 'UI asset not found.');
-  try {
-    const root = await realpath(options.uiDir);
-    const file = await realpath(path.join(root, relative));
-    if (!file.startsWith(`${root}${path.sep}`)) throw new DesignError('forbidden', 'UI asset path is not allowed.');
-    const asset = await cache.read(file, extension);
-    const gzip = asset.gzip && acceptsGzip(request.headers['accept-encoding']);
-    const bytes = gzip && asset.gzip ? asset.gzip : asset.bytes;
-    response.writeHead(200, { 'Content-Type': mime, 'Content-Length': bytes.byteLength, Vary: 'Accept-Encoding', ...(gzip ? { 'Content-Encoding': 'gzip' } : {}), 'Cache-Control': 'no-store', 'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src ${options.previewOrigin()}; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ${options.embedParentOrigin ?? "'none'"}` });
-    response.end(bytes);
-  } catch (error) {
-    if (error instanceof DesignError) throw error;
-    throw new DesignError('missing_reference', 'Build the control UI with npm run build before opening it.');
-  }
-}
-
 export function createControlHandler(options: HttpOptions) {
+  const localDisplaySessions = localPreviewSessions();
   const mode = options.mode ?? 'local';
   const loopbackAutoAuth = options.loopbackAutoAuth ?? (mode === 'local');
+  const leaseSubject = previewCredential(options.token);
   const authorizeMcp = async (request: IncomingMessage, url: URL): Promise<OperationActor> => {
     if (url.pathname === '/mcp' && !url.search && await options.remoteAgents?.has(request)) return { kind: 'agent', trustedLocal: false, channel: 'mcp' };
     return authenticateMcp(request, url, options);
@@ -125,7 +104,11 @@ export function createControlHandler(options: HttpOptions) {
   const mcp = createMcpHandler({ ...options, authorize: authorizeMcp });
   const remoteMcp = mode === 'remote' && !options.statelessMcp ? createRemoteMcp({ ...options, authorize: authorizeMcp }) : undefined;
   const uiAssets = new UiAssetCache();
-  const streams = new Set<ServerResponse>();
+  const uiAssetCacheControl = options.uiDir
+    ? publicAssetPolicy(options.uiDir, uiAssets, 'no-cache')
+    : async () => 'no-cache';
+  const editorEvents = new LocalEditorEvents({ mode, workspace: options.workspace, localGit: options.localGit,
+    reviewResourceLinks: options.reviewResourceLinks });
   let directoryPicker: AbortController | undefined;
   let closing = false;
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -161,7 +144,7 @@ export function createControlHandler(options: HttpOptions) {
       }
       if (!url.pathname.startsWith('/api/')) {
         if (request.method !== 'GET') throw new DesignError('invalid_input', 'Unsupported method.');
-        await serveUi(url.pathname, request, options, response, uiAssets);
+        await serveUi(url.pathname, request, { ...options, assetCacheControl: uiAssetCacheControl }, response, uiAssets);
         return;
       }
       if (request.method === 'GET' && url.searchParams.has('ticket') && url.pathname.startsWith('/api/resources/')) {
@@ -185,6 +168,17 @@ export function createControlHandler(options: HttpOptions) {
       const actor: OperationActor = cookiePrincipal ? { kind: 'human', trustedLocal: false }
         : await options.remoteAgents?.has(request) ? { kind: 'agent', trustedLocal: false }
           : authenticate(request, options.token, options.agentToken, mode, options.publisherToken, authOptions);
+      if (await options.localGit?.handle(request, response, url, actor, async input => {
+        const result = await options.operations.execute('design_create_design_system', input, actor);
+        if (!result.ok) throw new DesignError(result.error.code, result.error.message, result.error.details);
+        if (!result.data || typeof result.data !== 'object' || !('systemId' in result.data) || typeof result.data.systemId !== 'string') {
+          throw new DesignError('missing_reference', 'The created design system is unavailable.');
+        }
+        return { ...result.data, systemId: result.data.systemId };
+      }, options.previewOrigin)) return;
+      const canInstallUpdate = options.updates?.mode === 'self_update' && actor.kind === 'human' && actor.trustedLocal && !options.electronEmbed;
+      if (await handleApplicationUpdate(url.pathname + url.search, request.method, response,
+        options.updates, canInstallUpdate, () => body(request, 1024))) return;
       const localDirectoryPicker = actor.kind === 'human' && isLoopbackAddress(request.socket.localAddress)
         && trustsLoopback(request, mode, { ...authOptions, loopbackAutoAuth: true });
       if (url.pathname === directoryPickerPath && request.method === 'POST' && !url.search) {
@@ -210,16 +204,35 @@ export function createControlHandler(options: HttpOptions) {
         sendJson(response, 200, { ok: true, data: { token: await options.remoteAgents.issue() } }); return;
       }
       const rawUiSession = request.headers[uiSessionHeader];
+      let preferencePrincipal: string | undefined;
       if (rawUiSession !== undefined && actor.kind === 'human') {
         const session = uiSessionIdSchema.safeParse(rawUiSession);
         if (!session.success) throw new DesignError('invalid_input', 'Invalid browser UI session.');
         const principal = cookiePrincipal ?? (trustsLoopback(request, mode, authOptions) ? 'local' : request.headers.authorization ?? '');
+        preferencePrincipal = createHash('sha256').update(principal).digest('hex');
         actor.uiSession = createHash('sha256').update(principal).update('\0').update(session.data).digest('hex');
       }
       const localAgentRoutes = trustsLoopback(request, mode, authOptions);
-      if ((mode === 'remote' || localAgentRoutes) && !url.search && options.agentDispatch && await agentRoute({
-        request, response, url, actor, origin: options.origin(), agentDispatch: options.agentDispatch,
-        remote: mode === 'remote', hostEnabled: localAgentRoutes,
+      const privateAgentRoutes = mode !== 'local' || trustsLoopback(request, mode, { ...authOptions, loopbackAutoAuth: true });
+      const permitWorkingCopy = options.publication ? async (id: string) => {
+        if (!(await options.publication?.metadata(id))?.length) throw new DesignError('project_not_registered', 'Published catalog is not registered');
+      } : undefined;
+      if (request.method === 'POST' && url.pathname === previewLeasePath && !url.search && options.updateDisplayLease) {
+        if (actor.kind !== 'human') throw new DesignError('forbidden', 'A viewing session is required');
+        const implicitLocal = localAgentRoutes && request.headers.authorization === undefined;
+        const credential = implicitLocal ? localDisplaySessions.require(request)
+          : previewCredential(cookiePrincipal ?? request.headers.authorization ?? '');
+        const parsed = previewLeaseInputSchema.safeParse(await body(request, 2048));
+        if (!parsed.success || parsed.data.grant) throw new DesignError('invalid_input', 'Invalid preview display lease');
+        if (!options.workspace.findWorkingCopy(parsed.data.workingCopyId)) throw new DesignError('render_not_found', 'Preview is unavailable');
+        await permitWorkingCopy?.(parsed.data.workingCopyId);
+        await options.updateDisplayLease(parsed.data, leaseSubject, credential);
+        response.writeHead(204, { 'Cache-Control': 'no-store' }).end();
+        return;
+      }
+      if (privateAgentRoutes && await mountedAgentRoutes({ request, response, url, actor, origin: options.origin(),
+        agentDispatch: options.agentDispatch, approvalComments: options.approvalComments, permitWorkingCopy, preferencePrincipal,
+        remote: mode === 'remote', hostEnabled: localAgentRoutes, legacyEnabled: mode === 'remote' || localAgentRoutes,
         body: () => body(request), send: data => sendJson(response, 200, { ok: true, data }),
       })) return;
       const approvalsListMatch = request.method === 'GET'
@@ -229,12 +242,13 @@ export function createControlHandler(options: HttpOptions) {
         ? /^\/api\/working-copies\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,199})\/transitions$/.exec(url.pathname)
         : null;
       const isRecentsGet = request.method === 'GET' && url.pathname === '/api/recents';
-      if (url.search && url.pathname !== '/api/events' && !approvalsListMatch && !transitionsListMatch && !isRecentsGet) throw new DesignError('invalid_input', 'Endpoint query parameters are not supported.');
-      if (await workspaceRoute(request.method, url.pathname, actor, options.operations,
+      const isComponentDirsGet = request.method === 'GET' && /^\/api\/working-copies\/[^/]+\/component-dirs$/.test(url.pathname);
+      if (url.search && url.pathname !== '/api/events' && !approvalsListMatch && !transitionsListMatch && !isRecentsGet && !isComponentDirsGet) throw new DesignError('invalid_input', 'Endpoint query parameters are not supported.');
+      if (await workspaceRoute(request.method, url, actor, options.operations,
         () => body(request, url.pathname.endsWith('/review-attachments') ? 14 * 1024 * 1024 : undefined),
         result => sendJson(response, result.ok ? 200 : statusFor(result.error.code), result))) return;
       if (isRecentsGet) {
-        if ([...url.searchParams.keys()].some((key) => key !== 'limit')) throw new DesignError('invalid_input', 'Unsupported query parameter.');
+        if ([...url.searchParams.keys()].some((key) => key !== 'limit' && key !== 'workingCopyId')) throw new DesignError('invalid_input', 'Unsupported query parameter.');
         const rawLimit = url.searchParams.get('limit');
         const input: Record<string, unknown> = {};
         if (rawLimit !== null) {
@@ -242,6 +256,8 @@ export function createControlHandler(options: HttpOptions) {
           if (!Number.isInteger(parsed)) throw new DesignError('invalid_input', 'Invalid recents limit.');
           input.limit = parsed;
         }
+        const workingCopyId = url.searchParams.get('workingCopyId');
+        if (workingCopyId !== null) input.workingCopyId = workingCopyId;
         const result = await options.operations.execute('design_list_recents', input, actor);
         sendJson(response, result.ok ? 200 : statusFor(result.error.code), result);
         return;
@@ -301,6 +317,7 @@ export function createControlHandler(options: HttpOptions) {
           const payload = await body(request);
           if (!payload || typeof payload !== 'object' || Array.isArray(payload) || ('workingCopyId' in payload && payload.workingCopyId !== createComment[1]))
             throw new DesignError('invalid_input', 'Comment body must belong to the requested working copy');
+          assertHttpCommentAuthor('design_create_comment', payload);
           const input = { ...payload, workingCopyId: createComment[1] };
           const result = await options.operations.execute('design_create_comment', input, actor);
           sendJson(response, result.ok ? 200 : statusFor(result.error.code), result);
@@ -387,11 +404,12 @@ export function createControlHandler(options: HttpOptions) {
         }
       }
       if (url.pathname === '/api/identity' && request.method === 'GET') {
+        if (localAgentRoutes && actor.kind === 'human') localDisplaySessions.identify(request, response);
         const authMode = trustsLoopback(request, mode, authOptions)
           ? (options.electronEmbed ? 'electron_embed' : 'trusted_local')
           : 'remote_session';
         const embedParentOrigin = trustsLoopback(request, mode, authOptions) ? options.embedParentOrigin : undefined;
-        const identity: ServiceIdentity = { actor: actor.kind, mode, authMode, previewOrigin: options.previewOrigin(), operations: options.operations.listOperations(actor).map(item => item.name), ...(embedParentOrigin ? { embedParentOrigin } : {}), ...(options.publication ? { publication: await options.publication.metadata() } : {}),
+        const identity: ServiceIdentity = { actor: actor.kind, mode, authMode, previewOrigin: options.previewOrigin(), operations: options.operations.listOperationNames?.(actor) ?? options.operations.listOperations(actor).map(item => item.name), ...(embedParentOrigin ? { embedParentOrigin } : {}), ...(options.publication ? { publication: await options.publication.metadata() } : {}),
           ...(localDirectoryPicker ? { localDirectoryPicker, projectsDirectory: path.join(options.workspace.workspaceRoot, 'projects') } : {}) };
         sendJson(response, 200, { ok: true, data: identity });
         return;
@@ -439,6 +457,18 @@ export function createControlHandler(options: HttpOptions) {
           return;
         }
       }
+      if (url.pathname === editorTopologyPath && request.method === 'POST' && !url.search) {
+        if (actor.kind !== 'human' || mode === 'server') throw new DesignError('forbidden', 'This read is available only in the editor.');
+        const parsed = editorTopologyInput.safeParse(await body(request, 4096));
+        if (!parsed.success) throw new DesignError('invalid_input', 'Invalid editor topology request.');
+        const { offset, ...input } = parsed.data;
+        await whileResponseOpen(response, async signal => {
+          const result = await options.operations.execute('design_get_context', { ...input, detail: 'topology', limit: 200 },
+            { ...actor, editorTopologyOffset: offset, signal });
+          if (!signal.aborted) sendJson(response, result.ok ? 200 : statusFor(result.error.code), result);
+        });
+        return;
+      }
       if (url.pathname.startsWith('/api/operations/') && request.method === 'POST') {
         if (url.search) throw new DesignError('invalid_input', 'Operation query parameters are not supported.');
         const name = url.pathname.slice('/api/operations/'.length);
@@ -446,11 +476,18 @@ export function createControlHandler(options: HttpOptions) {
         const cap = ['design_upload_asset', 'design_upload_review_attachment', 'design_create_comment', 'design_reply_comment', 'design_set_artboard_approval'].includes(name)
           ? 14 * 1024 * 1024 : undefined;
         const input = await body(request, cap);
+        assertHttpCommentAuthor(name, input);
         if (name === 'design_get_project_brief') maximumBytes = input && typeof input === 'object' && 'view' in input && input.view === 'legacy'
           ? PROJECT_BRIEF_MAX_BYTES : AUTHORING_BRIEF_MAX_BYTES;
         const bridge = mode === 'local' && actor.kind === 'agent' && request.headers[stdioBridgeHeader] === '1';
-        const result = await options.operations.execute(name, input, bridge ? { ...actor, channel: 'mcp' } : actor);
-        sendJson(response, result.ok ? 200 : statusFor(result.error.code), result, maximumBytes);
+        const controller = bridge || name === 'design_render' || name === 'design_upload_review_attachment' || name === 'design_get_context' ? new AbortController() : undefined;
+        const disconnect = () => { if (!response.writableFinished) controller?.abort(); };
+        if (controller) { response.once('close', disconnect); if (response.destroyed) disconnect(); }
+        try {
+          const result = await options.operations.execute(name, input,
+            controller ? { ...actor, channel: bridge ? 'mcp' : actor.channel, signal: controller.signal } : actor);
+          if (!controller?.signal.aborted) sendJson(response, result.ok ? 200 : statusFor(result.error.code), result, maximumBytes);
+        } finally { response.off('close', disconnect); }
         return;
       }
       if (url.pathname.startsWith('/api/resources/') && request.method === 'GET') {
@@ -462,30 +499,15 @@ export function createControlHandler(options: HttpOptions) {
         response.end(resource.bytes);
         return;
       }
-      if (url.pathname === '/api/events' && request.method === 'GET') {
-        const workingCopyId = url.searchParams.get('workingCopyId');
-        if (!workingCopyId || [...url.searchParams.keys()].some((key) => key !== 'workingCopyId')) throw new DesignError('invalid_input', 'Events require a workingCopyId.');
-        if (!(await options.workspace.listWorkingCopies()).some((entry) => entry.workingCopyId === workingCopyId)) throw new DesignError('project_not_registered', 'Open this working copy before accessing its files');
-        if (closing) throw new DesignError('service_unavailable', 'The local service is shutting down.');
-        response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-        response.write(': connected\n\n');
-        streams.add(response);
-        const unsubscribe = options.workspace.onChange((event) => {
-          if (event.workingCopyId !== workingCopyId || response.writableEnded) return;
-          const data = event.type === 'review_changed' && options.reviewResourceLinks ? options.reviewResourceLinks.sign(event) : event;
-          const result = mode !== 'local' ? externalResult({ ok: true, data }) : { ok: true as const, data };
-          if (result.ok) response.write(`event: ${event.type}\ndata: ${JSON.stringify(result.data)}\n\n`);
-        });
-        response.on('close', () => { unsubscribe(); streams.delete(response); });
-        return;
-      }
+      if (url.pathname === '/api/events' && request.method === 'GET') return await editorEvents.open(request, response, url);
       throw new DesignError('missing_reference', 'Endpoint not found.');
     } catch (error) {
       const result = mode !== 'local' ? externalResult(failure(error)) : failure(error);
+      if (!result.ok) logGitImportFailure(request, statusFor(result.error.code), result.error.code, error);
       if (!result.ok && result.error.code === 'unauthorized') response.setHeader('WWW-Authenticate', 'Bearer realm="helpra-design"');
       if (!response.headersSent && !result.ok) sendJson(response, statusFor(result.error.code), result, maximumBytes);
       else response.end();
     }
   }
-  return { handle, close() { closing = true; directoryPicker?.abort(); uiAssets.close(); remoteMcp?.close(); for (const response of streams) response.end(); streams.clear(); } };
+  return { handle, close() { closing = true; directoryPicker?.abort(); uiAssets.close(); remoteMcp?.close(); editorEvents.close(); } };
 }

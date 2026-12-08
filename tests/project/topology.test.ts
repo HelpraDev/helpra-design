@@ -114,6 +114,28 @@ describe('topology mutations', () => {
     expect(current.pages.find((entry) => entry.value.id === page?.value.id)?.value.artboardPaths).toContain(board?.path);
   });
 
+  it('tracks source references to empty pages and rejects deleting a referenced page', async () => {
+    const { steps } = await mutate({ kind: 'create', entity: 'page', parentId: 'canvas-landing', value: { name: 'Temporary page' } });
+    const temporary = (await topology()).pages.find(page => page.value.id === steps[0]?.[0]?.id);
+    if (!temporary) throw new Error('Temporary page was not created');
+    const sourcePath = 'src/landing.html';
+    const snapshot = await workspace.openSnapshot(context.workingCopyId, context.contentRevision);
+    const source = await snapshot.readFile(sourcePath);
+    const updated = await workspace.applyFiles({
+      workingCopyId: context.workingCopyId, expectedRevision: context.contentRevision, operationId: 'reference-page',
+      changeScope: { kind: 'project' },
+      changes: [{
+        path: sourcePath, expectedHash: source.hash,
+        content: source.content.replace('</head>', `<link rel="alternate" href="/${temporary.path}" type="application/json"></head>`),
+      }],
+    });
+    context = { ...context, contentRevision: updated.contentRevision };
+    const renamed = await mutate({ kind: 'rename', entity: 'page', id: temporary.value.id, value: { name: 'Reference page' } });
+    expect(renamed.impact.artboardIds).toEqual(['artboard-landing-desktop', 'artboard-landing-mobile']);
+    await expect(mutate({ kind: 'delete', entity: 'page', id: temporary.value.id })).rejects.toMatchObject({ code: 'missing_reference' });
+    expect((await topology()).pages.some(page => page.value.id === temporary.value.id)).toBe(true);
+  });
+
   it('deletes descriptor subtrees while preserving source, discussions and prior snapshot bytes', async () => {
     await mkdir(path.join(root, '.system/review/threads'), { recursive: true });
     await writeFile(path.join(root, '.system/review/threads/original.json'), '{"artboardId":"artboard-landing-desktop"}');

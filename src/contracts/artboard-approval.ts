@@ -49,6 +49,7 @@ export const artboardApprovalItemSchema = z.strictObject({
   comment: z.string().nullable(),
   updatedAt: z.iso.datetime().nullable(),
   updatedBy: z.string().nullable(),
+  approvalVersion: revisionSchema.optional(),
   approval: artboardApprovalSchema.extend({ attachments: z.array(reviewImageSchema).max(6).optional() }).nullable(),
   attachments: z.array(reviewImageSchema).max(6).optional(),
 });
@@ -72,6 +73,7 @@ export const listArtboardApprovalsOutputSchema = z.strictObject({
   workingCopyId: idSchema,
   contentRevision: revisionSchema,
   reviewRevision: revisionSchema,
+  reviewSequence: z.number().int().nonnegative().optional(),
   counts: artboardApprovalCountsSchema,
   artboards: z.array(artboardApprovalItemSchema),
 });
@@ -82,6 +84,8 @@ export const setArtboardApprovalInputSchema = z.strictObject({
   operationId: idSchema.optional(),
   expectedRevision: revisionSchema.optional(),
   expectedReviewRevision: revisionSchema.optional(),
+  expectedArtboardApprovalVersion: revisionSchema.optional(),
+  observedApprovalReviewSequence: z.number().int().nonnegative().optional(),
   artboardId: idSchema.optional(),
   artboardIds: z.array(idSchema).min(1).max(200).optional(),
   status: artboardApprovalStatusSchema.nullable(),
@@ -92,6 +96,9 @@ export const setArtboardApprovalInputSchema = z.strictObject({
 }).superRefine((value, ctx) => {
   const hasSingle = value.artboardId !== undefined;
   const hasBatch = value.artboardIds !== undefined && value.artboardIds.length > 0;
+  if (value.expectedArtboardApprovalVersion && !hasSingle) {
+    ctx.addIssue({ code: 'custom', path: ['artboardId'], message: 'An approval version applies to one artboard' });
+  }
   if (!hasSingle && !hasBatch) {
     ctx.addIssue({ code: 'custom', path: ['artboardId'], message: 'Provide artboardId or artboardIds' });
   }
@@ -103,6 +110,7 @@ export type SetArtboardApprovalInput = z.infer<typeof setArtboardApprovalInputSc
 
 export interface SetArtboardApprovalOutput extends ApplyChangesResult {
   reviewRevision: string;
+  savedApprovalReviewRevision?: string;
   reviewSequence: number;
   updated: ArtboardApprovalItem[];
   counts: ArtboardApprovalCounts;

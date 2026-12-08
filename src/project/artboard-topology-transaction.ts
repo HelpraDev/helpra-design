@@ -1,31 +1,37 @@
+import { localComponentDirs } from '../contracts/project-component-dirs.js';
 import { lstat, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { z } from 'zod';
 import { DesignError } from '../contracts/common.js';
+import { DEFAULT_ARTBOARD_BORDER_RADIUS } from '../contracts/artboard-appearance.js';
 import {
   artboardPresets, type ArtboardTopologyPatch, type createArtboardInputSchema,
-  type deleteArtboardInputSchema, type restoreArtboardInputSchema,
+  type deleteArtboardInputSchema, type duplicateArtboardInputSchema, type restoreArtboardInputSchema,
 } from '../contracts/artboard-topology.js';
 import { artboardSchema, manifestSchema, pageSchema, type ApplyChangesResult, type Manifest, type ProjectTopology, type RevisionRecord } from '../contracts/project.js';
 import { systemSchema } from '../contracts/system.js';
 import { defaultSystemTheme } from '../system/theme-layers.js';
 import type { LiveTopologyState, LiveTopologyPort } from './live-topology.js';
 import { placeArtboard } from './artboard-placement.js';
-import { emptyArtboardSource, sketchSourceRoot } from './artboard-source.js';
+import { emptyArtboardSource, forkArtboardSource, sketchSourceRoot } from './artboard-source.js';
 import { descriptorText, parseFile } from './format.js';
 import { collectLocalDependencies } from './dependencies.js';
 import { acquireSourceLock } from './locks.js';
-import { atomicProjectWrite, hashBytes, isMissing, jsonText, readProjectBytes, resolveProjectPath } from './paths.js';
+import { atomicProjectWrite, hashBytes, isMissing, readProjectBytes, resolveProjectPath } from './paths.js';
 import { ensureRevisionSnapshot, historyPrefix, readSnapshotManifest, scanRevision } from './revisions.js';
 import { createSnapshotReader } from './snapshot-reader.js';
 import { readDescriptor } from './snapshot-topology.js';
+import { ProjectScreenPool, usesScreenPool } from './screen-pool.js';
 import { publishSourceView } from './source-view.js';
-import { recoverTransactions, rollback, serializeSourceWrite, sourceReceipt, type Backup, type Journal } from './transactions.js';
+import { sourceReceiptContext } from './source-receipt-context.js';
+import { assertLocalLifecycle, localLifecycleIntent } from './workflow/lifecycle-journal.js';
+import { publishSourceReceipt, recoverTransactions, rollback, serializeSourceWrite, sourceJournalPath, sourceReceipt, writeSourceJournal, type Backup, type Journal } from './transactions.js';
 import { expectedTopologyMembers, scanTopologyRevision, verifyTopologyMembers, type DetachedTopologySources } from './topology-source-inventory.js';
 import type { WrittenFileStat } from './watch.js';
 
 export type CanvasEdit =
   | { kind: 'create'; input: z.output<typeof createArtboardInputSchema> }
+  | { kind: 'duplicate'; input: z.output<typeof duplicateArtboardInputSchema> }
   | { kind: 'delete'; input: z.output<typeof deleteArtboardInputSchema> }
   | { kind: 'restore'; input: z.output<typeof restoreArtboardInputSchema> };
 
@@ -36,6 +42,7 @@ interface EditPlan {
   topology: ProjectTopology;
   detachedSources?: DetachedTopologySources;
   admittedSources?: RevisionRecord['files'];
+  verifyDuplicate?: boolean;
 }
 interface CanvasCommit {
   manifest?: Manifest;
@@ -45,7 +52,7 @@ interface CanvasCommit {
   written: WrittenFileStat[];
 }
 
-async function prepare(port: LiveTopologyPort, state: LiveTopologyState, edit: CanvasEdit): Promise<EditPlan> {
+async function prepare(port: LiveTopologyPort, state: LiveTopologyState, edit: CanvasEdit): Promise<EditPlan | undefined> {
   const { topology, revision } = state;
   const replacements = new Map<string, Buffer | null>();
   let patch: ArtboardTopologyPatch;
@@ -54,6 +61,38 @@ async function prepare(port: LiveTopologyPort, state: LiveTopologyState, edit: C
   let manifest = state.manifest;
   const occupied = (id: string) => id === manifest.projectId || [topology.canvases, topology.pages, topology.artboards].some(entries => entries.some(({ value }) => value.id === id));
   switch (edit.kind) {
+    case 'duplicate': {
+      // Projects that need to admit a new source root use the general transaction.
+      if (!manifest.sourceRoots.includes(sketchSourceRoot)) return;
+      const { input } = edit;
+      const board = topology.artboards.find(({ value }) => value.id === input.sourceArtboardId)?.value;
+      const page = board && topology.pages.find(({ value }) => value.id === (input.targetPageId ?? board.pageId));
+      if (!board || !page) throw new DesignError('missing_reference', 'Artboard to duplicate was not found');
+      if (input.targetCanvasId && page.value.canvasId !== input.targetCanvasId) {
+        throw new DesignError('invalid_input', 'Target page does not belong to the target canvas');
+      }
+      const id = 'artboard-' + hashBytes(JSON.stringify([input.workingCopyId, input.operationId, 'artboard', board.id])).slice(7, 39);
+      if (occupied(id)) throw new DesignError('duplicate_id', 'Artboard ID already exists');
+      const { placement, position } = input;
+      if (!placement && !position) return;
+      const siblings = topology.artboards.flatMap(({ value }) => value.pageId === page.value.id ? [value] : []);
+      const reader = createSnapshotReader(port.root, { ...revision, available: false }, undefined, state.designSystemRoot);
+      const fork = await forkArtboardSource(manifest, reader, board, id);
+      const artboard = artboardSchema.parse({
+        ...board, id, pageId: page.value.id, name: board.name + ' copy',
+        order: Math.max(-1, ...siblings.map(sibling => sibling.order)) + 1,
+        position: position ?? (placement && placeArtboard(siblings, board.viewport, { ...placement, avoidOverlap: true })),
+        entrypoint: fork.entrypoint, recipeSourceDirectory: fork.recipeSourceDirectory,
+        approval: { status: 'in_progress', updatedAt: revision.createdAt }, reference: undefined, transitions: undefined,
+      });
+      for (const change of fork.changes) {
+        if (change.content === null) throw new DesignError('invalid_input', 'Duplicate source must be present');
+        replacements.set(change.path, Buffer.from(change.content));
+      }
+      const filename = path.posix.dirname(page.path) + '/artboards/' + id + '/artboard.json';
+      patch = { artboardId: id, pageId: page.value.id, path: filename, index: page.value.artboardPaths.length, artboard };
+      break;
+    }
     case 'create': {
       const { input } = edit;
       const page = topology.pages.find(({ value }) => value.id === input.pageId);
@@ -75,7 +114,7 @@ async function prepare(port: LiveTopologyPort, state: LiveTopologyState, edit: C
         schemaVersion: 1, id, pageId: input.pageId, name: input.name, entrypoint, viewport,
         order: Math.max(-1, ...siblings.map(board => board.order)) + 1,
         position: placeArtboard(siblings, viewport, input.placement),
-        theme: input.theme ?? defaultSystemTheme(system), borderRadius: input.borderRadius ?? 16,
+        theme: input.theme ?? defaultSystemTheme(system), borderRadius: input.borderRadius ?? DEFAULT_ARTBOARD_BORDER_RADIUS,
         background: input.background, scenario: { id: 'default' },
       });
       for (const change of changes) {
@@ -112,7 +151,7 @@ async function prepare(port: LiveTopologyPort, state: LiveTopologyState, edit: C
       if (detached.length) {
         const savedRoot = await resolveProjectPath(port.root, `${historyPrefix(deletion.beforeSnapshot)}/files`, { internal: true });
         const savedManifest = await readDescriptor(saved, 'design.manifest.json', manifestSchema);
-        const closure = await collectLocalDependencies(savedRoot, detached, undefined, undefined, undefined, undefined, savedManifest.componentDirs);
+        const closure = await collectLocalDependencies(savedRoot, detached, undefined, undefined, undefined, undefined, localComponentDirs(savedManifest.componentDirs));
         detachedSources = { reader: saved, paths: closure };
       }
       restoredBytes = Buffer.from(await saved.readBytes(removed.path));
@@ -130,7 +169,8 @@ async function prepare(port: LiveTopologyPort, state: LiveTopologyState, edit: C
   if (!patch.artboard) replacements.set(patch.path, null);
   const artboards = topology.artboards.filter(({ path }) => path !== patch.path);
   if (patch.artboard) artboards.push({ path: patch.path, value: patch.artboard });
-  return { patch, manifest, replacements, detachedSources, topology: { ...topology, pages: topology.pages.map(entry => entry === targetPage ? { ...entry, value: page } : entry), artboards } };
+  return { patch, manifest, replacements, detachedSources, verifyDuplicate: edit.kind === 'duplicate',
+    topology: { ...topology, pages: topology.pages.map(entry => entry === targetPage ? { ...entry, value: page } : entry), artboards } };
 }
 
 async function liveBytes(root: string, relative: string) {
@@ -156,7 +196,7 @@ export async function applyCanvasEdit(port: LiveTopologyPort, edit: CanvasEdit):
       const prior = await sourceReceipt(port.root, operationId);
       // Older sketch creation admitted a new source root through the generic
       // transaction. Its exact payload is reconstructed by that same caller.
-      if (prior && edit.kind === 'create' && !prior.artboardPatch && prior.previousRevision === expectedRevision) return;
+      if (prior && (edit.kind === 'create' || edit.kind === 'duplicate') && !prior.artboardPatch && prior.previousRevision === expectedRevision) return;
       const receipt = prior && await sourceReceipt(port.root, operationId, hash);
       // The manifest can admit pre-existing files in src. Record these before
       // the CAS read so the transaction cannot absorb later external changes.
@@ -165,6 +205,7 @@ export async function applyCanvasEdit(port: LiveTopologyPort, edit: CanvasEdit):
       if (receipt) return { result: receipt, revision: state.revision, topology: state.topology, manifest: state.manifest, written: [] };
       if (state.revision.contentRevision !== expectedRevision) throw new DesignError('source_conflict', 'Source changed before the artboard edit', { currentRevision: state.revision.contentRevision, diff: [] });
       const plan = await prepare(port, state, edit);
+      if (!plan) return;
       if (plan.manifest.sourceRoots.length > state.manifest.sourceRoots.length) plan.admittedSources = admitted;
       const files = new Map(state.revision.files.map(file => [file.path, file]));
       const backups: Backup[] = [];
@@ -179,30 +220,32 @@ export async function applyCanvasEdit(port: LiveTopologyPort, edit: CanvasEdit):
         }
         backups.push({ path: relative, original: original?.toString('base64') ?? null, replacement: bytes?.toString('base64') ?? null });
       }
-      return await commit(port.root, operationId, hash, state, plan, backups, workingCopyId);
+      return await commit(port, operationId, hash, state, plan, backups, workingCopyId);
     } finally { await unlock(); }
   });
 }
 
-async function commit(root: string, operationId: string, payloadHash: string, state: LiveTopologyState,
+async function commit(port: LiveTopologyPort, operationId: string, payloadHash: string, state: LiveTopologyState,
   plan: EditPlan, backups: Backup[], workingCopyId: string): Promise<CanvasCommit> {
+  const { root } = port;
+  const cache = plan.verifyDuplicate ? port.fileCache : undefined;
   const { revision: before, designSystemRoot } = state;
-  const journalPath = '.system/local/source-journal.json';
-  const journalFile = await resolveProjectPath(root, journalPath, { internal: true, createParents: true });
+  await assertLocalLifecycle(root, operationId, before.contentRevision);
+  const journalFile = await resolveProjectPath(root, sourceJournalPath, { internal: true, createParents: true });
   const journal: Journal = { phase: 'writing', operationId, backups };
   const applied: Backup[] = [];
   const written: WrittenFileStat[] = [];
-  const saveSnapshot = (revision: RevisionRecord) => ensureRevisionSnapshot(root, revision, undefined, designSystemRoot).catch(error => {
+  const saveSnapshot = (revision: RevisionRecord) => ensureRevisionSnapshot(root, revision, { provenance: 'rollback', designSystemRoot }).catch(error => {
     if (isMissing(error)) throw new DesignError('source_conflict', 'An external deletion interrupted the artboard edit');
     throw error;
   });
   const snapshot = await saveSnapshot(before);
   const expected = await expectedTopologyMembers(root, snapshot, plan, designSystemRoot);
-  const latest = await scanTopologyRevision(root, state.manifest, before.gitCommit, designSystemRoot);
+  const latest = await scanTopologyRevision(root, state.manifest, before.gitCommit, designSystemRoot, cache);
   if (latest.contentRevision !== before.contentRevision) {
     throw new DesignError('source_conflict', 'External source changed before the artboard edit', { currentRevision: latest.contentRevision });
   }
-  await atomicProjectWrite(root, journalPath, jsonText(journal), true);
+  await writeSourceJournal(root, journal, Boolean(sourceReceiptContext() || localLifecycleIntent()));
   try {
     await publishSourceView(root, before.contentRevision);
     for (const backup of backups) {
@@ -221,19 +264,20 @@ async function commit(root: string, operationId: string, payloadHash: string, st
         written.push({ path: backup.path, removed: true });
       }
     }
-    const writtenRevision = await verifyTopologyMembers(root, plan, before, expected, designSystemRoot);
+    const writtenRevision = await verifyTopologyMembers(root, plan, before, expected, designSystemRoot, cache);
+    if (plan.verifyDuplicate && plan.patch.artboard) {
+      const reader = createSnapshotReader(root, { ...writtenRevision, available: false }, undefined, designSystemRoot);
+      if (usesScreenPool(plan.manifest, reader)) await new ProjectScreenPool(reader).verify(plan.patch.artboard);
+    }
     const replaced = new Set(plan.replacements.keys());
     await saveSnapshot(writtenRevision);
-    const revision = await verifyTopologyMembers(root, plan, before, expected, designSystemRoot);
+    const revision = await verifyTopologyMembers(root, plan, before, expected, designSystemRoot, cache);
     const result: ApplyChangesResult = {
       workingCopyId, previousRevision: before.contentRevision, contentRevision: revision.contentRevision,
       beforeSnapshot: before.contentRevision, afterSnapshot: revision.contentRevision, changedPaths: [...replaced],
       impact: { artboardIds: [plan.patch.artboardId] }, diagnostics: [], artboardPatch: plan.patch,
     };
-    journal.receipt = { payloadHash, result };
-    await atomicProjectWrite(root, journalPath, jsonText({ ...journal, phase: 'committed' }), true);
-    journal.phase = 'committed';
-    await atomicProjectWrite(root, `.system/local/receipts/${operationId}.json`, jsonText(journal.receipt), true);
+    await publishSourceReceipt(root, journal, payloadHash, result);
     await publishSourceView(root);
     await rm(journalFile);
     return { result, revision, topology: plan.topology, manifest: plan.manifest, written };

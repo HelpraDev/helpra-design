@@ -403,13 +403,13 @@ test("a comment in another live frame owns its pin, thread, and saved reply", as
       if (!originalViewport) throw new Error("Expected fixed browser viewport");
       const beforeResize = await camera(page);
       await page.setViewportSize({ width: 390, height: 844 });
-      await composer.getByText("Параметры комментария", { exact: true }).click();
+      await composer.getByRole("button", { name: "Новый комментарий", exact: true }).click();
       const clearance = await expectPopupClearance(composer);
       const narrowBox = clearance.popupBounds;
       expect(narrowBox.x).toBeGreaterThanOrEqual(0);
       expect(narrowBox.x + narrowBox.width).toBeLessThanOrEqual(390);
       await evidence(page, testInfo.project.outputDir, "live-comment-composer-narrow", { viewport: { width: 390, height: 844 }, ...clearance, camera: await camera(page) });
-      await composer.getByText("Параметры комментария", { exact: true }).click();
+      await composer.getByRole("button", { name: "Новый комментарий", exact: true }).click();
       await page.setViewportSize(originalViewport);
       await writeFile(join(dirname(testInfo.project.outputDir), "composer-after-resize.json"), JSON.stringify(await composer.evaluate((element) => Array.from(element.querySelectorAll("label")).map((label) => ({ text: label.textContent, control: label.control?.tagName, value: label.control instanceof HTMLTextAreaElement ? label.control.value : undefined }))), null, 2));
       await expect(composer.getByRole("textbox", { name: "Текст комментария", exact: true })).toHaveValue(body);
@@ -433,7 +433,7 @@ test("a comment in another live frame owns its pin, thread, and saved reply", as
       if (!originalViewport) throw new Error("Expected fixed browser viewport");
       const beforeResize = await camera(page);
       await page.setViewportSize({ width: 390, height: 844 });
-      await savedPopup.getByText("Контекст и проверка", { exact: true }).click();
+      await savedPopup.getByRole("button", { name: "Контекст и проверка", exact: true }).click();
       const clearance = await expectPopupClearance(savedPopup);
       await expect(savedPopup).toHaveAttribute("data-thread-id", thread.id);
       await expect(savedPopup).toContainText(thread.target.nodeId ?? "missing node target");
@@ -446,7 +446,7 @@ test("a comment in another live frame owns its pin, thread, and saved reply", as
       await page.getByRole("button", { name: "Закрыть панель", exact: true }).click();
       await expect(savedPopup).toHaveAttribute("data-thread-id", thread.id);
       await expect(savedPopup).toContainText(body);
-      await savedPopup.getByText("Контекст и проверка", { exact: true }).click();
+      await savedPopup.getByRole("button", { name: "Контекст и проверка", exact: true }).click();
       await expectPopupClearance(savedPopup);
       await expect(savedPopup).toContainText(thread.target.nodeId ?? "missing node target");
       await savedPopup.getByRole("button", { name: "Закрыть комментарий", exact: true }).click();
@@ -489,7 +489,7 @@ test("a comment in another live frame owns its pin, thread, and saved reply", as
   await expect(popup).toContainText(main.messages[0]?.body ?? "missing body");
   await popup.getByLabel("Ответ в обсуждении", { exact: true }).fill("This reply belongs only to the React thread.");
   const replied = page.waitForResponse((response) => response.url().endsWith("/design_reply_comment"), { timeout: 30_000 });
-  await popup.getByRole("button", { name: "Отправить ответ", exact: true }).click();
+  await popup.getByRole("button", { name: "Сохранить", exact: true }).click();
   const response = await replied;
   expect(response.status()).toBe(200);
   const updated = z.object({ ok: z.literal(true), data: threadSchema }).parse(await response.json()).data;

@@ -12,7 +12,7 @@ async function openProperties(page: Page): Promise<void> {
   if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click();
 }
 
-test('comment placement shows saved comments and Escape exits from the toolbar, preview and composer', async ({ design, page }) => {
+test('header and keyboard share comment placement, and Escape exits from the preview and composer', async ({ design, page }) => {
   const artboardId = 'artboard-landing-desktop';
   const render = await design.client.operation('design_render', { workingCopyId: design.workingCopyId, artboardId }, renderSchema);
   const thread = await design.client.operation('design_create_comment', {
@@ -22,17 +22,15 @@ test('comment placement shows saved comments and Escape exits from the toolbar, 
     body: 'Review this region.',
   }, threadSchema);
   await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=artboard-landing-desktop`);
-  await page.getByLabel('Ключ доступа', { exact: true }).fill(design.token);
-  await page.getByRole('button', { name: 'Подключиться', exact: true }).click();
   const canvas = page.locator('.workspace');
-  const button = page.frameLocator('article.artboard.active iframe').getByRole('button', { name: 'Start your workspace' });
-  const surface = page.locator('article.artboard.active .region-overlay[data-comment-pick]');
+  const artboard = page.locator(`article[data-artboard-id="${artboardId}"]`);
+  const button = artboard.frameLocator('[data-preview-layer="current"] iframe').getByRole('button', { name: 'Start your workspace' });
+  const surface = artboard.locator('.region-overlay[data-comment-pick]');
   const toolbar = page.getByRole('toolbar', { name: 'Инструменты редактора' });
   await expect(button).toBeVisible();
   const original = await button.evaluate(el => getComputedStyle(el).cursor);
   const bubble = /url\("data:image\/png;base64,.*\) 3 20, default/;
   const headerToggle = page.getByRole('button', { name: 'Оставить комментарий', exact: true });
-  const toolbarToggle = toolbar.getByRole('button', { name: 'Комментарии', exact: true });
   const marker = page.locator(`.comment-pin[data-thread-id="${thread.id}"]`);
   const outline = page.locator('.comment-area-outline');
   await expect(marker).toHaveCount(0);
@@ -52,22 +50,21 @@ test('comment placement shows saved comments and Escape exits from the toolbar, 
   await expect(marker).toBeVisible();
   await expect(outline).toHaveCount(0);
   await expect(page.locator('.canvas-thread-popup')).toHaveCount(0);
-  await expect(toolbarToggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(headerToggle).toHaveAttribute('aria-pressed', 'true');
   await headerToggle.click();
   await expect(headerToggle).toHaveAttribute('aria-pressed', 'false');
-  await expect(toolbarToggle).toHaveAttribute('aria-pressed', 'false');
   await expect(button).toHaveCSS('cursor', original);
-  await toolbarToggle.click();
+  await page.keyboard.press('c');
   await expect(headerToggle).toHaveAttribute('aria-pressed', 'true');
-  await toolbarToggle.click();
+  await page.keyboard.press('c');
   await expect(toolbar.getByRole('button', { name: 'Инспектор' })).toHaveAttribute('aria-pressed', 'true');
   await expect(button).toHaveCSS('cursor', original);
   await toolbar.getByRole('button', { name: 'Область' }).click();
-  await expect(page.locator('.region-overlay')).toHaveCSS('cursor', 'crosshair');
+  await expect(artboard.locator('.region-overlay')).toHaveCSS('cursor', 'crosshair');
   await expect(button).toHaveCSS('cursor', original);
-  await toolbarToggle.click();
+  await page.keyboard.press('c');
   await expect(surface).toHaveCSS('cursor', bubble);
-  await toolbar.getByRole('button', { name: 'Перемещение' }).click();
+  await toolbar.getByRole('button', { name: 'Перемещение', exact: true }).click();
   await expect(canvas).toHaveCSS('cursor', 'grab');
   await expect(marker).toHaveCount(0);
   await expect(button).toHaveCSS('cursor', original);
@@ -188,7 +185,7 @@ test('permanent comment and node deep links open their saved target after authen
   await page.goto(`${base}&threadId=${thread.id}`);
   await page.getByLabel('Ключ доступа', { exact: true }).fill(design.token);
   await page.getByRole('button', { name: 'Подключиться', exact: true }).click();
-  await page.getByText('Контекст и проверка', { exact: true }).click();
+  await page.getByRole('button', { name: 'Контекст и проверка', exact: true }).click();
   await expect(page.getByRole('link', { name: thread.id })).toHaveAttribute('href', new RegExp('threadId=' + thread.id + '$'));
   await expect(page.getByText('Цель: artboard-landing-desktop / hero-primary', { exact: true })).toBeVisible();
   await expect(page.getByText(thread.messages[0]?.body ?? '', { exact: true }).first()).toBeVisible();
@@ -199,4 +196,52 @@ test('permanent comment and node deep links open their saved target after authen
   await openProperties(page);
   await expect(panel.locator('dd[title="hero-primary"]')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Найти все использования', exact: true })).toBeVisible();
+});
+
+test('a linked discussion opens before the project discussion list responds', async ({ design, page }) => {
+  const thread = await createComment(design);
+  let releaseList = () => {};
+  const heldList = new Promise<void>(resolve => { releaseList = resolve; });
+  await page.route('**/api/operations/design_list_comments', async route => {
+    if (!route.request().postDataJSON().threadId) await heldList;
+    await route.continue().catch(() => {});
+  });
+  try {
+    await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=artboard-landing-desktop&threadId=${thread.id}`);
+    await expect(page.getByRole('region', { name: 'Обсуждение комментария' })).toBeVisible();
+    await expect(page.locator('.workspace')).not.toHaveAttribute('data-canvas-opening');
+    const list = page.waitForResponse(response => response.url().endsWith('/design_list_comments') && !response.request().postDataJSON().threadId);
+    releaseList();
+    const response = await list;
+    expect(response.ok()).toBe(true);
+    expect(response.request().postDataJSON()).toMatchObject({ order: 'newest' });
+  } finally {
+    releaseList();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
+
+test('discussion header closes the card and the footer orders resolve and delete', async ({ design, page }) => {
+  const thread = await createComment(design);
+  await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=artboard-landing-desktop&threadId=${thread.id}`);
+  const discussion = page.getByRole('region', { name: 'Обсуждение комментария' });
+  const footer = discussion.locator('footer');
+  const remove = footer.getByRole('button', { name: 'Удалить', exact: true });
+  const resolve = footer.getByRole('button', { name: 'Решить', exact: true });
+  const close = discussion.locator('header').getByRole('button', { name: 'Закрыть комментарий', exact: true });
+
+  await remove.hover();
+  const button = await remove.boundingBox();
+  const icon = await remove.locator('svg').boundingBox();
+  if (!button || !icon) throw new Error('Discussion delete button and icon must be visible');
+  expect(button.width).toBe(button.height);
+  expect(icon.x - button.x).toBeCloseTo((button.width - icon.width) / 2);
+  expect(icon.y - button.y).toBeCloseTo((button.height - icon.height) / 2);
+  await expect(remove).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const left = await resolve.boundingBox();
+  const right = await close.boundingBox();
+  if (!left || !right) throw new Error('Expected resolve and close controls');
+  expect(left.x + left.width).toBeLessThan(button.x);
+  expect(left.y).toBe(button.y);
+  expect(right.y + right.height).toBeLessThan(button.y);
 });

@@ -333,7 +333,7 @@ test("published viewer keeps live inspection and reads while all mutation paths 
     page.getByRole("textbox", { name: "Ответ в обсуждении", exact: true }),
   ).toHaveCount(0);
   for (const name of [
-    "Отправить ответ",
+    "Сохранить",
     "Закрыть обсуждение",
     "Открыть снова",
     "Вернуть в работу",

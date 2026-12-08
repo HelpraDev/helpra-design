@@ -1,5 +1,4 @@
 import { lstat, writeFile } from 'node:fs/promises';
-import { DatabaseSync } from 'node:sqlite';
 import { isMissing } from './paths.js';
 
 function hasCode(error: unknown, code: string): boolean {
@@ -24,6 +23,7 @@ export async function tryAcquireFileLease(filename: string): Promise<(() => void
     catch (race) { if (!hasCode(race, 'EEXIST')) throw race; }
     return inspect(filename);
   });
+  const { DatabaseSync } = await import('node:sqlite');
   const database = new DatabaseSync(filename, { timeout: 0 });
   try {
     database.exec('BEGIN IMMEDIATE');

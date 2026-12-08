@@ -12,7 +12,7 @@ test('editor UI uses Helpra tooltips instead of native title on DOM elements', a
     const source = ts.createSourceFile(filename, await readFile(path.join(root, filename), 'utf8'), ts.ScriptTarget.Latest, true);
     const visit = (node: ts.Node) => {
       if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-        (/^[a-z]/.test(node.tagName.getText(source)) || ['Button', 'Badge'].includes(node.tagName.getText(source)))) {
+        (/^[a-z]/.test(node.tagName.getText(source)) || ['Button', 'IconButton', 'Badge'].includes(node.tagName.getText(source)))) {
         if (node.attributes.properties.some(attribute => ts.isJsxAttribute(attribute) && attribute.name.getText(source) === 'title')) {
           violations.push(`${filename}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`);
         }

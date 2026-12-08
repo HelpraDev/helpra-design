@@ -2,7 +2,7 @@ import { DesignError } from '../contracts/common.js';
 import type { Thread } from '../contracts/review.js';
 
 export function originalUnavailable(error: unknown): boolean {
-  return error instanceof DesignError && ['missing_reference', 'render_not_found', 'capture_unavailable', 'resource_limit', 'resource_not_found', 'original_capture_unavailable'].includes(error.code);
+  return error instanceof DesignError && ['missing_reference', 'render_not_found', 'snapshot_unavailable', 'capture_unavailable', 'resource_limit', 'resource_not_found', 'original_capture_unavailable'].includes(error.code);
 }
 
 /** Threads persist the requests. Queue them by identity and replay one at a time. */

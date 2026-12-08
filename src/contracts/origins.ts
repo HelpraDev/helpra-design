@@ -8,9 +8,19 @@ export function isPrivateHost(hostname: string): boolean {
   /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname);
 }
 
+function isExternalHostname(hostname: string): boolean {
+ const labels = hostname.split('.');
+ return hostname.length <= 253 && labels.length > 1 && !/\.(?:localhost|local)$/.test(hostname)
+  && !/^\d+$/.test(labels.at(-1) ?? '')
+  && labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+}
+
 export function validateOrigin(origin: string, mode: ServiceMode, allowPrivateHttp = false): void {
  let url: URL;
  try { url = new URL(origin); } catch { throw new DesignError('invalid_input', 'Invalid service origin'); }
+ if (mode === 'external' && (!isExternalHostname(url.hostname) || url.port === '0')) {
+  throw new DesignError('invalid_input', 'External origins require DNS hostnames and valid public ports');
+ }
  const permitted = mode === 'local'
   ? url.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
   : url.protocol === 'https:' || mode === 'remote' && allowPrivateHttp && url.protocol === 'http:' && isPrivateHost(url.hostname);
@@ -21,5 +31,9 @@ export function validateOrigin(origin: string, mode: ServiceMode, allowPrivateHt
 
 export function validateOrigins(origins: { controlOrigin: string; previewOrigin: string }, mode: ServiceMode, allowPrivateHttp = false): void {
  for (const origin of [origins.controlOrigin, origins.previewOrigin]) validateOrigin(origin, mode, allowPrivateHttp);
- if (origins.controlOrigin === origins.previewOrigin || mode === 'remote' && new URL(origins.controlOrigin).hostname === new URL(origins.previewOrigin).hostname) throw new DesignError('invalid_input', 'Preview must use a separate origin');
+ const separateHosts = mode === 'remote' || mode === 'external';
+ if (origins.controlOrigin === origins.previewOrigin ||
+     separateHosts && new URL(origins.controlOrigin).hostname === new URL(origins.previewOrigin).hostname) {
+  throw new DesignError('invalid_input', 'Preview must use a separate origin');
+ }
 }

@@ -1,0 +1,84 @@
+.git-profile-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.git-profile-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+}
+
+.git-profile-row:first-child { padding-top: 0; }
+.git-profile-copy { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.git-profile-copy strong { font-weight: var(--font-weight-action); }
+.git-profile-copy small.account-error { color: var(--text-error-card); }
+.git-profile-actions, .git-profile-status { display: flex; align-items: center; gap: var(--space-1); }
+.git-profile-status { gap: var(--space-2); }
+.git-profile-status > span { display: inline-flex; }
+.git-verified { color: var(--hw-green); }
+.git-profiles > :is(.account-muted, .account-error):not(:first-child) { margin-top: var(--space-2); }
+
+.smtp-settings { margin-top: calc(var(--space-6) + var(--space-5)); }
+.smtp-heading, .smtp-status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.smtp-status { flex-wrap: wrap; margin-top: var(--space-5); min-height: 25px; }
+.smtp-tls { flex: none; width: auto; max-width: 100%; }
+.smtp-tls .helpra-select__control { min-height: 28px; padding-block: 0; background: var(--input); }
+
+.smtp-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px var(--space-4);
+  margin: 22px 0 0;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.smtp-fields .account-field, .account-git-slot .account-field { line-height: 16px; }
+.smtp-fields .account-field:last-child { grid-column: 1 / -1; }
+.smtp-fields input, .project-git-edit input { background: var(--input); padding-inline: 11px; }
+.smtp-fields input:disabled { background: var(--disabled-bg); opacity: 1; }
+.smtp-fields input::placeholder { opacity: 1; }
+.account-shell .smtp-note, .smtp-settings .account-error { margin-top: var(--space-4); }
+.smtp-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
+.smtp-actions .button { min-height: 40px; }
+
+.project-git { margin-bottom: var(--space-6); }
+.account-git-slot {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: var(--space-3);
+}
+.project-git-flat .helpra-select__control { padding-inline-start: 0; }
+.account-git-branch .helpra-select__control,
+.account-git-branch-input { min-height: 32px; padding-block: var(--space-1); padding-inline-start: var(--space-2); }
+.account-git-branch .helpra-select__control { background: var(--input); }
+.smtp-tls .helpra-select__control:not(:focus-visible),
+.account-git-branch .helpra-select__control:not(:focus-visible) { box-shadow: none; }
+.project-git-status { display: flex; gap: var(--space-1); align-items: center; margin-block-start: var(--space-2); min-height: 28px; }
+.project-git-status small { overflow-wrap: anywhere; }
+.project-git-status .account-icon.button { flex: none; }
+.project-git-edit { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; margin-block: var(--space-2); }
+.project-git-edit > label { flex: 1 1 210px; }
+.project-git-edit > .account-row-actions { max-width: 100%; flex-wrap: wrap; }
+.project-git-edit .button { min-height: 38px; }
+
+@media (max-width: 700px) {
+  .smtp-settings { margin-top: var(--space-6); }
+  .account-git-slot { gap: var(--space-2); }
+  .project-git-flat .helpra-select__control { font-size: var(--font-size-body); }
+}
+
+@media (max-width: 440px) {
+  .git-profile-row { gap: var(--space-2); }
+  .git-profile-actions { gap: 0; }
+  .git-profile-status { flex-wrap: wrap; justify-content: end; max-width: 88px; }
+  .smtp-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+.project-sync-summary { display: flex; flex-wrap: wrap; column-gap: var(--space-2); }
+.project-sync-summary code { overflow-wrap: anywhere; }
+.project-sync-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }

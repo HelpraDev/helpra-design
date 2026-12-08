@@ -1,16 +1,23 @@
+import { browserUuid } from '../shared/browser-uuid.js';
+import { Details, Button as UiButton } from "@helpra/ui/primitives";
 import { localized } from "./localizedCopy.js";
 import { useState, type FormEvent } from "react";
 import { DesignClient, errorMessage } from "./api.js";
 import {
-  contextSchema,
+  summaryContextSchema,
   projectComponentDirsResultSchema,
   type DesignSystemCatalogItem,
   type ProjectCanvasSummary,
   type WorkingCopy,
-} from "./models.js";
-import { Badge, Button, Dialog, Icon, Notice } from "./primitives.js";
+} from "./homeModels.js";
+import { Badge, Button, Dialog, DialogDismissButton, Icon, Notice } from "./primitives.js";
 import { useWorkbenchLanguage, type Language } from "./workbenchI18n.js";
 import { FolderPathField } from "./FolderPathField.js";
+import { CustomSelect } from "./CustomSelect.js";
+import type { ComponentDirectoryEntry, SharedPackageDirectory } from "../contracts/project-component-dirs.js";
+
+export type ComponentDirsResult = import('zod').infer<typeof projectComponentDirsResultSchema>;
+const directoryKey = (entry: ComponentDirectoryEntry) => typeof entry === "string" ? entry : entry.sourceId;
 
 const ruPlural = new Intl.PluralRules("ru");
 
@@ -34,6 +41,13 @@ export function formatCanvasStats(
   return `${pages} · ${boards}`;
 }
 
+export function formatProjectStats(language: Language, canvasCount: number, artboardCount: number): string {
+  if (language === "ru") {
+    return `${formatRuCount(canvasCount, "холст", "холста", "холстов")} · ${formatRuCount(artboardCount, "макет", "макета", "макетов")}`;
+  }
+  return `${canvasCount} ${canvasCount === 1 ? "canvas" : "canvases"} · ${artboardCount} ${artboardCount === 1 ? "artboard" : "artboards"}`;
+}
+
 export function AddComponentFolderDialog({
   client,
   copy,
@@ -43,23 +57,26 @@ export function AddComponentFolderDialog({
 }: {
   client: DesignClient;
   copy: WorkingCopy;
-  existingDirs: readonly string[];
-  onSaved: (nextDirs: string[]) => Promise<void>;
+  existingDirs: readonly ComponentDirectoryEntry[];
+  onSaved: (result: ComponentDirsResult) => Promise<void>;
   onClose: () => void;
 }) {
   const { t } = useWorkbenchLanguage();
   const [folder, setFolder] = useState("");
+  const [sourceId, setSourceId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const sharedOptions = copy.availableSharedPackages?.filter(source =>
+    !existingDirs.some(entry => typeof entry !== "string" && entry.sourceId === source.sourceId)) ?? [];
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const normalized = folder.trim().replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
-    if (!normalized) {
+    if (!sourceId && !normalized) {
       setError(localized("Укажите путь к папке."));
       return;
     }
-    if (existingDirs.some((item) => item.toLowerCase() === normalized.toLowerCase())) {
+    if (!sourceId && existingDirs.some(item => typeof item === "string" && item.toLowerCase() === normalized.toLowerCase())) {
       setError(localized("Эта папка уже добавлена."));
       return;
     }
@@ -69,20 +86,20 @@ export function AddComponentFolderDialog({
       const ctx = await client.operation(
         "design_get_context",
         { workingCopyId: copy.workingCopyId, detail: "summary" },
-        contextSchema,
+        summaryContextSchema,
       );
       const result = await client.operation(
         "design_manage_project_component_dirs",
         {
           workingCopyId: copy.workingCopyId,
           expectedRevision: ctx.contentRevision,
-          operationId: `cdir-add-${crypto.randomUUID()}`,
+          operationId: `cdir-add-${browserUuid()}`,
           action: "add",
-          relativePath: normalized,
+          ...(sourceId ? { sourceId } : { relativePath: normalized }),
         },
         projectComponentDirsResultSchema,
       );
-      await onSaved(result.componentDirs);
+      await onSaved(result);
       onClose();
     } catch (reason) {
       setError(errorMessage(reason));
@@ -94,15 +111,20 @@ export function AddComponentFolderDialog({
   return (
     <Dialog title={t("addComponentFolderTitle")} onClose={onClose} closeDisabled={busy}>
       <form className="dialog-body" onSubmit={(event) => void submit(event)}>
-        <FolderPathField client={client} label={t("componentFolderPathLabel")} autoFocus required
+        {sharedOptions.length > 0 && <CustomSelect aria-label={t("componentFolderSource")} value={sourceId}
+          onChange={setSourceId} disabled={busy} options={[
+            { value: "", label: t("localComponentFolder") },
+            ...sharedOptions.map(source => ({ value: source.sourceId, label: source.packageName, description: source.sourceId })),
+          ]} />}
+        {!sourceId && <FolderPathField client={client} label={t("componentFolderPathLabel")} autoFocus required
           workingCopyId={copy.workingCopyId} value={folder} onChange={setFolder} onError={setError} disabled={busy}
-          placeholder={t("componentFolderPlaceholder")} />
+          placeholder={t("componentFolderPlaceholder")} />}
         {error && <Notice error>{error}</Notice>}
         <footer>
-          <Button onClick={onClose} disabled={busy}>
+          <DialogDismissButton disabled={busy}>
             {t("cancel")}
-          </Button>
-          <Button type="submit" variant="primary" disabled={busy || !folder.trim()}>
+          </DialogDismissButton>
+          <Button type="submit" variant="primary" disabled={busy || (!sourceId && !folder.trim())}>
             {t("save")}
           </Button>
         </footer>
@@ -117,6 +139,7 @@ export function HomeProjectDetails({
   systemId,
   linkedSystem,
   componentDirs,
+  sharedPackageDirs,
   canSetDs,
   canManageDirs,
   canDeleteCanvas,
@@ -134,7 +157,8 @@ export function HomeProjectDetails({
   title: string;
   systemId: string;
   linkedSystem: DesignSystemCatalogItem | undefined;
-  componentDirs: readonly string[];
+  componentDirs: readonly ComponentDirectoryEntry[];
+  sharedPackageDirs: readonly SharedPackageDirectory[];
   canSetDs: boolean;
   canManageDirs: boolean;
   canDeleteCanvas: boolean;
@@ -143,7 +167,7 @@ export function HomeProjectDetails({
   onChangeProjectDs: (copy: WorkingCopy) => void;
   onOpenDesignSystem: (system: DesignSystemCatalogItem) => void;
   onAddComponentDir: (copy: WorkingCopy) => void;
-  onRemoveComponentDir: (copy: WorkingCopy, dirPath: string) => void;
+  onRemoveComponentDir: (copy: WorkingCopy, entry: ComponentDirectoryEntry) => void;
   onOpenCanvas: (copy: WorkingCopy, canvasId: string) => void;
   onOpenProject: (copy: WorkingCopy) => void;
   onDeleteCanvas: (copy: WorkingCopy, canvas: ProjectCanvasSummary) => void;
@@ -157,19 +181,24 @@ export function HomeProjectDetails({
     : !hasAvailableSystem
       ? t("dsUnavailableInCatalog")
       : systemId;
+  const systemContent = <>
+    <span className="project-linked-system-icon" aria-hidden="true">◈</span>
+    <span className="project-linked-system-copy">
+      <strong>{dsTitle}</strong>
+      <small>{dsSubtitle}</small>
+    </span>
+  </>;
 
   return (
     <div className="project-expanded-body">
       <section className="project-section" data-project-section="design-system">
         <h3 className="project-section-title">{t("designSystem")}</h3>
-        <div className={`project-linked-system ${hasAvailableSystem ? "has-system" : ""}`}>
-          <span className="project-linked-system-icon" aria-hidden="true">
-            ◈
-          </span>
-          <div className="project-linked-system-copy">
-            <strong>{dsTitle}</strong>
-            <small>{dsSubtitle}</small>
-          </div>
+        <div className={`project-linked-system ${hasAvailableSystem ? "has-system" : ""}`} data-linked-system-id={linkedSystem?.systemId}>
+          {linkedSystem?.available
+            ? <UiButton variant="ghost" size="sm" className="project-linked-system-main" onClick={() => onOpenDesignSystem(linkedSystem)}>
+                {systemContent}
+              </UiButton>
+            : <div className="project-linked-system-main">{systemContent}</div>}
           <div className="project-linked-system-actions">
             {canSetDs && (
               <Button
@@ -180,15 +209,6 @@ export function HomeProjectDetails({
                 {systemId ? t("change") : t("connect")}
               </Button>
             )}
-            {linkedSystem?.available && (
-              <Button
-                variant="default"
-                className="home-btn-sm home-ds-open-btn"
-                onClick={() => onOpenDesignSystem(linkedSystem)}
-              >
-                {t("open")}
-              </Button>
-            )}
           </div>
         </div>
       </section>
@@ -197,23 +217,37 @@ export function HomeProjectDetails({
         <h3 className="project-section-title">{t("componentsSection")}</h3>
         {componentDirs.length > 0 && (
           <ul className="project-component-list" aria-label={t("componentsSection")}>
-            {componentDirs.map((dirPath) => {
-              const key = `${copy.workingCopyId}:${dirPath}`;
+            {componentDirs.map(entry => {
+              const dirKey = directoryKey(entry);
+              const key = `${copy.workingCopyId}:${dirKey}`;
+              const shared = typeof entry === "string" ? undefined : sharedPackageDirs.find(dir => dir.sourceId === entry.sourceId);
+              const label = shared?.label ?? dirKey;
               return (
-                <li key={dirPath} className="project-component-row" data-component-dir={dirPath}>
+                <li key={typeof entry === "string" ? entry : "shared:" + dirKey} className="project-component-row" data-component-dir={dirKey}>
                   <span className="canvas-mini-icon" aria-hidden="true">
                     <Icon name="folder" size={15} />
                   </span>
-                  <span className="project-component-path">{dirPath}</span>
+                  {shared?.available ? (
+                    <Details className="project-component-path project-shared-package" summary={<><span>{label}</span> <small>{shared.version} · {shared.sourceId}</small></>}>
+                      <ul className="project-shared-exports">
+                        {shared.components.map(node => <li key={node.id}>{node.name}</li>)}
+                      </ul>
+                      {shared.tokens.length > 0 && <Details summary={t("tokens")}><ul>
+                        {shared.tokens.map(node => <li key={node.id}>{node.name}</li>)}
+                      </ul></Details>}
+                    </Details>
+                  ) : (
+                    <span className="project-component-path">{label}{typeof entry !== "string" && ` · ${t("sharedPackageUnavailable")}`}</span>
+                  )}
                   {canManageDirs && (
                     <Button
                       variant="ghost"
                       icon="close"
                       className="project-row-tool project-tool-delete"
-                      aria-label={`${t("removeComponentFolder")}: ${dirPath}`}
+                      aria-label={`${t("removeComponentFolder")}: ${label}`}
                       data-tooltip={t("removeComponentFolder")}
                       disabled={dirBusyKey === key}
-                      onClick={() => onRemoveComponentDir(copy, dirPath)}
+                      onClick={() => onRemoveComponentDir(copy, entry)}
                     />
                   )}
                 </li>
@@ -246,7 +280,7 @@ export function HomeProjectDetails({
                 data-working-copy-id={copy.workingCopyId}
                 data-home-canvas-id={canvas.id}
               >
-                <button
+                <UiButton variant="ghost" size="sm"
                   type="button"
                   className="project-canvas-main"
                   aria-label={`${t("openCanvasAria")} «${canvas.name}»`}
@@ -266,9 +300,8 @@ export function HomeProjectDetails({
                       {canvas.pendingApprovalCount} {t("pendingApprovalBadge")}
                     </Badge>
                   )}
-                  <span className="project-canvas-open">{t("open")}</span>
-                </button>
-                {canDeleteCanvas && canvases.length > 1 && (
+                </UiButton>
+                {canDeleteCanvas && (
                   <Button
                     variant="ghost"
                     icon="trash"

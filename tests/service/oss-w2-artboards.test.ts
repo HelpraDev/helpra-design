@@ -40,8 +40,8 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-async function operation<N extends OperationName>(name: N, input: OperationInput<N>) {
-  const result = await service.operations.execute(name, input, agent);
+async function operation<N extends OperationName>(name: N, input: OperationInput<N>, actor: typeof agent | typeof human = agent) {
+  const result = await service.operations.execute(name, input, actor);
   if (!result.ok) throw new Error(JSON.stringify(result.error));
   return result.data;
 }
@@ -94,6 +94,21 @@ test('HTTP creates a clean sketch, patches appearance and forks a cross-page HTM
   expect(conflict).toMatchObject({ ok: false, error: { code: 'source_conflict' } });
 });
 
+test.each([human, agent])('artboard creation as $kind defaults to 17px and persists explicit 0px', async actor => {
+  const cases = [{ appearance: {}, expected: 17 }, { appearance: { borderRadius: 0 }, expected: 0 }] as const;
+  for (const { appearance, expected } of cases) {
+    const created = await operation('design_create_artboard', {
+      workingCopyId, expectedRevision: revision, operationId: `create-radius-${expected}`, pageId: 'page-landing',
+      ...appearance,
+    }, actor);
+    revision = created.contentRevision;
+    const { topology } = await operation('design_get_context', { workingCopyId, detail: 'topology' });
+    const entry = topology?.artboards.find(({ value }) => value.id === created.artboardId);
+    if (!entry) throw new Error('Created artboard is missing from topology');
+    expect((await parseFile(root, entry.path, artboardSchema)).borderRadius).toBe(expected);
+  }
+});
+
 test('MCP full HTML clone forks the document and exposes preferred references and component directories', async () => {
   await mkdir(path.join(root, 'packages/ui/src/components'), { recursive: true });
   await writeFile(path.join(root, 'packages/ui/src/components/Button.tsx'), 'export function SharedButton() { return null }');
@@ -137,7 +152,7 @@ test('MCP full HTML clone forks the document and exposes preferred references an
     expect(brief.referenceScreens[0]?.codeExcerpt).toContain('<');
     expect(brief.guardrails[0]).toContain('referenceScreens');
     expect(brief.sampleScreens.some(board => board.artboardId === 'artboard-landing-desktop')).toBe(false);
-    expect(brief.projectComponentDirs[0]?.components[0]?.exports).toEqual(['SharedButton']);
+    expect(brief.projectComponentDirs.find(dir => dir.kind === 'project_relative')?.components[0]?.exports).toEqual(['SharedButton']);
     const context = await operation('design_get_context', { workingCopyId, detail: 'topology' });
     const fork = context.topology?.artboards.find(({ value }) => value.name === 'landing desktop copy')?.value;
     if (!fork) throw new Error('copy missing');
@@ -180,6 +195,49 @@ test('cross-page full duplication keeps unquoted local src and href dependencies
   expect(cloned).toContain('src=../cover.svg?size=wide');
   expect(cloned).toContain('alt="Exemplo href=label #1"');
   expect(await readFile(path.join(root, 'src/landing.html'), 'utf8')).toBe(source);
+});
+
+test('nearby duplication keeps the React scenario and its shared component imports on the same page', async () => {
+  const sourcePath = 'src/client.tsx';
+  const original = await readFile(path.join(root, sourcePath), 'utf8');
+  const input = {
+    workingCopyId, operationId: 'duplicate-app-error', expectedRevision: revision,
+    sourceArtboardId: 'artboard-app-error', cloneContent: 'full',
+    placement: { mode: 'relative', relativeToArtboardId: 'artboard-app-error', position: 'right', align: 'start', avoidOverlap: true },
+  } as const;
+  const result = await service.operations.execute('design_duplicate_artboard', input, human);
+  if (!result.ok) throw new Error(JSON.stringify(result.error));
+  const duplicate = result.data;
+  expect(duplicate.artboardPatch).toMatchObject({ artboardId: duplicate.artboardId, pageId: 'page-app' });
+  expect(await service.operations.execute('design_duplicate_artboard', input, human)).toEqual(result);
+  const context = await operation('design_get_context', { workingCopyId, detail: 'topology' });
+  const copy = context.topology?.artboards.find(({ value }) => value.id === duplicate.artboardId)?.value;
+  expect(copy).toMatchObject({
+    name: 'app error copy', pageId: 'page-app',
+    scenario: { id: 'error', fixturePath: 'fixtures/error.json' },
+    entrypoint: { kind: 'html', path: `src/screens/${duplicate.artboardId}.html` },
+  });
+  expect(await readFile(path.join(root, `src/${duplicate.artboardId}.tsx`), 'utf8')).toBe(original);
+  expect(await readFile(path.join(root, sourcePath), 'utf8')).toBe(original);
+});
+
+test('local full duplicate uses the canvas transaction and preserves exact overlapping coordinates', async () => {
+  const position = { x: 0, y: 0 };
+  const input = {
+    workingCopyId, operationId: 'place-desktop-copy', expectedRevision: revision,
+    sourceArtboardId: 'artboard-landing-desktop', targetCanvasId: 'canvas-app', targetPageId: 'page-app',
+    cloneContent: 'full', position,
+  } as const;
+  const result = await service.operations.execute('design_duplicate_artboard', input, human);
+  if (!result.ok) throw new Error(JSON.stringify(result.error));
+  const { artboardId, artboardPatch } = result.data;
+  expect(artboardPatch).toMatchObject({
+    artboardId, pageId: 'page-app',
+    artboard: { id: artboardId, pageId: 'page-app', position },
+  });
+  if (!artboardPatch) throw new Error('Expected the incremental canvas receipt');
+  expect(await parseFile(root, artboardPatch.path, artboardSchema)).toMatchObject({ position });
+  expect(await service.operations.execute('design_duplicate_artboard', input, human)).toEqual(result);
 });
 
 test('cross-page full duplication rebases decoded HTML entities and escapes the new attribute', async () => {
@@ -262,6 +320,14 @@ test('local MCP cannot clone a design system to a host path or repoint the regis
     expect((await service.workspace.listDesignSystems())[0]?.rootPath).toBe(original);
     const ownerUpdate = await service.operations.execute(update, { systemId: system.data.systemId, rootPath: replacement }, human);
     expect(ownerUpdate).toMatchObject({ ok: true, data: { rootPath: replacement } });
+    const systemId = system.data.systemId;
+    const expectedName = (await service.workspace.listDesignSystems()).find(item => item.systemId === systemId)?.name;
+    expect(expectedName).toBeTruthy();
+    const revisions = await Promise.all(['New project system name', 'Conflicting rename'].map(name =>
+      service.operations.execute(update, { systemId, name, expectedName }, human),
+    ));
+    expect(revisions[0]).toMatchObject({ ok: true, data: { name: 'New project system name', rootPath: replacement } });
+    expect(revisions[1]).toMatchObject({ ok: false, error: { code: 'source_conflict' } });
   } finally {
     await client.close();
     await mcp.close();

@@ -30,7 +30,7 @@ describe('host-private prepared-source cutover', () => {
   f = await serverFixture();
   for (const root of Object.values(f.roots)) {
    const loaded = await loadProject(root);
-   await ensureRevisionSnapshot(root, await scanRevision(root, loaded.manifest, f.gitCommit));
+   await ensureRevisionSnapshot(root, await scanRevision(root, loaded.manifest, f.gitCommit), { provenance: 'rollback' });
   }
   const prepared = await prepareCutoverPublication(f.storeRoot, f.gitCommit, binding);
   proof = prepared.proof; proofFile = path.join(f.directory, 'private-proof.json');
@@ -110,7 +110,7 @@ describe('host-private prepared-source cutover', () => {
   const root = f.roots.works, filename = path.join(root, 'src/landing.html'), original = await readFile(filename);
   await writeFile(filename, Buffer.concat([original, Buffer.from('\n')]));
   const loaded = await loadProject(root), revision = await scanRevision(root, loaded.manifest);
-  await ensureRevisionSnapshot(root, revision); await writeFile(filename, original);
+  await ensureRevisionSnapshot(root, revision, { provenance: 'rollback' }); await writeFile(filename, original);
   const late = ['.system/review/late.json', '.system/local/late.json', 'exports/late.svg'];
   for (const relative of late) { await mkdir(path.dirname(path.join(root, relative)), { recursive: true }); await writeFile(path.join(root, relative), 'owned late evidence'); }
   try {

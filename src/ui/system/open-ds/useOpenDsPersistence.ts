@@ -5,12 +5,11 @@ import {
   dsTokenNameSchema,
   formatCssFontFamilyStack,
   parseCssFontFamilyStack,
-} from "../../../contracts/design-system-tokens.js";
-import { errorMessage, type DesignClient } from "../../api.js";
-import {
   setDesignSystemTokensOutputSchema,
   type DesignSystemTokenPatch,
-} from "../../models.js";
+} from "../../../contracts/design-system-tokens.js";
+import { helpraFocus } from "../../../contracts/helpra-focus.js";
+import { errorMessage, type DesignClient } from "../../api.js";
 import type { OpenDsTokenState } from "./openDsCatalogData.js";
 
 export type OpenDsEdit = Extract<DesignSystemTokenPatch, { kind: "color" | "fontFamily" | "spacing" | "radius" | "fontSize" | "fontWeight" | "lineHeight" | "transition" }>;
@@ -107,7 +106,9 @@ export function buildScopedTokenCss(instanceId: string, tokens: OpenDsTokenState
         : [nested];
     const lines = Object.entries(tokens.colors).flatMap(([name, palette]) => {
       const value = palette[id] ?? (!light && !dark ? palette.dark : undefined);
-      return dsTokenNameSchema.safeParse(name).success && dsHexColorSchema.safeParse(value).success
+      const canonicalFieldFocus = name === "field-focus-ring"
+        && (value === helpraFocus.light.field || value === helpraFocus.dark.field);
+      return dsTokenNameSchema.safeParse(name).success && (canonicalFieldFocus || dsHexColorSchema.safeParse(value).success)
         ? [`  --${name}: ${value};`]
         : [];
     });

@@ -1,0 +1,107 @@
+.fullscreen-play-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  grid-template-rows: 48px minmax(0, 1fr);
+  background: var(--bg);
+  color: var(--ink);
+}
+.fullscreen-play-overlay[open] {
+  display: grid;
+}
+
+.fullscreen-play-overlay::backdrop {
+  background: transparent;
+}
+
+.fullscreen-play-bar {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  background: var(--bg);
+}
+@media (forced-colors: active) {
+  .fullscreen-play-bar button:focus-visible {
+    outline: 1px solid Highlight;
+    box-shadow: none;
+  }
+}
+
+.fullscreen-play-bar > :last-child { justify-self: end; }
+.fullscreen-play-back-chevron { rotate: 180deg; }
+.fullscreen-play-heading { min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
+.fullscreen-play-heading > small { flex: none; white-space: nowrap; }
+.fullscreen-play-meta > button { flex: none; }
+.fullscreen-play-status { max-width: min(24vw, 160px); min-width: 0; }
+.fullscreen-play-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+@media (max-width: 520px) {
+  .fullscreen-play-bar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; padding-inline: 8px; }
+  .fullscreen-play-meta { gap: 4px; }
+  .fullscreen-play-back-label { display: none; }
+}
+
+.fullscreen-play-stage {
+  position: relative;
+  overflow: clip;
+}
+
+.fullscreen-play-loading { display: block; margin: 16px; text-align: center; }
+
+.fullscreen-play-focus-boundary {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.fullscreen-play-diagnostic {
+  position: absolute;
+  inset: auto 16px 16px;
+  width: fit-content;
+  max-width: min(420px, calc(100% - 32px));
+  margin-inline: auto;
+}
+
+.fullscreen-play-frame {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
+/* Keep the staged document visible to image decoders while withholding its entire surface. */
+.fullscreen-play-frame[inert] { opacity: 0; }
+
+.fullscreen-play-paper {
+  position: relative;
+  overflow: clip;
+  border: 0;
+  box-shadow: var(--shadow-lift);
+}
+.fullscreen-play-paper .preview-host {
+  /* Rasterize the live surface at the display transform while the iframe's
+     layout zoom preserves its declared viewport and media queries. Keep
+     the same transform layer when resizing between 100% and fitted sizes. */
+  transform: scale(var(--fullscreen-preview-scale));
+  transform-origin: top left;
+  will-change: transform;
+}
+.fullscreen-play-paper .preview-host iframe {
+  width: var(--fullscreen-preview-width);
+  height: var(--fullscreen-preview-height);
+  zoom: var(--fullscreen-preview-zoom);
+}

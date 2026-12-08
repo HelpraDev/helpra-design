@@ -1,8 +1,10 @@
+import { Details, Button as UiButton } from "@helpra/ui/primitives";
 import { localized } from "./localizedCopy.js";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { coverageSchema, diagnosticSchema } from "../contracts/common.js";
 import { DesignClient, errorMessage } from "./api.js";
+import { commentEvidenceWarning } from "./commentEvidenceCopy.js";
 import { shortRevision } from "./models.js";
 import { validationReportSchema } from "./validationModel.js";
 import { validationStatusPresentation } from "./validation.constants.js";
@@ -170,8 +172,7 @@ export function CommentEvidence({
               </strong>
             </span>
           </div>
-          <details>
-            <summary>{localized("Использования и покрытие")}</summary>
+          <Details summary={localized("Использования и покрытие")}>
             {Object.entries(evidence.validation.usageCoverage).map(
               ([kind, ids]) => (
                 <div key={kind}>
@@ -180,7 +181,7 @@ export function CommentEvidence({
                 </div>
               ),
             )}
-          </details>
+          </Details>
         </>
       )}
       {evidence && (
@@ -195,7 +196,7 @@ export function CommentEvidence({
           </div>
           <div className="source-diff-list">
             {evidence.diff.map((entry) => (
-              <button
+              <UiButton variant="ghost" size="sm"
                 key={entry.path}
                 disabled={busy}
                 onClick={() => void load(undefined, entry.path)}
@@ -208,7 +209,7 @@ export function CommentEvidence({
                       ? localized("Удалён")
                       : localized("Изменён")}
                 </Badge>
-              </button>
+              </UiButton>
             ))}
             {evidence.diffStatus === "available" && !evidence.diff.length && (
               <p className="muted">
@@ -223,7 +224,7 @@ export function CommentEvidence({
               {localized("Ещё изменённые файлы")}</Button>
           )}
           {evidence.warnings.map((item, index) => (
-            <Notice key={index}>{item.message}</Notice>
+            <Notice key={index}>{commentEvidenceWarning(item.code)}</Notice>
           ))}
         </>
       )}

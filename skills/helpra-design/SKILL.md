@@ -1,23 +1,87 @@
 ---
 name: helpra-design
-description: Inspect Helpra designs and comments, author screens from live product donors, and hand approved designs to Linear.
+description: Create and review Helpra Design mockups through MCP.
 ---
 
 # Helpra Design
 
-Discover the tools available to your connection and their schemas. Use the served guide identity. A separate publisher credential exposes `design_publish_changes` and `design_get_publication_status` with no source or comment writes.
+Use MCP for all project reads and writes.
+Discover the tools available to your connection and their schemas.
+A separate publisher credential exposes `design_publish_changes`
+and `design_get_publication_status` with no source or comment writes.
 
-1. Call `design_list_projects({})`. Select the authoritative project and its `workingCopyId`. Check publication freshness.
-2. Before authoring any mockup, read `design_get_guide({view:"section",section:"designing-screens"})`. Follow it to select a revision and request a compact `design_get_project_brief` at that revision.
-3. Find a donor with `design_query_graph({workingCopyId,contentRevision,kind:"artboard",query:"screen name"})`. Keep the same `contentRevision` for subsequent reads and captures. MCP defaults to three rows. Use a native artboard ID from a sample or graph node.
-4. Call `design_get_context({workingCopyId,contentRevision,detail:"implementation",artboardId})` for the selected source and asset references. For exact bytes, use `detail:"files",read:"chunk",paths:[path]` with the same IDs. Follow cursors with identical selectors. Decode base64 chunks individually and reconstruct by offset. Explicit `read:"full"` returns a whole file.
-5. Call `design_screenshot_artboard({workingCopyId,artboardId,contentRevision})` for an inline PNG. Inspect a known node or instance with its render ID. Match viewport, theme, fonts, content and state. Static evidence and captures leave interaction and dynamic dependencies unverified.
-6. Before designing, study 2–4 live screens across different canvases and pages, compare their screenshots and read the system tokens, native components and rules. Reuse the closest shell. Render and visually verify one pilot before building a batch.
+## Start with the project brief
 
-`design_get_guide({view:"index"})` lists sections. Use `view:"section"` for one member. `view:"full"` or `helpra-design://guides/helpra-design` returns the complete guide.
+Find the copy with `design_list_projects`, then call `design_get_project_brief`.
 
-For authorized local edits, follow the relevant section and actual system rules. Shared edits require `helpra-design-system`, usage checks and optimistic hashes. Find matching markup with `design_find_elements({workingCopyId,contentRevision,selector,text})`. Follow cursors with the same filters and check coverage. Keep comment target separate from change scope. The human resolves discussions. Follow [comments and anchors](references/comments-and-anchors.md) for local commits and Linear handoff after approval.
+- Follow the system's `SKILL.md` when present. Read `skillMarkdown` or
+  follow `skillRead` / `read` and `nextCursor` to the end.
+- Review rules, tokens, references, and `componentDirs`.
+- Pin `contentRevision`. Match references by canvas or page.
+- Follow [screen design](references/designing-screens.md).
 
-MCP sets directly edited or newly created artboards to `in_progress`. Shared component, shell and CSS edits alone preserve existing approvals. After verifying the result, explicitly call `design_set_artboard_approval` with `status:"pending_approval"` for the artboards ready for review. Use the same explicit step to submit an artboard affected only by a shared edit.
+## Find a donor
 
-For authorized publishing, read the `mcp-workflow` section. Queue the exact commit with current publication identity. Poll `design_get_publication_status({operationId})` across reconnects. The receipt is historical and current publication can be unknown during restart. A guide-only update can preserve catalog content revisions.
+`design_query_graph({workingCopyId,contentRevision,kind:"artboard",query:"screen name"})`
+
+- Use `query` or `nodeId`. Reuse selectors and revision across cursors.
+- Read source refs via `design_get_context` with a native
+  `artboardId` and `detail: "implementation"`.
+- For bytes use `detail: "files"`, `read: "chunk"`,
+  and one path in `paths`.
+- Compare donor PNGs via `design_screenshot_artboard`.
+- Inspect a sibling page before creating a mockup.
+
+## Create or edit mockups
+
+Reuse `componentDirs` and available `@helpra/ui` components.
+
+- Preserve tokens, layouts, and control states.
+- Check `design_find_usages` and `design_find_elements`.
+- Create from a donor with `design_create_artboard`.
+- Use `design_apply_changes` with revision and file hashes.
+- Mark examples with `design_set_artboard_reference` using
+  `isReference: true` and a `referenceNote`.
+
+Always send every new, edited, or otherwise affected mockup to the review queue.
+Set `pending_approval` via MCP after verification.
+
+## Derive a system from a live product
+
+Follow [the extraction workflow](references/extract-design-system.md).
+Use `extract-taste` if installed.
+In MCP, read `extract-design-system`.
+
+## Verify and submit for review
+
+Pin the final revision.
+
+1. Run `design_validate` for affected artboards. Require zero errors.
+2. Use `design_get_system` to select declared theme IDs by `colorScheme`.
+   Cover light and dark where declared. With no scheme metadata,
+   use the declared token layer IDs for the relevant themes.
+3. Pass each ID as `theme` to `design_render` and
+   `design_screenshot_artboard`. Inspect states and widths. Report gaps.
+4. Call `design_set_artboard_approval` with `status: "pending_approval"`
+   and `expectedRevision` for every affected artboard.
+   Include all new artboards and artboards affected by shared edits.
+
+The reviewer approves.
+
+## Close the loop on comments
+
+Read the thread with `design_list_comments`.
+Check the anchor with `design_screenshot_comment`.
+Inspect other instances across the project.
+
+1. Reply with `design_reply_comment` and the current `expectedThreadVersion`.
+   Summarize changes, evidence, or blockers.
+2. After posting the reply, run `design_validate` with `visual: true`
+   on the final revision and thread scope. Keep its ID and capture IDs.
+3. For verified fixes, call `design_mark_addressed` with the reply's
+   thread version as `expectedThreadVersion`, final `contentRevision`,
+   fresh `validationId`, recorded `captureIds`, and a summary.
+
+For new replies, refresh the thread version and validate again.
+Keep blocked threads open. The reviewer resolves them.
+Read [comment anchors](references/comments-and-anchors.md).

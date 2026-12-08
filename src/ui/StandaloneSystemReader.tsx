@@ -1,38 +1,59 @@
+import { Button as UiButton } from "@helpra/ui/primitives";
+import { registerLocalizedCopy } from "./localizedCopy.js";
+import { localizedCopySystem } from "./localizedCopySystem.js";
+registerLocalizedCopy(localizedCopySystem);
 import { publicSandbox } from "./publicSandbox.js";
-import { SandboxGitHub, SandboxPreferences } from "./SandboxHeaderControls.js";
+import { HeaderGitHubLink, HeaderPreferences } from "./HeaderControls.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DesignClient } from "./api.js";
 import type { DesignSystemCatalogItem } from "./models.js";
 import type { SystemBrowserSource } from "./system/systemBrowser.types.js";
 import type { StandaloneSystemSupplemental } from "./system/useSystemBrowser.js";
+import { DESIGN_SYSTEM_SKILL_PATH } from '../contracts/design-system-skill.js';
+import { SKILL_TOPIC } from './system/open-ds/openDsLinks.js';
+import type { ReaderDocument } from '../contracts/system-reader.js';
+import { Brand } from './Brand.js';
 import { record, text } from "./system/systemTokens.js";
 import {
   OPEN_DS_TOPICS,
   resolveOpenDsTokenState,
 } from "./system/open-ds/openDsCatalogData.js";
-import { OpenDsIcon, OpenDsSymbols } from "./system/open-ds/OpenDsIcons.js";
+import { OpenDsSymbols } from "./system/open-ds/OpenDsIcons.js";
 import { OpenDsSections } from "./system/open-ds/OpenDsSections.js";
 import { useOpenDsPersistence } from "./system/open-ds/useOpenDsPersistence.js";
 import { SlidingNavigation } from "./system/open-ds/SlidingNavigation.js";
-import { OverviewDocsRail, OverviewDocuments, overviewId, useOverviewDocuments } from "./system/open-ds/OverviewDocuments.js";
+import { OverviewDocsRail, OverviewDocument, OverviewDocuments, overviewId, useOverviewDocuments, useOverviewLinks } from "./system/open-ds/OverviewDocuments.js";
+import { useScrollFade } from "./useScrollFade.js";
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
-
-import markUrl from "./assets/helpra-mark.svg?inline";
+import { Button, Icon } from "./primitives.js";
+import { Toast } from "./Toaster.js";
+import { overlayMotion } from "./motion.js";
+import { useExitPresence } from "./useExitPresence.js";
+import { useStartupReady } from "./StartupSplash.js";
+import { GitInitialPublish } from "./GitInitialPublish.js";
 
 export function StandaloneSystemReader({
   client,
   systemId,
   systems = [],
+  allowGit,
   source,
   supplemental,
+  documents,
+  onRefreshReader,
+  onRequestSystems,
   onSelectSystem,
   onBack,
 }: {
   client: DesignClient;
   systemId: string;
   systems?: DesignSystemCatalogItem[];
+  allowGit: boolean;
   source: SystemBrowserSource;
   supplemental: StandaloneSystemSupplemental;
+  documents?: ReaderDocument[];
+  onRefreshReader?: () => void;
+  onRequestSystems?: () => void;
   onSelectSystem?: (system: DesignSystemCatalogItem) => void;
   onBack: () => void;
 }) {
@@ -42,9 +63,15 @@ export function StandaloneSystemReader({
   const menuRef = useRef<HTMLDivElement>(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuPresent = useExitPresence(menuOpen, overlayMotion.popup.exit);
   const [activeTopic, setActiveTopic] = useState(0);
   const [activeDocument, setActiveDocument] = useState(overviewId);
-  const [scrolled, setScrolled] = useState(false);
+  const [requestedDocument, setRequestedDocument] = useState<string>();
+  const documentScrollTarget = useRef<number | undefined>(undefined);
+  const [topicsOpen, setTopicsOpen] = useState(false);
+  const topicsTrigger = useRef<HTMLButtonElement>(null);
+  const topicsRail = useRef<HTMLElement>(null);
+  useScrollFade(feedRef, { resetKey: systemId });
 
   const manifest = record(source.catalog.manifest?.data);
   const metadata = record(source.catalog.tokens?.data);
@@ -84,7 +111,12 @@ export function StandaloneSystemReader({
     initialTokens,
   );
 
-  const { docs, error: overviewError } = useOverviewDocuments(client, systemId, persistence.contentRevision ?? source.contentRevision);
+  const { docs: inventoryDocs, error: overviewError, ready: overviewReady } = useOverviewDocuments(client, systemId,
+    documents ? source.contentRevision : persistence.contentRevision ?? source.contentRevision,
+    documents, activeDocument, requestedDocument, onRefreshReader);
+  const docs = useMemo(() => inventoryDocs.filter(doc => doc.docPath !== DESIGN_SYSTEM_SKILL_PATH), [inventoryDocs]);
+  const skill = inventoryDocs.find(doc => doc.docPath === DESIGN_SYSTEM_SKILL_PATH);
+  useStartupReady(overviewReady);
 
   useEffect(() => {
     const previous = document.title;
@@ -142,49 +174,116 @@ export function StandaloneSystemReader({
     };
   }, [menuOpen]);
 
-  const syncScrollSpy = useCallback(() => {
+  const anchors = useRef<{ sections: number[]; documents: { id: string; top: number }[] }>({ sections: [], documents: [] });
+  const measureScrollSpy = useCallback(() => {
     const feed = feedRef.current;
     if (!feed) return;
-    setScrolled(feed.scrollTop > 0);
-    const threshold = feed.getBoundingClientRect().top + 26;
+    if (documentScrollTarget.current !== undefined) {
+      if (Math.abs(documentScrollTarget.current - feed.scrollTop) > 2) return;
+      documentScrollTarget.current = undefined;
+    }
+    const threshold = feed.scrollTop + 26;
     const atBottom = feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 1;
     if (atBottom) {
       setActiveTopic(OPEN_DS_TOPICS.length - 1);
       return;
     }
-    let matchedIndex = 0;
-    for (let i = 0; i < OPEN_DS_TOPICS.length; i += 1) {
-      const topic = OPEN_DS_TOPICS[i];
-      const section = topic ? document.getElementById(topic.id) : null;
-      if (section && section.getBoundingClientRect().top <= threshold) {
-        matchedIndex = i;
-      }
-    }
+    const matchedIndex = Math.max(0, anchors.current.sections.findLastIndex(top => top <= threshold));
     setActiveTopic(matchedIndex);
     if (matchedIndex === 0) {
-      const target = [...feed.querySelectorAll('[data-overview-document]')]
-        .findLast(card => card.getBoundingClientRect().top <= threshold);
+      const target = anchors.current.documents.findLast(card => card.top <= threshold);
       setActiveDocument(target?.id ?? overviewId);
     }
   }, []);
 
-  useEffect(() => { syncScrollSpy(); }, [docs, syncScrollSpy]);
+  const scrollFrame = useRef(0);
+  const syncScrollSpy = useCallback(() => {
+    if (scrollFrame.current) return;
+    scrollFrame.current = requestAnimationFrame(() => { scrollFrame.current = 0; measureScrollSpy(); });
+  }, [measureScrollSpy]);
+  useEffect(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    const sections = OPEN_DS_TOPICS.map(({ id }) => document.getElementById(id));
+    const documents = [...feed.querySelectorAll<HTMLElement>('[data-overview-document]')];
+    const index = () => {
+      const origin = feed.getBoundingClientRect().top - feed.scrollTop;
+      anchors.current = {
+        sections: sections.map(section => section ? section.getBoundingClientRect().top - origin : Infinity),
+        documents: documents.map(card => ({ id: card.id, top: card.getBoundingClientRect().top - origin })),
+      };
+      syncScrollSpy();
+    };
+    const observer = new ResizeObserver(index);
+    observer.observe(feed);
+    for (const section of [...sections, ...documents]) if (section) observer.observe(section);
+    index();
+    return () => { observer.disconnect(); cancelAnimationFrame(scrollFrame.current); scrollFrame.current = 0; };
+  }, [docs, syncScrollSpy]);
 
-  const scrollToSection = useCallback((sectionId: string) => {
+  const closeTopics = useCallback(() => {
+    setTopicsOpen(false);
+    if (topicsTrigger.current?.offsetHeight) topicsTrigger.current.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    if (!topicsOpen) return;
+    topicsRail.current?.querySelector<HTMLElement>('[aria-current]')?.focus({ preventScroll: true });
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !topicsRail.current?.contains(event.target) && !topicsTrigger.current?.contains(event.target)) setTopicsOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && topicsTrigger.current?.offsetHeight) { event.preventDefault(); closeTopics(); }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); };
+  }, [topicsOpen, closeTopics]);
+
+  const scrollToSection = useCallback((sectionId: string, behavior?: ScrollBehavior) => {
     const feed = feedRef.current;
     const section = document.getElementById(sectionId);
     if (!feed || !section) return;
+    const top = Math.max(0, Math.min(feed.scrollHeight - feed.clientHeight,
+      feed.scrollTop + section.getBoundingClientRect().top - feed.getBoundingClientRect().top - 24));
+    if (sectionId === SKILL_TOPIC) setRequestedDocument(sectionId);
+    if (section.hasAttribute('data-overview-document')) {
+      setActiveTopic(0);
+      setActiveDocument(sectionId);
+      setRequestedDocument(sectionId);
+      documentScrollTarget.current = top;
+    } else documentScrollTarget.current = undefined;
     const reducedMotion =
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     feed.scrollTo({
-      top: Math.max(
-        0,
-        feed.scrollTop + section.getBoundingClientRect().top - feed.getBoundingClientRect().top - 24,
-      ),
-      behavior: reducedMotion ? "instant" : "smooth",
+      top,
+      behavior: behavior ?? (reducedMotion ? "instant" : "smooth"),
     });
   }, []);
+
+  const navigateSection = useCallback((sectionId: string) => {
+    const hash = `#${sectionId}`;
+    if (location.hash !== hash) history.pushState(history.state, "", hash);
+    scrollToSection(sectionId);
+  }, [scrollToSection]);
+  const links = useOverviewLinks(inventoryDocs, navigateSection);
+
+  useEffect(() => {
+    if (!overviewReady) return;
+    const followHash = () => {
+      const hash = location.hash;
+      const target = hash ? links.resolve(hash, DESIGN_SYSTEM_SKILL_PATH) : overviewId;
+      if (target) scrollToSection(target, "instant");
+    };
+    if (location.hash) followHash();
+    window.addEventListener("hashchange", followHash);
+    return () => window.removeEventListener("hashchange", followHash);
+  }, [links, overviewReady, scrollToSection]);
+
+  const resumeScrollSpy = () => {
+    documentScrollTarget.current = undefined;
+    syncScrollSpy();
+  };
 
   const copyValue = useCallback((value: string) => {
     void navigator.clipboard?.writeText(value).catch(() => undefined);
@@ -197,18 +296,18 @@ export function StandaloneSystemReader({
       data-save-state={persistence.saving ? "saving" : "idle"}
     >
       <style>{persistence.scopedCss}</style>
-      <header className="ds-shell-header">
-        <button
+      <header className="ds-shell-header" data-page-header="">
+        <UiButton variant="ghost" size="sm"
           type="button"
-          className="ds-shell-brand"
+          className="ds-shell-brand brand-link"
           aria-label={t("dsBackToHome")}
           onClick={onBack}
         >
-          <img src={markUrl} width="25" height="23" alt="Helpra" />
-        </button>
+          <Brand compact />
+        </UiButton>
 
         <div className="helpra-action-menu">
-          <button
+          <UiButton variant="ghost" size="sm"
             ref={triggerRef}
             type="button"
             id="system-trigger"
@@ -216,14 +315,14 @@ export function StandaloneSystemReader({
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             aria-controls="system-picker"
-            onClick={() => setMenuOpen((prev) => !prev)}
+            onClick={() => { if (!menuOpen) onRequestSystems?.(); setMenuOpen(!menuOpen); }}
           >
             <span className="ds-shell-system-title">{activeSystemName}</span>
-            <OpenDsIcon symbol="ds-icon-chevron-down" size={11} className="ds-shell-chevron" />
-          </button>
+            <Icon name="chevronDown" size={11} className="ds-icon ds-selector-chevron" />
+          </UiButton>
 
-          {menuOpen && (
-            <div id="system-picker" ref={menuRef} className="ds-system-picker">
+          {menuPresent && (
+            <div id="system-picker" ref={menuRef} className="ds-system-picker" hidden={!menuOpen} inert={!menuOpen}>
               <div
                 id="systems"
                 className="helpra-action-menu__popup helpra-action-menu__popup--start ds-menu-surface"
@@ -233,7 +332,7 @@ export function StandaloneSystemReader({
                 {availableSystems.map((item) => {
                   const selected = item.systemId === systemId;
                   return (
-                    <button
+                    <UiButton variant="ghost" size="sm"
                       key={item.systemId}
                       type="button"
                       role="menuitemradio"
@@ -252,47 +351,55 @@ export function StandaloneSystemReader({
                       <span className="helpra-action-menu__label">
                         <span className="ds-system-name">{item.name}</span>
                       </span>
-                    </button>
+                    </UiButton>
                   );
                 })}
               </div>
             </div>
           )}
         </div>
-        {publicSandbox && <><SandboxPreferences /><SandboxGitHub /></>}
+        {publicSandbox && <><HeaderPreferences /><HeaderGitHubLink /></>}
+        {!publicSandbox && (allowGit || client.identity?.mode === "local") &&
+          <GitInitialPublish client={client} kind="system" id={systemId} />}
       </header>
 
       <OpenDsSymbols />
 
-      {persistence.saveError ? (
-        <div className="ds-save-error" role="alert">
-          <span className="ds-save-error__text">{persistence.saveError}</span>
-          <button
-            type="button"
-            className="ds-save-error__close"
-            aria-label={t("close")}
-            onClick={persistence.dismissSaveError}
-          >
-            ×
-          </button>
+      <Toast open={Boolean(persistence.saveError)} tone="error" className="ds-save-error">
+        <span className="toast-message">{persistence.saveError}</span>
+        <div className="toast-actions">
+          <Button variant="ghost" icon="close" aria-label={t("close")} onClick={persistence.dismissSaveError} />
         </div>
-      ) : null}
+      </Toast>
 
-      <main className="ds-workspace">
-        <SlidingNavigation label={t("dsNavAria")}>
-          {OPEN_DS_TOPICS.map((topic, index) => (
-            <button
+      <main className="ds-workspace" tabIndex={-1} data-editor-route-focus="" data-topics-open={topicsOpen || undefined}>
+        <div className="ds-topics-bar">
+          <UiButton variant="ghost" size="sm" ref={topicsTrigger} type="button" aria-label={t('dsNavAria')} aria-controls="ds-nav"
+            aria-expanded={topicsOpen} onClick={() => setTopicsOpen(open => !open)}>
+            <span>{t(OPEN_DS_TOPICS[activeTopic]?.labelKey ?? 'dsTopicOverview')}</span>
+            <Icon name="chevronDown" size={12} className="ds-icon ds-selector-chevron" />
+          </UiButton>
+        </div>
+        <SlidingNavigation label={t("dsNavAria")} navRef={topicsRail}>
+          {OPEN_DS_TOPICS.flatMap((topic, index) => [
+            <UiButton variant="ghost" size="sm"
               key={topic.id}
               type="button"
               className="ds-nav__item"
               data-section-target={topic.id}
               aria-current={activeTopic === index ? "location" : undefined}
-              onClick={() => scrollToSection(topic.id)}
+              onClick={() => { navigateSection(topic.id); if (topicsOpen) closeTopics(); }}
             >
-              <OpenDsIcon symbol={topic.symbol} size={15} className="ds-nav__icon" />
+              <Icon name={topic.icon} size={15} className="ds-icon ds-nav__icon" />
               <span className="ds-nav__label">{t(topic.labelKey)}</span>
-            </button>
-          ))}
+            </UiButton>,
+            ...(topic.id === overviewId ? docs.filter(doc => !doc.isDefaultOverview).map(doc => (
+              <UiButton variant="ghost" size="sm" key={doc.docPath} type="button" className="ds-nav__item ds-mobile-document"
+                onClick={() => { navigateSection(`doc-${encodeURIComponent(doc.docPath)}`); closeTopics(); }}>
+                <span className="ds-nav__label">{doc.title}</span>
+              </UiButton>
+            )) : []),
+          ])}
         </SlidingNavigation>
 
         <div
@@ -300,22 +407,31 @@ export function StandaloneSystemReader({
           className="ds-feed"
           tabIndex={0}
           aria-label={t("dsFeedAria")}
-          data-scrolled={scrolled ? "" : undefined}
+          data-header-scroll=""
           onScroll={syncScrollSpy}
+          onScrollEnd={resumeScrollSpy}
+          onWheel={resumeScrollSpy}
+          onTouchStart={resumeScrollSpy}
         >
           <div className="ds-pages">
             <OverviewDocuments docs={docs} error={overviewError} name={activeSystemName}
               helpra={systemId === "system-helpra" || activeSystemName.toLowerCase().startsWith("helpra")}
-              onNavigate={scrollToSection} />
+              links={links} />
             <OpenDsSections
               tokens={persistence.tokens}
               readOnly={!persistence.canEdit}
               onPatch={persistence.applyPatch}
               onCopy={copyValue}
             />
+            <div className="ds-final-topic">
+              {skill ? <OverviewDocument doc={skill} links={links} showFilename={false} />
+                : <p id={SKILL_TOPIC} className="ds-prose" role={overviewError ? "alert" : undefined}>
+                  {t(overviewError ? "dsSkillLoadError" : overviewReady ? "dsSkillEmpty" : "loadingShort")}
+                </p>}
+            </div>
           </div>
         </div>
-        <OverviewDocsRail docs={docs} active={activeDocument} visible={activeTopic === 0} onNavigate={scrollToSection} />
+        <OverviewDocsRail docs={docs} active={activeDocument} visible={activeTopic === 0} onNavigate={navigateSection} />
       </main>
     </div>
   );

@@ -116,6 +116,101 @@ describe('operation-local comment reads', () => {
   expect(await Promise.all(threads.map(thread => readFile(stored(thread))))).toEqual(before);
  });
 
+ it('limits concurrent anchor resolution when a local discussion page contains many threads', async () => {
+  const threads: Thread[] = [];
+  for (let index = 0; index < 12; index++) threads.push(await create());
+  let active = 0;
+  let peak = 0;
+  const inspect = evidence.inspectDom;
+  vi.spyOn(evidence, 'inspectDom').mockImplementation(async input => {
+   peak = Math.max(peak, ++active);
+   try {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    return await inspect(input);
+   } finally { active--; }
+  });
+  const local = createReviewService(workspace, { evidence });
+  const result = await local.listComments({ workingCopyId: project.workingCopyId });
+  expect(result.threads.map(({ thread }) => thread.id)).toEqual(
+   threads.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).map(thread => thread.id),
+  );
+  expect(result.threads.every(item => item.anchorStatus.status === 'exact')).toBe(true);
+  expect(peak).toBeGreaterThan(1);
+  expect(peak).toBeLessThanOrEqual(4);
+ });
+
+ it('paginates new discussions first without changing the default order or reusing its cursor', async () => {
+  const oldest = await create();
+  await create();
+  const newest = await create();
+  const query = { workingCopyId: project.workingCopyId, limit: 1 };
+  const recent = await review.listComments({ ...query, order: 'newest' });
+  expect(recent.threads[0]?.thread.id).toBe(newest.id);
+  expect(recent.nextCursor).toBeDefined();
+  const second = await review.listComments({ ...query, order: 'newest', cursor: recent.nextCursor, limit: 2 });
+  expect(second.threads.at(-1)?.thread.id).toBe(oldest.id);
+  expect(second.nextCursor).toBeUndefined();
+  expect((await review.listComments(query)).threads[0]?.thread.id).toBe(oldest.id);
+  await expect(review.listComments({ ...query, cursor: recent.nextCursor })).rejects.toMatchObject({ code: 'invalid_input' });
+ });
+
+ it('pages active discussions ahead of hundreds of closed ones and resolves only the requested anchors', async () => {
+  const oldest = await create();
+  const addressed = await create();
+  await writeFile(stored(addressed), JSON.stringify({ ...addressed, status: 'addressed' }));
+  const archive = await create('artboard-landing-mobile');
+  const closed = Array.from({ length: 231 }, (_, index): Thread => ({
+   ...archive, id: 'closed-' + index, status: 'resolved',
+   createdAt: new Date(Date.parse(addressed.createdAt) + 1000 + index).toISOString(),
+  }));
+  await Promise.all(closed.map(thread => writeFile(stored(thread), JSON.stringify(thread))));
+  await rm(stored(archive));
+
+  const current = vi.spyOn(evidence, 'currentRender');
+  const common = { workingCopyId: project.workingCopyId, limit: 1, order: 'newest' as const };
+  const active = { ...common, status: 'active' as const };
+  const first = await review.listComments(active);
+  expect(first).toMatchObject({ resolvedCount: 231, threads: [{ thread: { id: addressed.id, status: 'addressed' }, anchorStatus: { status: 'exact' } }] });
+  expect(first.nextCursor).toBeDefined();
+  const second = await review.listComments({ ...active, cursor: first.nextCursor });
+  expect(second).toMatchObject({ resolvedCount: 231, threads: [{ thread: { id: oldest.id, status: 'open' }, anchorStatus: { status: 'exact' } }] });
+  expect(first.resolvedMembershipHash).toMatch(/^sha256:[a-f0-9]{64}$/);
+  expect(second.resolvedMembershipHash).toBe(first.resolvedMembershipHash);
+  expect(second.nextCursor).toBeUndefined();
+  expect(current.mock.calls.map(([request]) => request.artboardId)).toEqual(['artboard-landing-desktop', 'artboard-landing-desktop']);
+  await expect(review.listComments({ ...common, status: 'resolved', cursor: first.nextCursor })).rejects.toMatchObject({ code: 'invalid_input' });
+
+  const firstClosed = await review.listComments({ ...common, status: 'resolved' });
+  expect(firstClosed.resolvedMembershipHash).toBe(first.resolvedMembershipHash);
+  const boundary = firstClosed.threads[0]?.thread;
+  if (!boundary) throw new Error('Expected a closed page boundary');
+  expect(boundary.id).toBe('closed-230');
+  expect(firstClosed.threads[0]?.anchorStatus.status).toBe('exact');
+  await review.setThreadStatus({ workingCopyId: common.workingCopyId, threadId: boundary.id, status: 'open', expectedThreadVersion: boundary.threadVersion }, 'human');
+  const secondClosed = await review.listComments({ ...common, status: 'resolved', cursor: firstClosed.nextCursor });
+  expect(secondClosed).toMatchObject({ resolvedCount: 230, threads: [{ thread: { id: 'closed-229' }, anchorStatus: { status: 'exact' } }] });
+  const reopen = await review.listComments(active);
+  expect(reopen.threads.map(({ thread }) => thread.id)).toEqual([boundary.id]);
+  expect(reopen.resolvedCount).toBe(230);
+
+  expect((await review.listComments({ ...active, artboardId: oldest.target.artboardId })).resolvedCount).toBe(0);
+  expect((await review.listComments({ ...common, status: 'open' })).resolvedCount).toBeUndefined();
+ });
+
+ it('changes the review membership proof when a thread returns to its original status', async () => {
+  const thread = await create();
+  const query = { workingCopyId: project.workingCopyId, status: 'active' as const };
+  const before = await review.listComments(query);
+  const closed = await review.setThreadStatus({ workingCopyId: query.workingCopyId, threadId: thread.id,
+   expectedThreadVersion: thread.threadVersion, status: 'resolved' }, 'human');
+  await review.setThreadStatus({ workingCopyId: query.workingCopyId, threadId: thread.id,
+   expectedThreadVersion: closed.threadVersion, status: 'open' }, 'human');
+  const after = await review.listComments(query);
+  expect(after.resolvedCount).toBe(before.resolvedCount);
+  expect(after.threads.map(item => item.thread.id)).toEqual(before.threads.map(item => item.thread.id));
+  expect(after.resolvedMembershipHash).not.toBe(before.resolvedMembershipHash);
+ });
+
  it('rejects unknown, changed-identity and invalid current source before storage discovery', async () => {
   const names = vi.spyOn(ReviewStore.prototype, 'names');
   await expect(review.listComments({ workingCopyId: 'wc-unknown' })).rejects.toMatchObject({ code: 'project_not_registered' });

@@ -3,7 +3,8 @@ import { access, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
 import { renderHarness } from './harness.js';
-import { previewEventSchema, type PreviewEvent, type PreviewPan } from '../../src/contracts/render.js';
+import { commentTargetPoint as previewTargetPoint } from '../ui/comment-target.js';
+import { previewEventSchema, type PreviewContextMenu, type PreviewEvent, type PreviewPan } from '../../src/contracts/render.js';
 
 describe('controlled HTML and React preview', () => {
  let harness: Awaited<ReturnType<typeof renderHarness>>;
@@ -97,15 +98,19 @@ describe('controlled HTML and React preview', () => {
   const entry = path.join(harness.root, board.entrypoint.path), original = await readFile(entry, 'utf8');
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
   try {
-   await writeFile(entry, '<!doctype html><html><head></head><body><button id="prototype" data-design-id="pan-button" onclick="this.textContent=\'Clicked\'">Prototype</button><script>window.__HELPRA_SCENARIO_READY__=true;</script></body></html>');
+   await writeFile(entry, '<!doctype html><html><head></head><body><button id="prototype" style="position:absolute;left:85px;top:60px" data-design-id="pan-button" onclick="this.textContent=\'Clicked\'">Prototype</button><script>window.__HELPRA_SCENARIO_READY__=true;</script></body></html>');
    const record = await harness.renderer.render({ workingCopyId: harness.project.workingCopyId, artboardId: board.id });
    await page.goto(harness.controlOrigin);
    await page.evaluate((src) => {
-    const iframe = document.createElement('iframe'); iframe.id = 'preview'; iframe.src = src; iframe.style.cssText = 'position:fixed;left:80px;top:80px;width:320px;height:240px;transform-origin:top left;';
-    const state = window as unknown as { pans: PreviewPan[] }; state.pans = [];
+    const iframe = document.createElement('iframe'); iframe.id = 'preview'; iframe.src = src; iframe.style.cssText = 'position:fixed;left:80px;top:80px;width:320px;height:240px;border:0;transform-origin:top left;';
+    const state = window as unknown as { pans: PreviewPan[]; menus: PreviewContextMenu[] };
+    state.pans = [];
+    state.menus = [];
     let start: PreviewPan | undefined, left = 80, top = 80;
     addEventListener('message', (event) => {
-     if (event.source !== iframe.contentWindow || event.data?.type !== 'pan') return;
+     if (event.source !== iframe.contentWindow) return;
+     if (event.data?.type === 'contextmenu') state.menus.push(event.data.payload);
+     if (event.data?.type !== 'pan') return;
      const pan = event.data.payload as PreviewPan; state.pans.push(pan);
      if (pan.phase === 'start') { start = pan; left = iframe.offsetLeft; top = iframe.offsetTop; }
      if (pan.phase === 'move' && start) { iframe.style.left = `${left + pan.screenX - start.screenX}px`; iframe.style.top = `${top + pan.screenY - start.screenY}px`; }
@@ -113,28 +118,48 @@ describe('controlled HTML and React preview', () => {
     document.body.append(iframe);
    }, record.previewUrl ?? '');
    const frame = page.frameLocator('#preview'), button = frame.locator('#prototype'); await button.waitFor();
-   await frame.locator('body').evaluate((body) => {
+   const pointer = await frame.locator('body').evaluateHandle(body => {
+    const input = { down: { x: 0, y: 0 }, move: { x: 0, y: 0 }, origin: { clientX: 0, clientY: 0 } };
+    window.addEventListener('pointerdown', e => { input.down = { x: e.screenX, y: e.screenY }; input.origin = { clientX: e.clientX, clientY: e.clientY }; }, true);
+    window.addEventListener('pointermove', e => { input.move = { x: e.screenX, y: e.screenY }; }, true);
     body.dataset.received = '';
     for (const type of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mouseup', 'auxclick', 'contextmenu']) document.addEventListener(type, () => { body.dataset.received += type + ','; }, true);
+    return input;
    });
    const pans = () => page.evaluate(() => (window as unknown as { pans: PreviewPan[] }).pans);
+   const menus = () => page.evaluate(() => (window as unknown as { menus: PreviewContextMenu[] }).menus);
    for (const [index, [mode, buttonName, zoom]] of ([['view', 'right', 0.5], ['inspect', 'middle', 1], ['comment', 'right', 8]] as const).entries()) {
-    await page.evaluate(({ record, origin, mode, zoom }) => {
+    await page.evaluate(({ record, origin, mode, zoom, trackOrigin }) => {
      const iframe = document.getElementById('preview') as HTMLIFrameElement; iframe.style.transform = `scale(${zoom})`; iframe.style.left = '80px'; iframe.style.top = '80px';
-     iframe.contentWindow?.postMessage({ protocol: 'helpra-design-preview', version: 1, channelId: record.channelId, renderId: record.renderId, type: 'mode', payload: { mode } }, origin);
-    }, { record, origin: harness.previewOrigin, mode, zoom });
-    const bounds = await button.boundingBox(); if (!bounds) throw new Error('Button missing');
-    await page.mouse.move(bounds.x + 12, bounds.y + 8);
+     const envelope = { protocol: 'helpra-design-preview', version: 1, channelId: record.channelId, renderId: record.renderId };
+     if (trackOrigin) iframe.contentWindow?.postMessage({ ...envelope, type: 'enable-pan-origin', payload: {} }, origin);
+     iframe.contentWindow?.postMessage({ ...envelope, type: 'mode', payload: { mode } }, origin);
+    }, { record, origin: harness.previewOrigin, mode, zoom, trackOrigin: index === 2 });
+    const point = await previewTargetPoint(button);
+    await page.mouse.move(point.x, point.y);
     await frame.locator('body').evaluate((body) => { body.dataset.received = ''; });
     await page.mouse.down({ button: buttonName });
     if (buttonName === 'right') {
      // Right button defers pan start until pointer crosses the 4px drag threshold so right-click can open context menu.
-     await page.mouse.move(bounds.x + 20, bounds.y + 14);
+     await page.mouse.move(point.x + 8 * Math.max(1, zoom), point.y + 6 * Math.max(1, zoom));
     }
     await expect.poll(async () => (await pans()).filter((pan) => pan.phase === 'start').length).toBe(index + 1);
-    expect(await button.evaluate((node) => node.hasPointerCapture(1))).toBe(true);
-    await page.mouse.move(bounds.x + 48, bounds.y + 32, { steps: 4 });
-    await expect.poll(() => page.locator('#preview').evaluate((node) => node instanceof HTMLElement ? [node.offsetLeft, node.offsetTop] : [])).toEqual([116, 104]);
+    const start = (await pans()).findLast(pan => pan.phase === 'start');
+    if (!start) throw new Error('Pan did not start');
+    expect(await button.evaluate((node, id) => node.hasPointerCapture(id), start.pointerId)).toBe(true);
+    await page.mouse.move(point.x + 36, point.y + 24, { steps: 4 });
+    const { down, move, origin } = await pointer.jsonValue();
+    expect(start.origin).toEqual(index === 2 ? origin : undefined);
+    expect(move).not.toEqual(down);
+    expect(start).toMatchObject({ screenX: down.x, screenY: down.y });
+    await expect.poll(async () => (await pans()).at(-1)).toMatchObject({ phase: 'move', screenX: move.x, screenY: move.y });
+    const position = () => page.locator('#preview').evaluate(node => node instanceof HTMLIFrameElement ? [node.offsetLeft, node.offsetTop] : []);
+    await expect.poll(position).toEqual([Math.round(80 + move.x - down.x), Math.round(80 + move.y - down.y)]);
+    // Supply distinct local and screen deltas on the captured pointer, independent of CDP's
+    // coordinate rounding inside a moving iframe. The editor must move by exactly 36 × 24.
+    await button.dispatchEvent('pointermove', { pointerId: start.pointerId, buttons: start.buttons,
+     clientX: 3, clientY: 7, screenX: down.x + 36, screenY: down.y + 24 });
+    await expect.poll(position).toEqual([116, 104]);
     await page.mouse.up({ button: buttonName });
     await expect.poll(async () => (await pans()).filter((pan) => pan.phase === 'end').length).toBe(index + 1);
     const current = (await pans()).filter((pan) => pan.phase === 'start' || pan.phase === 'end').slice(-2);
@@ -142,9 +167,14 @@ describe('controlled HTML and React preview', () => {
     expect(await frame.locator('body').getAttribute('data-received')).toBe('');
     expect(await button.textContent()).toBe('Prototype');
    }
+   expect(await menus()).toEqual([]);
+   await button.press('Shift+F10');
+   await expect.poll(menus).toMatchObject([{ input: 'keyboard', editableTarget: false }]);
    for (const pan of await pans()) expect(previewEventSchema.safeParse({ protocol: 'helpra-design-preview', version: 1, channelId: record.channelId, renderId: record.renderId, type: 'pan', payload: pan }).success).toBe(true);
    await page.evaluate(({ record, origin }) => { document.querySelector('iframe')?.contentWindow?.postMessage({ protocol: 'helpra-design-preview', version: 1, channelId: record.channelId, renderId: record.renderId, type: 'mode', payload: { mode: 'view' } }, origin); }, { record, origin: harness.previewOrigin });
-   await button.click(); expect(await button.textContent()).toBe('Clicked');
+   const point = await previewTargetPoint(button);
+   await page.mouse.click(point.x, point.y);
+   expect(await button.textContent()).toBe('Clicked');
   } finally { await page.close(); await writeFile(entry, original); }
  });
  it('terminates each captured pan once on release, missing buttons, cancellation, lost capture or window loss', async () => {
@@ -308,8 +338,14 @@ describe('controlled HTML and React preview', () => {
     expect(state.scroll).toBe(100); expect(state.prototypeWheels).toBe(1);
     const event = (await events()).filter((item) => item.type === 'wheel').at(-1);
     expect(event?.payload).toMatchObject({ deltaY: -120, deltaMode: 0, ctrlKey: key === 'Control', metaKey: key === 'Meta' });
+    expect(event?.payload).not.toHaveProperty('pointerSequence');
+    expect(event?.payload).not.toHaveProperty('occurredAt');
     expect(previewEventSchema.safeParse(event).success).toBe(true);
    }
+   await page.evaluate(({ record, origin }) => {
+    document.querySelector('iframe')?.contentWindow?.postMessage({ protocol: 'helpra-design-preview', version: 1,
+     channelId: record.channelId, renderId: record.renderId, type: 'enable-wheel-tracking', payload: {} }, origin);
+   }, { record, origin: harness.previewOrigin });
    for (const mode of ['inspect', 'comment'] as const) {
     await setMode(mode);
     for (const key of [undefined, 'Control', 'Meta'] as const) {
@@ -323,6 +359,7 @@ describe('controlled HTML and React preview', () => {
      expect(state.results.at(-1)).toEqual({ ctrlKey: key === 'Control', defaultPrevented: true });
      expect(state.scroll).toBe(100); expect(state.prototypeWheels).toBe(1);
      const event = (await events()).filter((item) => item.type === 'wheel').at(-1);
+     if (key) expect(event?.payload).toMatchObject({ pointerSequence: expect.any(Number), occurredAt: expect.any(Number) });
      expect(event?.payload).toMatchObject({ deltaY: key ? -120 : 100, deltaMode: 0, ctrlKey: key === 'Control', metaKey: key === 'Meta' });
      expect(previewEventSchema.safeParse(event).success).toBe(true);
     }
@@ -348,7 +385,7 @@ describe('controlled HTML and React preview', () => {
    const record = await harness.renderer.render({ workingCopyId: harness.project.workingCopyId, artboardId: board.id });
    await page.goto(harness.controlOrigin);
    await page.evaluate((src) => {
-    const state = window as unknown as { menus: Array<{ menuId?: string; selectedText: string; editableTarget: boolean; selectionTruncated?: boolean }> };
+    const state = window as unknown as { menus: PreviewContextMenu[] };
     state.menus = [];
     const iframe = document.createElement('iframe'); iframe.id = 'preview'; iframe.style.cssText = 'width:500px;height:300px'; iframe.src = src;
     addEventListener('message', (event) => {
@@ -361,7 +398,7 @@ describe('controlled HTML and React preview', () => {
    const frame = page.frameLocator('#preview');
    const first = frame.locator('#first'), second = frame.locator('#second');
    await first.waitFor();
-   const menus = () => page.evaluate(() => (window as unknown as { menus: Array<{ menuId?: string; selectedText: string; editableTarget: boolean; selectionTruncated?: boolean }> }).menus);
+   const menus = () => page.evaluate(() => (window as unknown as { menus: PreviewContextMenu[] }).menus);
    const sendEdit = (payload: Record<string, unknown>) => page.evaluate(({ record, origin, payload }) => {
     (document.getElementById('preview') as HTMLIFrameElement).contentWindow?.postMessage(
      { protocol: 'helpra-design-preview', version: 1, channelId: record.channelId, renderId: record.renderId, type: 'edit-action', payload },
@@ -377,6 +414,7 @@ describe('controlled HTML and React preview', () => {
    await expect.poll(async () => (await menus()).length).toBe(1);
    const menu1 = (await menus())[0];
    expect(menu1?.editableTarget).toBe(true);
+   expect(menu1?.input).toBe('pointer');
    expect(menu1?.selectedText).toBe(longText);
    expect(menu1?.selectionTruncated).toBeUndefined();
    expect(menu1?.menuId).toBeTruthy();
@@ -386,9 +424,10 @@ describe('controlled HTML and React preview', () => {
    // 2. Cut is ignored if selection changed before edit-action arrived
    await first.fill('abcdef');
    await first.evaluate((el) => { const ta = el as HTMLTextAreaElement; ta.focus(); ta.setSelectionRange(1, 4); });
-   await first.click({ button: 'right' });
+   await first.press('ContextMenu');
    await expect.poll(async () => (await menus()).length).toBe(2);
    const menu2 = (await menus())[1];
+   expect(menu2?.input).toBe('keyboard');
    expect(menu2?.selectedText).toBe('bcd');
    await first.evaluate((el) => { const ta = el as HTMLTextAreaElement; ta.setSelectionRange(4, 6); });
    await sendEdit({ action: 'cut', menuId: menu2?.menuId });

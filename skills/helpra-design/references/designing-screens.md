@@ -1,5 +1,7 @@
 # Designing screens from the live project
 
+Use Helpra Design MCP for project reads, changes, and verification.
+
 ## Establish the working revision
 
 Select the catalog with `design_list_projects({})`. For a local working copy, get its `contentRevision` with `design_get_context({workingCopyId,detail:"summary"})`. For a published project, use its `publication.contentRevision` from the list.
@@ -13,11 +15,15 @@ For a sampled trajectory, read the legacy view of the brief. Identify the target
 ## Study two to four live donors
 
 1. Choose one screen in the same product section and state, then another from a different canvas and page. If available, add a screen with the same viewport, open-panel state or alternate theme. In a small project inspect the available donors and record the gap.
-2. For each donor call `design_get_context({workingCopyId,contentRevision,artboardId,detail:"implementation"})`. Read the referenced entrypoint and relevant shared component or stylesheet using `detail:"files",read:"chunk"` with the same selection. Look for the component responsible for the frame edges, header, scrolling and navigation.
+2. For each donor call `design_get_context({workingCopyId,contentRevision,artboardId,detail:"implementation"})`. Read the referenced entrypoint and relevant shared component or stylesheet with `detail:"files",read:"chunk",paths:[path]` at the same revision. Look for the component responsible for the frame edges, header, scrolling and navigation.
 3. Call `design_screenshot_artboard({workingCopyId,contentRevision,artboardId})` for each donor. Inspect the actual image. Compare where the sidebar begins, where the header divider ends, which column scrolls and how overlays cover the content. Keep the donor IDs and captures with the design notes.
 4. Choose a primary donor by task, surface and shell state. A desktop inbox with chat open can supply panel geometry for a related conversation. A mobile launcher with chat closed can supply its popover anchor. Copy each pattern only where the target state calls for it.
 
 ## Read the system before editing
+
+Read and follow the active design system's `SKILL.md` when present. The authoring and legacy views of `design_get_project_brief` return it as `designSystem.skillMarkdown`. The `design_get_design_system` and `design_get_system` operations return it as `skillMarkdown`.
+
+Execute a component-only brief's `skillRead` or a skill diagnostic's `read` exactly as supplied. This calls `design_get_design_system` with `detail: "skill"` at the saved revision. Read each `chunk` and pass `nextCursor` as `cursor` on the same call until all chunks are read. An empty skill projection means the file is absent.
 
 Use `design_get_system({workingCopyId,contentRevision,detail:"metadata"})` to read the declared components and rule status. Open the saved system catalog with `browser:{kind:"catalog"}`. Read layout, surfaces, typography, themes and interaction rules using `browser:{kind:"file",path}` with a path returned by the catalog. Use `detail:"full"` to compare exact compiled values for the same CSS names in light and dark. Inspect the native component's variants and example source before using its public export from `@helpra/ui`. Sample usage counts cover the sampled entrypoints. Use `design_find_usages` for wider impact when changing a shared component.
 
@@ -25,13 +31,13 @@ Use `design_get_system({workingCopyId,contentRevision,detail:"metadata"})` to re
 
 Check `screenComposition.mode` with `design_get_project_brief` and `view: "legacy"` when choosing a screen composition workflow. Mode `legacy` uses the source workflow above. Mode `component-pool-v1` is enabled by `manifest.extensions.componentScreens === 1`. Its `publicComponents` lists the available IDs, labels and ordered slots.
 
-For a workspace section, use **Рабочий экран Helpra** (`helpra.workspace-screen`). Follow `screenComposition.example` when it contains this template. Keep the sidebar and the right panel in their own slots. Change the active tab, heading, header actions and content for the target section. In the preview, collapse and reopen the sidebar and check that the right panel follows its width in both themes.
+For a workspace section, use the Helpra workspace screen (`helpra.workspace-screen`). Follow `screenComposition.example` when it contains this template. Keep the sidebar and the right panel in their own slots. Change the active tab, heading, header actions and content for the target section. Check the collapsed and expanded states and the right panel width in each theme.
 
 The public source `components/screen-pool.json` maps each ID to ordered HTML fragments. Each slot goes between two consecutive fragments. The recipe for an HTML entrypoint `X` is `X.screen.json`. The brief gives `sampleScreens[].compositionPath` for available sample recipes. To read a pool file or recipe at the pinned revision, use `design_get_context({workingCopyId,contentRevision,detail:"files",read:"chunk",paths:[path]})` with the exact path and no artboard selector. Read the existing recipe before changing an artboard.
 
 The pinned `screenComposition.constantsPath` identifies the shared style registry for the screen pool. It contains named colors, spacing, control sizes, radii, elevation and type scales. Component templates and CSS sources refer to these values with `[[hd-token:ID]]`. When changing a shared value, check its role and its theme. An archive can retain distinct historical variants where the original designs differed. Keep authored screen recipes focused on component choices and content.
 
-For a synchronized set, edit the shared definitions under `shared-library/components/`. The local root is `../design-library` from the editor repository and maps Business and Works through `projects.local.json`. In a Git checkout, use the `design-catalog/` root containing both catalogs and the library. From the editor repository, run `npm exec -- tsx scripts/share-screen-library.mts sync <set> --apply`, then use `--check` to verify the selected catalogs. The editor repository's `docs/shared-screen-library.md` covers the commands, local mapping and the private three-project migration layout. For a standalone copy use `npm exec -- tsx scripts/build-component-screens.mts <project>`.
+For shared changes, use `design_find_usages` to identify consumers and check the brief's declared write target. Use `design_apply_changes` with the saved revision and file hashes for authorized project sources, or the system's MCP operations for registered design-system components and tokens. If the shared library requires a write outside the registered target, report the affected consumers and the missing MCP write access.
 
 Build `{schemaVersion:1,body:[…]}` from `{use,slots}` nodes. Each slot is an array of nested nodes or escaped HTML text. Pass one array per slot in the advertised order and use `[]` for an empty slot. Escape text such as `A & B < C` as `A &amp; B &lt; C`. All markup comes from the pool. Use public IDs for new screens. An existing archive recipe may also retain or reuse its own historical IDs. For such an ID the archive source is `components/archive-pool-XX.json`, where `XX` is the first two lowercase hex digits of SHA-256 over the UTF-8 ID. Archive entries are for existing artboards only.
 
@@ -59,7 +65,7 @@ Start with the primary donor's shell and change the interior required by the tas
 
 For Helpra chat, trace the open donor's placement. A docked right panel shares the section height and may resize the main column. A floating chat window or popover is anchored above content and keeps the underlying layout. Match the donor's trigger, width, divider, shadow, dismissal and scroll owner. Introduce a panel only when a real comparable state supports it.
 
-Use the donor's semantic variables for backgrounds, text, icons, dividers and action states. Apply shared spacing, typography, radii and elevation tokens to equivalent surfaces. Verify the light and dark variants independently, including muted text, focus cues and icon contrast.
+Use the donor's semantic variables for backgrounds, text, icons, dividers and action states. Apply shared spacing, typography, radii and elevation tokens to equivalent surfaces. Verify variants independently, including muted text, focus cues and icon contrast. Select the declared theme IDs by `colorScheme` from `design_get_system`, then pass each selected ID as `theme` when rendering and capturing.
 
 ## Check the pilot before scaling
 
@@ -67,7 +73,7 @@ Create **one pilot artboard** with representative content in the most demanding 
 
 Reject the pilot if any of these checks fail.
 
-- Process labels such as `Итерация 1`, `Сценарий 1/2`, `360×520` or raw internal feature flags appear as visible product copy. Keep iteration names, scenario IDs and dimensions in descriptors or authoring notes.
+- Process labels such as `Iteration 1`, `Scenario 1/2`, `360x520` or raw internal feature flags appear as visible product copy. Keep iteration names, scenario IDs and dimensions in descriptors or authoring notes.
 - A new wrapper, decorative frame, invented sidebar or unexplained right panel changes the shell.
 - Artificial outer margins or padding shrink the section window, or the header divider floats away from its boundary.
 - Hardcoded colors, spacing or fonts replace an available token. One theme borrows a literal from the other and loses readability.
@@ -76,4 +82,4 @@ Correct the pilot, save, render and compare a fresh screenshot. Once the visual 
 
 ## Artboard review
 
-MCP moves a directly targeted artboard to `in_progress` when an edit changes its source or descriptor. New and duplicated artboards enter the same status. Changes confined to a shared component, shell or stylesheet preserve the artboards' existing approvals. Once you have verified the result, set `pending_approval` explicitly with `design_set_artboard_approval` for each artboard you want reviewed.
+MCP moves a directly targeted artboard to `in_progress` when an edit changes its source or descriptor. New and duplicated artboards enter the same status. Changes confined to a shared component, shell or stylesheet preserve the artboards' existing approvals. After verification, use `design_set_artboard_approval` with `status: "pending_approval"` for every newly created, edited, or otherwise affected artboard, including shared-component consumers.

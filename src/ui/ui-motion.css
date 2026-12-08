@@ -1,0 +1,221 @@
+:root {
+  --control-transition: var(--motion-fast);
+  --motion-enter-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-exit-ease: cubic-bezier(0.4, 0, 1, 1);
+  --popover-enter: 110ms var(--motion-enter-ease);
+  --popover-exit: 80ms var(--motion-exit-ease);
+  --tab-content-duration: 115ms;
+}
+[data-deferred-skeleton]:not([data-skeleton-visible]) { visibility: hidden; }
+[data-skeleton-leaving] {
+  position: fixed;
+  z-index: 45;
+  pointer-events: none;
+  margin: 0;
+  overflow: hidden;
+}
+.account-skeleton-row {
+  display: grid;
+  align-content: center;
+  gap: var(--space-2);
+  min-height: 46px;
+}
+.account-skeleton-row > span {
+  display: block;
+  width: min(44%, 260px);
+  height: 9px;
+  border-radius: var(--radius-control);
+  background: var(--card-in);
+}
+.account-skeleton-row > span + span { width: min(30%, 184px); height: 7px; }
+
+.sliding-rail {
+  position: relative;
+  isolation: isolate;
+}
+.sliding-rail-host { display: contents; }
+.motion-tab-panel { position: relative; min-width: 0; }
+.motion-tab-content { display: flow-root; }
+.motion-tab-panel > .motion-tab-outgoing {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+.sliding-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+  transform-origin: top left;
+  border: 0;
+  border-radius: var(--sliding-pill-radius, var(--radius-control));
+  background: var(--sliding-pill-bg, var(--selectable-selected-bg));
+  box-shadow: var(--sliding-pill-shadow, var(--shadow-lift));
+}
+:is(.helpra-tabs__list, .helpra-segmented) {
+  --sliding-pill-radius: var(--radius-tab);
+  --sliding-pill-bg: var(--segmented-selected-bg);
+  --sliding-pill-shadow: var(--segmented-selected-shadow);
+}
+.picker-tabs { --sliding-pill-shadow: none; }
+.picker-tabs > .helpra-tabs__list { --sliding-pill-shadow: inherit; }
+.minimal-radius-group {
+  --sliding-pill-bg: var(--segmented-selected-bg);
+  --sliding-pill-radius: var(--radius-detail);
+}
+:is(.drawing-tools, .pencil-widths) {
+  --sliding-pill-bg: var(--accent-soft);
+  --sliding-pill-shadow: none;
+}
+@media (forced-colors: none) {
+  :is(.helpra-tabs__list, .helpra-segmented):has(> .sliding-pill:not([hidden])) > .is-active,
+  .minimal-radius-group:has(> .sliding-pill:not([hidden])) > .active,
+  :is(.drawing-tools, .pencil-widths):has(> .sliding-pill:not([hidden])) > .button.ghost.tool-active {
+    background-color: transparent;
+  }
+  :is(.helpra-tabs__list, .helpra-segmented, .minimal-radius-group):has(> .sliding-pill:not([hidden]))
+    > :is(.is-active, .active):not(:focus-visible) {
+    box-shadow: none;
+  }
+  .helpra-segmented:has(> .sliding-pill:not([hidden])) > .helpra-segmented__item.is-active:focus-visible {
+    box-shadow: 0 0 0 1px var(--focus-ring);
+  }
+  .inspector-choice-row:has(> .sliding-pill:not([hidden])) > .inspector-choice-btn {
+    position: relative;
+    background-color: transparent;
+  }
+  .inspector-choice-row:has(> .sliding-pill:not([hidden])) > .inspector-choice-btn:not(:focus-visible) { box-shadow: none; }
+  .inspector-choice-row:has(> .sliding-pill:not([hidden])) > .inspector-choice-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: var(--inspector-field-bg);
+    border-radius: inherit;
+    box-shadow: var(--shadow-lift);
+  }
+  .inspector-choice-row:has(> .sliding-pill:not([hidden])) > .inspector-choice-btn:not(.active, :disabled):hover::before {
+    background: var(--selectable-hover-bg);
+  }
+  .inspector-choice-row:has(> .sliding-pill:not([hidden])) > .inspector-choice-btn:disabled::before {
+    background: var(--disabled-bg);
+  }
+}
+@media (forced-colors: active) {
+  .sliding-pill { display: none; }
+}
+.home-catalog-panels { position: relative; }
+.home-catalog-panel { display: flow-root; }
+.home-catalog-panel[data-active="false"] {
+  position: absolute;
+  inset: 0 0 auto;
+  opacity: 0;
+  pointer-events: none;
+}
+.project-accordion-item {
+  --project-reveal-duration: 135ms;
+  --project-reveal-easing: var(--motion-exit-ease);
+}
+.project-accordion-item:has(> .project-reveal[data-expanded="true"]) {
+  --project-reveal-duration: 160ms;
+  --project-reveal-easing: var(--motion-enter-ease);
+}
+.project-reveal { display: grid; grid-template-rows: 0fr; }
+.project-reveal[data-expanded="true"] { grid-template-rows: 1fr; }
+.project-reveal-content {
+  min-height: 0;
+  overflow: clip;
+  opacity: 0;
+}
+.project-reveal[inert] { pointer-events: none; }
+.project-reveal[data-expanded="true"] > .project-reveal-content {
+  opacity: 1;
+}
+.canvas-panel-transition { display: contents; }
+
+.helpra-modal-backdrop {
+  --modal-scrim: var(--scrim-bg);
+  background: transparent;
+}
+.helpra-modal-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--modal-scrim);
+}
+.helpra-action-menu__popup--start, .helpra-select__listbox { transform-origin: top left; }
+.helpra-action-menu__popup--end { transform-origin: top right; }
+[data-overlay-exit] { pointer-events: none; }
+
+@keyframes canvas-panel-in {
+  from { opacity: 0; translate: var(--panel-travel, 10px) 0; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes floating-control-in {
+  from { opacity: 0; scale: .975; }
+  to { opacity: 1; scale: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+
+  .canvas-breadcrumb {
+    transition: opacity var(--motion-fast), visibility var(--motion-fast) allow-discrete;
+  }
+  .zoom-design-actions {
+    interpolate-size: allow-keywords;
+    transition: inline-size var(--motion-fast), opacity var(--motion-fast), visibility var(--motion-fast) allow-discrete;
+  }
+
+  .home-catalog-panel {
+    transition: opacity var(--tab-content-duration) linear;
+  }
+  @starting-style {
+    .home-catalog-panel[data-active="true"] { opacity: 0; }
+  }
+  .project-reveal { transition: grid-template-rows var(--project-reveal-duration) var(--project-reveal-easing); }
+  .project-reveal-content { transition: opacity var(--project-reveal-duration) linear; }
+  .project-row-trigger > .project-chevron {
+    transition: rotate var(--project-reveal-duration) var(--project-reveal-easing);
+  }
+  .canvas-panel-transition > :is(.inspector-panel, .approvals-panel, .canvas-nav-panel) {
+    transition: opacity var(--motion-base), translate var(--motion-base);
+  }
+  .canvas-nav-panel { --panel-travel: -10px; }
+  .canvas-panel-transition[data-open="false"] > * { opacity: 0; translate: var(--panel-travel, 10px) 0; pointer-events: none; }
+  .canvas-panel-transition[data-open="true"] > *, .workflow-feed { animation: canvas-panel-in var(--motion-slow); }
+  .update-feedback {
+    animation: floating-control-in var(--popover-enter) both;
+  }
+  :root[data-theme-changing] :is(.app-header, .home-page, .ds-shell-header, .account-topbar, .external-auth-page) {
+    transition: background-color var(--motion-base);
+  }
+  :is(.external-account-popover, .popover-panel, .canvas-switch-menu, .ds-system-picker, .approval-quick-rework-popover, .update-popover[role="region"]) {
+    --popover-transition: var(--popover-enter);
+    transition: opacity var(--popover-transition), scale var(--popover-transition),
+      display var(--popover-transition) allow-discrete, overlay var(--popover-transition) allow-discrete;
+  }
+  :is(.external-account-popover, .popover-panel, .canvas-switch-menu, .ds-system-picker, .approval-quick-rework-popover, .update-popover[role="region"]):is([hidden], [inert], [popover]:not(:popover-open)) {
+    --popover-transition: var(--popover-exit);
+    opacity: 0;
+    scale: .98;
+    pointer-events: none;
+    interactivity: inert;
+  }
+  @starting-style {
+    :is(.external-account-popover, .popover-panel, .canvas-switch-menu, .ds-system-picker, .approval-quick-rework-popover, .update-popover[role="region"]):not([hidden]) {
+      opacity: 0;
+      scale: .975;
+    }
+  }
+  :is(.home-page, .account-shell, .dialog) :is(.button, .header-icon-btn),
+  .sliding-rail > :is(button, a), .external-account-popover a {
+    transition: background-color var(--control-transition), color var(--control-transition), scale var(--control-transition);
+  }
+  :is(.home-page, .account-shell, .dialog) :is(.button, .header-icon-btn):active:enabled {
+    scale: .985;
+  }
+}

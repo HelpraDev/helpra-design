@@ -45,7 +45,7 @@ export function createRemoteMcp(options: RemoteMcpOptions) {
       const server = createMcpServer({
         guide: () => safely(() => options.readGuide()),
         listOperations: async () => options.operations.listOperations(actor),
-        execute: (name, input) => options.operations.execute(name, input, actor),
+        execute: (name, input, signal) => options.operations.execute(name, input, { ...actor, signal }),
         resource: id => safely(() => options.readResource(id)),
       }, { stateless: false });
       try {

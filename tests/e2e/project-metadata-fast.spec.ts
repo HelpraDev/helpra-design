@@ -39,5 +39,5 @@ test('saving project metadata closes the edit dialog without a context read or f
   expect(observed).toEqual([]);
   await page.reload();
   await expect(project).toContainText('Example Catalog');
-  await expect(project.locator('.project-row-trigger')).toHaveAttribute('data-tooltip', 'Краткое описание');
+  await expect(project.locator('.project-row-main')).toHaveAttribute('data-tooltip', 'Краткое описание');
 });

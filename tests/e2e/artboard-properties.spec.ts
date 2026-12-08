@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { artboardSchema } from '../../src/contracts/project.js';
+import { expectSelectionMotion } from '../fixtures/selection-motion.js';
 import { expect, test } from './fixture.js';
 
 test('rapid Properties edits update the canvas before saving and persist in order', async ({ page, design }) => {
@@ -30,15 +31,27 @@ test('rapid Properties edits update the canvas before saving and persist in orde
   }, { times: 1 });
 
   try {
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    const mobile = inspector.getByRole('button', { name: 'Mobile', exact: true });
+    const fillColor = () => mobile.evaluate(element => getComputedStyle(element, '::before').backgroundColor);
+
     for (const [label, w, h] of [
       ['Desktop', '1440', '900'], ['Mobile', '390', '844'], ['Modal', '640', '480'], ['Desktop', '1440', '900'],
     ]) {
-      await inspector.getByRole('button', { name: label, exact: true }).click({ timeout: 1500 });
+      const chooseSize = () => inspector.getByRole('button', { name: label, exact: true }).click({ timeout: 1500 });
+      if (label === 'Mobile') await expectSelectionMotion(inspector.locator('.inspector-choice-row'), chooseSize);
+      else await chooseSize();
+      if (label === 'Desktop') {
+        const resting = await fillColor();
+        await mobile.hover();
+        await expect.poll(fillColor).not.toBe(resting);
+        await expect(mobile).toHaveAttribute('aria-pressed', 'false');
+      }
       expect(await width.inputValue()).toBe(w);
       expect(await height.inputValue()).toBe(h);
       expect(await paper.evaluate(element => element.getAttribute('style'))).toContain(`width: ${w}px; height: ${h}px`);
     }
-    await radius.click();
+    await expectSelectionMotion(inspector.locator(".minimal-radius-group"), () => radius.click());
     await fill.click();
     await page.getByRole('option', { name: 'Токен ДС' }).click();
     await expect(radius).toHaveAttribute('aria-pressed', 'true');
@@ -71,6 +84,7 @@ test('rapid Properties edits update the canvas before saving and persist in orde
 
 test('independent Properties fields keep their optimistic edits during a pending save', async ({ page, design }) => {
   const id = 'artboard-landing-desktop';
+  const name = 'Wide '.repeat(23).trim();
   await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=${id}`);
   const frame = page.locator(`article[data-artboard-id="${id}"]`);
   await expect(frame).toHaveClass(/\bactive\b/);
@@ -89,7 +103,7 @@ test('independent Properties fields keep their optimistic edits during a pending
 
   try {
     for (const [field, value] of [
-      ['width', '700'], ['height', '510'], ['x', '15'], ['y', '35'], ['artboard-name', 'Edited artboard'],
+      ['width', '700'], ['height', '510'], ['x', '15'], ['y', '35'], ['artboard-name', name],
     ] as const) {
       const input = inspector.getByTestId(`inspector-${field}`);
       await input.fill(value);
@@ -100,12 +114,16 @@ test('independent Properties fields keep their optimistic edits during a pending
     const note = inspector.getByTestId('inspector-reference-note');
     await note.fill('Reference for component spacing');
     await note.press('Tab');
-    await expect(frame.locator('.frame-title')).toHaveText('Edited artboard');
+    const title = frame.locator('.frame-title .truncate');
+    await expect(title).toHaveText(name);
     await expect(frame.locator('.artboard-paper')).toHaveCSS('width', '700px');
     await expect(frame.locator('.artboard-paper')).toHaveCSS('height', '510px');
     await expect(frame).toHaveCSS('left', '15px');
     await expect(frame).toHaveCSS('top', '35px');
-    await expect(frame.locator('.artboard-reference-badge')).toBeVisible();
+    const referenceBadge = frame.getByTestId('artboard-reference-badge');
+    await expect(referenceBadge).toBeVisible();
+    await expect(title).toHaveCSS('text-overflow', 'ellipsis');
+    await expect.poll(() => title.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
     expect(statuses).toEqual([]);
   } finally {
     release();
@@ -114,7 +132,7 @@ test('independent Properties fields keep their optimistic edits during a pending
   await expect.poll(() => statuses).toEqual([200, 200, 200, 200, 200, 200, 200]);
   const descriptor = join(design.projectRoot, 'canvases/landing/pages/main/artboards/desktop/artboard.json');
   expect(artboardSchema.parse(JSON.parse(await readFile(descriptor, 'utf8')))).toMatchObject({
-    name: 'Edited artboard', viewport: { width: 700, height: 510 }, position: { x: 15, y: 35 },
+    name, viewport: { width: 700, height: 510 }, position: { x: 15, y: 35 },
     reference: { enabled: true, note: 'Reference for component spacing' },
   });
 });
@@ -166,22 +184,102 @@ for (const scenario of [
   });
 }
 
-test('reselects a copied live preview after clearing the artboard selection', async ({ page, design }) => {
+test('the header places an optimistic clone at the cursor and keeps its live preview selectable', async ({ page, design }) => {
   const id = 'artboard-landing-desktop';
   await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=${id}`);
   const frame = page.locator(`article[data-artboard-id="${id}"]`);
   await expect(frame.locator('.preview-loading')).toHaveCount(0);
-  await frame.getByTestId('artboard-clone-btn').click();
-  await expect(page.getByTestId('ghost-artboard')).toBeVisible();
-  await page.mouse.click(820, 680);
-
   const copy = page.getByRole('article', { name: 'Макет landing desktop copy', exact: true });
   const heading = copy.frameLocator('iframe').getByRole('heading', { level: 1 });
-  await expect(copy).toHaveClass(/\bactive\b/);
+  const endpoint = '**/api/operations/design_duplicate_artboard';
+  let release = () => {};
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route(endpoint, async route => {
+    await pending;
+    await route.continue();
+  });
+  const saved = page.waitForResponse(endpoint);
+  try {
+    const clone = frame.getByTestId('artboard-clone-btn');
+    const ghost = page.getByTestId('ghost-artboard');
+    const catcher = page.getByTestId('ghost-placement-catcher');
+    await clone.click();
+    await expect(ghost).toHaveAttribute('data-ghost-kind', 'clone');
+    await page.keyboard.press('Escape');
+    await expect(ghost).toHaveCount(0);
+    await clone.click();
+    await catcher.click({ button: 'right', position: { x: 800, y: 450 } });
+    await expect(ghost).toHaveCount(0);
+    await expect(copy).toHaveCount(0);
+
+    await clone.click();
+    await page.keyboard.down('Control');
+    await page.mouse.move(660, 530);
+    const first = await ghost.boundingBox();
+    await page.mouse.move(800, 580);
+    const atClick = await ghost.boundingBox();
+    expect(first).not.toBeNull();
+    expect(atClick).not.toBeNull();
+    if (!first || !atClick) throw new Error('Ghost placement frame is missing');
+    expect(atClick.x - first.x).toBeCloseTo(140, 0);
+    expect(atClick.y - first.y).toBeCloseTo(50, 0);
+    expect(atClick.x + atClick.width / 2).toBeCloseTo(800, 0);
+    expect(atClick.y + atClick.height / 2).toBeCloseTo(580, 0);
+    await page.mouse.click(800, 580);
+    await page.keyboard.up('Control');
+    await expect(copy).toHaveClass(/\bactive\b/);
+    await expect(page.getByTestId('ghost-artboard')).toHaveCount(0);
+    const pendingPaper = copy.locator('.artboard-paper');
+    const bounds = await pendingPaper.boundingBox();
+    if (!bounds) throw new Error('Pending clone is missing');
+    expect(bounds.x).toBeCloseTo(atClick.x, 0);
+    expect(bounds.y).toBeCloseTo(atClick.y, 0);
+    await expect(copy.locator('iframe')).toHaveCount(0);
+    await expect(copy.getByTestId('artboard-clone-btn')).toBeDisabled();
+  } finally { release(); }
+  const response = await saved;
+  expect(response.ok()).toBe(true);
+  const position = response.request().postDataJSON().position;
+  await expect(copy).toHaveCSS('left', `${position.x}px`);
+  await expect(copy).toHaveCSS('top', `${position.y}px`);
   await expect(heading).toBeVisible();
   await expect(copy.locator('.preview-loading')).toHaveCount(0);
   await page.locator('.workspace').click({ position: { x: 8, y: 8 } });
   await expect(page.locator('article.artboard.active')).toHaveCount(0);
   await heading.click();
   await expect(copy).toHaveClass(/\bactive\b/);
+});
+
+test('a failed duplicate clears the pending copy and restores the original selection', async ({ page, design }) => {
+  const id = 'artboard-landing-desktop';
+  await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=${id}`);
+  const frame = page.locator(`article[data-artboard-id="${id}"]`);
+  await expect(frame.locator('iframe')).toBeVisible();
+  await page.route('**/api/operations/design_duplicate_artboard', route => route.fulfill({
+    status: 409, json: { ok: false, error: { code: 'source_conflict', message: 'Duplicate fixture conflict' } },
+  }));
+  await frame.getByTestId('artboard-clone-btn').click();
+  await page.getByTestId('ghost-placement-catcher').click({ position: { x: 800, y: 500 } });
+  await expect(page.getByRole('status').filter({ hasText: 'Duplicate fixture conflict' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Макет landing desktop copy', exact: true })).toHaveCount(0);
+  await expect(frame).toHaveClass(/\bactive\b/);
+  await expect(frame.getByTestId('artboard-clone-btn')).toBeEnabled();
+});
+
+test('the artboard menu and Ctrl+D both duplicate the selected frame', async ({ page, design }) => {
+  const id = 'artboard-landing-desktop';
+  await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=${id}`);
+  const title = page.locator(`article[data-artboard-id="${id}"] .frame-title`);
+  await title.click({ button: 'right' });
+  const menuCopy = page.waitForResponse('**/api/operations/design_duplicate_artboard');
+  await page.getByRole('menuitem', { name: 'Дублировать рядом' }).click();
+  expect((await menuCopy).ok()).toBe(true);
+  const firstCopy = page.locator('article.active');
+  await expect(firstCopy.locator('.frame-title')).toHaveText('landing desktop copy');
+  await expect(firstCopy.getByTestId('artboard-clone-btn')).toBeEnabled();
+
+  const shortcutCopy = page.waitForResponse('**/api/operations/design_duplicate_artboard');
+  await page.keyboard.press('Control+d');
+  expect((await shortcutCopy).ok()).toBe(true);
+  await expect(page.locator('article.active .frame-title')).toHaveText('landing desktop copy copy');
 });

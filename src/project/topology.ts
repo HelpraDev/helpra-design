@@ -8,6 +8,7 @@ import {
   type TopologyInput, type WorkspaceService,
 } from '../contracts/project.js';
 import { descriptorText, parseDescriptor } from './format.js';
+import { sourceReceiptContext } from './source-receipt-context.js';
 import { hashBytes } from './paths.js';
 import { createAuthoredScreen, editAuthoredScreen } from './screen-authoring.js';
 import { usesScreenPool } from './screen-pool.js';
@@ -61,6 +62,8 @@ export async function mutateTopologyBatch(
   beforeCommit?: TopologyBeforeCommit,
 ): Promise<TopologyResult> {
   const { workingCopyId, operationId, expectedRevision } = batch;
+  const receiptContext = sourceReceiptContext();
+  const omitInitialApproval = receiptContext && !receiptContext.legacyPayload;
   const reader = await (async () => {
     try { return await workspace.openSnapshot(workingCopyId, expectedRevision); }
     catch (error) {
@@ -199,7 +202,7 @@ export async function mutateTopologyBatch(
         ...source.value, ...metadata, id, pageId: parent?.value.id, viewport,
         entrypoint: fork.entrypoint, recipeSourceDirectory: 'recipeSourceDirectory' in fork ? fork.recipeSourceDirectory : undefined,
         position: placeArtboard(available, viewport, { ...targetPosition, avoidOverlap: placement ? true : targetPosition.avoidOverlap }),
-        approval: { status: 'in_progress', updatedAt: reader.record.createdAt }, reference: undefined,
+        approval: omitInitialApproval ? undefined : { status: 'in_progress', updatedAt: reader.record.createdAt }, reference: undefined,
         transitions: copyTransitions && source.value.pageId === parent?.value.id ? source.value.transitions : undefined,
         ...(cloneContent === 'empty_shell' ? { scenario: metadata.scenario ?? { id: 'default' } } : {}),
       };

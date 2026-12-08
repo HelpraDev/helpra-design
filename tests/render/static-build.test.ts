@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { html as markup, parse, type DefaultTreeAdapterTypes as Tree } from 'parse5';
 import { build } from 'vite';
 import { chromium } from '@playwright/test';
+import { workspaceSelectionScript } from '../../src/contracts/screen-workspace-palette.js';
 import { buildPreview, readBuiltFile } from '../../src/render/build.js';
 import { refreshPreviewSdk } from '../../src/render/html-head.js';
 import { staticAssetFiles } from '../../src/render/static-build.js';
@@ -94,6 +95,9 @@ test.each([
  { proven: true, script: '', expected: true },
  { proven: false, script: '', expected: false },
  { proven: true, script: '<script>document.body.dataset.dynamic = "yes"</script>', expected: false },
+ { proven: true, script: `<script>${workspaceSelectionScript}</script>`, expected: true },
+ { proven: false, script: `<script>${workspaceSelectionScript}</script>`, expected: false },
+ { proven: true, script: `<script>${workspaceSelectionScript}void 0;</script>`, expected: false },
 ])('adds preview readiness only with approved provenance and a passive build', async ({ proven, script, expected }) => {
  const request = buildFixture(stateDir, { 'index.html': `<main>Содержимое</main>${script}` });
  request.standardPublicScreen = proven;

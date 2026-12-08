@@ -16,14 +16,17 @@ import {
   type WorkspaceService,
 } from '../contracts/project.js';
 import { parseDescriptor } from './format.js';
-import { approvalRevision, overlayApprovals, readApprovalState } from './approval-state.js';
+import { approvalRevision, overlayApprovals } from './approval-state.js';
+import { workspaceApprovals } from './workflow/projection.js';
 import { readSnapshotTopology } from './snapshot-topology.js';
+import { approvalVersion } from './approval-version.js';
+import { ownProperty } from '../shared/own-property.js';
 
 export function effectiveApprovalStatus(approval?: ArtboardApproval | null): ArtboardApprovalStatus {
   return approval?.status ?? 'in_progress';
 }
 
-export function buildApprovalItems(topology: ProjectTopology): ArtboardApprovalItem[] {
+export function buildApprovalItems(topology: ProjectTopology, versions?: Readonly<Record<string, number>>): ArtboardApprovalItem[] {
   const canvasesById = new Map(topology.canvases.map(({ value }) => [value.id, value]));
   const pagesById = new Map(topology.pages.map(({ value }) => [value.id, value]));
   const sorted = [...topology.artboards].sort((left, right) => {
@@ -60,6 +63,7 @@ export function buildApprovalItems(topology: ProjectTopology): ArtboardApprovalI
       comment: approval?.note ?? null,
       updatedAt: approval?.updatedAt ?? null,
       updatedBy: approval?.updatedBy ?? null,
+      approvalVersion: approvalVersion(approval, ownProperty(versions, board.id)),
       approval,
     };
   });
@@ -115,8 +119,9 @@ export async function listArtboardApprovals(
     contentRevision = reader.record.contentRevision;
   }
   const entry = !publishedRevision && (await workspace.listWorkingCopies()).find(copy => copy.workingCopyId === input.workingCopyId);
-  const state = entry ? await readApprovalState(entry.rootPath) : { version: 1 as const, sequence: 0, approvals: {}, receipts: {} };
-  const allItems = buildApprovalItems(overlayApprovals(topology, state));
+  const review = entry ? await workspaceApprovals(workspace, input.workingCopyId, entry.rootPath) : undefined;
+  const state = review?.state ?? { version: 1 as const, sequence: 0, approvals: {}, receipts: {} };
+  const allItems = buildApprovalItems(overlayApprovals(topology, state), state.approvalVersions);
   const scoped = allItems.filter((item) =>
     (!input.canvasId || item.canvasId === input.canvasId)
     && (!input.pageId || item.pageId === input.pageId),
@@ -136,7 +141,8 @@ export async function listArtboardApprovals(
     projectId: manifest.projectId,
     workingCopyId: input.workingCopyId,
     contentRevision,
-    reviewRevision: approvalRevision(state, topology),
+    reviewRevision: review?.reviewRevision ?? approvalRevision(state, topology),
+    reviewSequence: state.sequence,
     counts,
     artboards,
   };

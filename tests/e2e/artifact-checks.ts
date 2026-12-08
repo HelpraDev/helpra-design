@@ -76,6 +76,20 @@ export function pngPixel(bytes: Uint8Array, x: number, y: number): number[] {
   return Array.from(pixels.subarray((y * width + x) * 3, (y * width + x) * 3 + 3));
 }
 
+export function pngLuminanceRange(bytes: Uint8Array, rect: { x: number; y: number; width: number; height: number }): number {
+  const { width, height, pixels } = pngRgb(bytes);
+  let low = 255, high = 0;
+  for (let y = Math.max(0, Math.ceil(rect.y)); y < Math.min(height, rect.y + rect.height); y++) {
+    for (let x = Math.max(0, Math.ceil(rect.x)); x < Math.min(width, rect.x + rect.width); x++) {
+      const offset = (y * width + x) * 3;
+      const luminance = ((pixels[offset] ?? 0) + (pixels[offset + 1] ?? 0) + (pixels[offset + 2] ?? 0)) / 3;
+      low = Math.min(low, luminance);
+      high = Math.max(high, luminance);
+    }
+  }
+  return high - low;
+}
+
 export function expectPngCrop(cropped: Uint8Array, whole: Uint8Array, rect: { x: number; y: number; width: number; height: number }): void {
   const crop = pngRgb(cropped), source = pngRgb(whole);
   expect({ width: crop.width, height: crop.height }).toEqual({ width: rect.width, height: rect.height });

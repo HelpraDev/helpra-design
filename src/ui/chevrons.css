@@ -1,0 +1,40 @@
+:is(.chooser-chevron, .account-menu-chevron) {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--copper);
+  transform: rotate(90deg);
+}
+
+.ds-selector-chevron {
+  color: var(--copper);
+}
+
+:is(
+  .disclosure-chevron,
+  .approvals-section-toggle > svg,
+  .account-icon[aria-expanded] > .helpra-icon-button__icon
+) {
+  color: var(--text-muted);
+  transition: rotate var(--motion-base);
+}
+
+:is(
+  .project-row-trigger[aria-expanded="true"] > .project-chevron,
+  [aria-expanded="true"] > .disclosure-chevron,
+  .approvals-section-toggle[aria-expanded="true"] > svg,
+  .account-icon[aria-expanded="true"] > .helpra-icon-button__icon
+) {
+  rotate: 90deg;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    .project-chevron,
+    .disclosure-chevron,
+    .approvals-section-toggle > svg,
+    .account-icon[aria-expanded] > .helpra-icon-button__icon
+  ) {
+    transition: none;
+  }
+}

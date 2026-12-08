@@ -1,7 +1,9 @@
+import { designSystemSkillFieldsSchema } from '../contracts/design-system-skill.js';
+import { commentClientName } from '../contracts/comment-author.js';
 import { reviewImageSchema } from '../contracts/review-image.js';
 import { systemBrowserResultSchema } from '../contracts/system-browser.schemas.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema, type CallToolResult, type RequestId } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { AUTHORING_BRIEF_MAX_BYTES, MAX_REFERENCE_IMAGES, PROJECT_BRIEF_MAX_BYTES } from '../contracts/project-brief.js';
 import { FIND_ELEMENTS_RESPONSE_MAX_BYTES } from '../contracts/find-elements.js';
@@ -14,16 +16,21 @@ import { failure } from './results.js';
 import { mcpStructuredSuccess, mcpTextEnvelope } from './mcp-content.js';
 import { tracksArtboardReview } from './mcp-artboard-review.js';
 import { mcpInputSchema } from './mcp-input-schema.js';
+import { TOPOLOGY_PAGE_BYTES, jsonByteBound } from './topology-page-budget.js';
 
 interface McpPorts {
  guide(): Promise<GuideBundle>;
  listOperations(): Promise<OperationDescription[]>;
- execute(name: string, input: unknown): Promise<OperationResult<unknown>>;
+ execute(name: string, input: unknown, signal?: AbortSignal): Promise<OperationResult<unknown>>;
+ onCancelled?(requestId: RequestId): Promise<void>;
  resource(id: string): Promise<{ bytes: Uint8Array; mimeType: string }>;
 }
 const exportFilesSchema = z.object({ files: z.array(z.object({ name: z.string(), mimeType: z.string(), resource: z.object({ id: z.string() }) })) });
+const workflowReads = new Set(['design_list_workflow_statuses', 'design_get_artboard_workflow', 'design_list_project_events', 'design_list_trash']);
+const projectSystemReads = new Set(['design_get_system', 'design_get_design_system']);
+
 function modelInput(name: string, input: Record<string, unknown>): Record<string, unknown> {
- if (name === 'design_get_system' && !input.browser && input.detail === undefined) return { ...input, detail: 'metadata' };
+ if (projectSystemReads.has(name) && !input.browser && input.detail === undefined) return { ...input, detail: 'metadata' };
  if (name === 'design_query_graph' && input.limit === undefined) return { ...input, limit: 3 };
  if (name === 'design_inspect' && input.view === undefined) return { ...input, view: 'compact' };
  if (name === 'design_get_context' && input.detail === 'files' && input.read === undefined) return { ...input, read: Array.isArray(input.paths) && input.paths.length === 1 ? 'chunk' : 'refs' };
@@ -33,33 +40,49 @@ function textBudget(name: string, input: Record<string, unknown>, normalized: Re
  if (name === 'design_get_project_brief') return input.view === 'legacy' ? PROJECT_BRIEF_MAX_BYTES : AUTHORING_BRIEF_MAX_BYTES;
  if (name === 'design_get_system_catalog' && input.view !== 'full') return 16 * 1024;
  if (name === 'design_find_elements') return FIND_ELEMENTS_RESPONSE_MAX_BYTES;
- if (name === 'design_get_system' && !normalized.browser && normalized.detail === 'metadata') return 16 * 1024;
+ if (projectSystemReads.has(name) && !normalized.browser && (normalized.detail === 'metadata' || normalized.detail === 'skill')) return 16 * 1024;
  if (name === 'design_get_guide' && (!input.view || input.view === 'compact' || input.view === 'index')) return 4 * 1024;
  if (name === 'design_query_graph' && input.limit === undefined) return 8 * 1024;
  if (name === 'design_inspect' && normalized.view === 'compact') return 12 * 1024;
  if (name === 'design_get_context' && normalized.read !== 'full') {
+  if (normalized.detail === 'topology') return 3 * TOPOLOGY_PAGE_BYTES;
   if (normalized.detail === 'implementation' || normalized.read === 'refs') return 12 * 1024;
   if (normalized.read === 'chunk') return 16 * 1024;
  }
  return undefined;
 }
-export function createMcpServer(ports: McpPorts, { stateless = false } = {}) {
- const server = new Server({ name: 'helpra-design', version: '0.1.0' }, { capabilities: { tools: {}, resources: {} }, instructions: GUIDE_INSTRUCTIONS });
+export function createMcpServer(ports: McpPorts, { stateless = false, external = false } = {}) {
+ const server = new Server({ name: 'helpra-design', version: '0.1.0' }, { capabilities: { tools: {}, resources: {} },
+  instructions: external ? 'Discover available operations with tools/list and available projects with design_list_projects. Each call is authorized for its target. Approval and rework require a user request.' : GUIDE_INSTRUCTIONS });
  // A stdio connection may list its issued links. HTTP requests keep no cross-client map.
  const resources = new Map<string, { name: string; mimeType: string }>();
  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: (await ports.listOperations()).map(({ name, inputSchema }) => {
   const description = typeof inputSchema.description === 'string' ? inputSchema.description : '';
-  const review = tracksArtboardReview(name)
+  const review = !external && tracksArtboardReview(name)
    ? ' MCP sets directly edited or newly created artboards to in_progress. Shared-only edits preserve approvals. After verification, explicitly set pending_approval with design_set_artboard_approval.'
    : '';
   return { name, description: (description + review).trim(), inputSchema: mcpInputSchema(inputSchema),
-   ...(['design_list_artboard_approvals', 'design_list_screen_transitions', 'design_list_project_component_dirs', 'design_list_assets', 'design_list_ds_docs', 'design_get_ds_doc', 'design_validate_design_system', 'design_screenshot_design_system', 'design_get_publication_status', 'design_find_elements', 'design_get_system_catalog', 'design_get_project_brief'].includes(name) ? { annotations: { readOnlyHint: true } } : {}) };
+   ...((workflowReads.has(name) || projectSystemReads.has(name) || ['design_list_artboard_approvals', 'design_list_screen_transitions', 'design_list_project_component_dirs', 'design_list_assets', 'design_list_ds_docs', 'design_get_ds_doc', 'design_validate_design_system', 'design_screenshot_design_system', 'design_get_publication_status', 'design_find_elements', 'design_get_system_catalog', 'design_get_project_brief'].includes(name)) ? { annotations: { readOnlyHint: true } } : {}) };
  }) }));
- server.setRequestHandler(CallToolRequestSchema, async ({ params }): Promise<CallToolResult> => {
-  const input = params.arguments ?? {}, normalized = modelInput(params.name, input);
-  const maximum = textBudget(params.name, input, normalized);
+ server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal, requestId }): Promise<CallToolResult> => {
+  const input = params.arguments ?? {};
+  const namedComment = params.name === 'design_create_comment' || params.name === 'design_reply_comment' && !('editMessageId' in input);
+  const client = server.getClientVersion();
+  const normalized = modelInput(params.name, namedComment ? commentClientName(input, client?.title || client?.name) : input);
+  let maximum = textBudget(params.name, input, normalized);
   try {
-   const result = await ports.execute(params.name, normalized);
+   const result = await ports.execute(params.name, normalized, signal);
+   if (params.name === 'design_get_context' && normalized.detail === 'topology' &&
+       jsonByteBound(result, TOPOLOGY_PAGE_BYTES + 4096) > TOPOLOGY_PAGE_BYTES + 4096) {
+    throw new DesignError('resource_limit', 'Topology page exceeds its text budget');
+   }
+   if (maximum && projectSystemReads.has(params.name) && result.ok) {
+    const skill = designSystemSkillFieldsSchema.safeParse(result.data);
+    if (skill.success && (skill.data.skillMarkdown !== undefined || skill.data.skillDiagnostic)) {
+     // Keep the metadata budget intact while allowing the separately bounded skill.
+     maximum += Buffer.byteLength(JSON.stringify(JSON.stringify(skill.data)));
+    }
+   }
    const content = mcpTextEnvelope(result).content;
    if (!stateless) for (const block of content) if (block.type === 'resource_link') resources.set(block.uri, { name: block.name, mimeType: block.mimeType ?? 'application/octet-stream' });
    if (result.ok) {
@@ -68,7 +91,7 @@ export function createMcpServer(ports: McpPorts, { stateless = false } = {}) {
      if (!stateless) resources.set(uri, { name, mimeType });
      content.push({ type: 'resource_link', uri, name, mimeType });
     };
-     if (params.name === 'design_get_project_brief') {
+    if (params.name === 'design_get_project_brief') {
      const brief = z.object({ view: z.literal('authoring'), referenceScreens: z.array(z.object({
       artboardId: z.string(), resource: z.object({ id: z.string() }),
      })).max(MAX_REFERENCE_IMAGES) }).safeParse(result.data);
@@ -76,6 +99,7 @@ export function createMcpServer(ports: McpPorts, { stateless = false } = {}) {
       const resource = await ports.resource(reference.resource.id);
       if (resource.mimeType !== 'image/png') throw new DesignError('capture_unavailable', 'Reference capture is not a PNG');
       content.push({ type: 'image', data: Buffer.from(resource.bytes).toString('base64'), mimeType: 'image/png' });
+      link(reference.resource.id, `${reference.artboardId}.png`, 'image/png');
      }
     }
     const capture = captureRefSchema.safeParse(result.data);
@@ -95,7 +119,7 @@ export function createMcpServer(ports: McpPorts, { stateless = false } = {}) {
     if (systemFile.success && systemFile.data.browser.kind === 'file') link(systemFile.data.browser.resource.id, systemFile.data.browser.file.path.split('/').at(-1) ?? 'system-source', systemFile.data.browser.file.mimeType);
     const review = z.object({ attachments: z.array(reviewImageSchema) }).safeParse(result.data);
     if (review.success) for (const image of review.data.attachments) {
-     const id = /^helpra-design:\/\/resources\/(review_image_[a-f0-9]{64}_[a-f0-9]{64})$/.exec(image.resourceUri)?.[1];
+    const id = /^helpra-design:\/\/resources\/(review_image_[a-f0-9]{64}_[a-f0-9]{64}|external-[A-Za-z0-9_-]{43})$/.exec(image.resourceUri)?.[1];
      if (id) link(id, image.fileName, image.mimeType);
     }
     const files = exportFilesSchema.safeParse(result.data);
@@ -111,6 +135,8 @@ export function createMcpServer(ports: McpPorts, { stateless = false } = {}) {
     return mcpTextEnvelope(failure(new DesignError('resource_limit', 'Compact MCP response exceeds its byte limit.')));
    }
    return response;
+  } finally {
+   if (signal.aborted) await ports.onCancelled?.(requestId);
   }
  });
  server.setRequestHandler(ListResourcesRequestSchema, async () => { const guide = await ports.guide(); return { resources: [{ uri: GUIDE_URI, name: 'helpra-design', mimeType: 'text/markdown', _meta: { guide: guide.identity } }, ...[...resources].map(([uri, metadata]) => ({ uri, ...metadata }))] }; });

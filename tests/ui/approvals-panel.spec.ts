@@ -1,18 +1,19 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test as base, expect } from '../e2e/fixture.js';
+import { expectCompactPopup } from '../fixtures/compact-popup-shadows.js';
 
 const captureDir = process.env.HELPRA_APPROVALS_CAPTURE_DIR;
 
 const test = base.extend<{ checkBrowserErrors: void }>({
-  checkBrowserErrors: [async ({ page }, use) => {
+  checkBrowserErrors: [async ({ page, design }, use) => {
     const errors: string[] = [];
     page.on('console', (message) => {
       if (message.type() === 'error') errors.push(message.text());
     });
     page.on('pageerror', (error) => errors.push(error.message));
     await use();
-    expect(errors).toEqual([]);
+    expect(errors, `Browser errors with the test service at ${design.controlOrigin}`).toEqual([]);
   }, { auto: true }],
 });
 
@@ -143,7 +144,7 @@ test('review groups, queue, one-click actions and notes across themes and reload
   for (const theme of ['dark', 'light'] as const) {
     await changeTheme(theme);
     const activeRow = panel.locator('[aria-current="true"]');
-    await expect(panel).toHaveCSS('border-top-width', '0px');
+    await expectCompactPopup(panel, theme, 'lift');
     await expect(activeRow).toHaveCSS('border-top-width', '0px');
     await expect(activeRow).not.toHaveCSS('box-shadow', 'none');
     for (const button of ['.approvals-approve-btn', '.approvals-rework-btn']) {
@@ -152,11 +153,15 @@ test('review groups, queue, one-click actions and notes across themes and reload
     }
     await expect(activeRow.locator('.approval-row-sub')).toHaveCSS('text-overflow', 'ellipsis');
     await expect(activeRow.locator('.approval-row-sub')).toHaveAttribute('data-tooltip', 'Overview · Обновлён hero-блок и отступы кнопок');
-    await expect(activeRow.locator('.approval-row-title')).toHaveCSS(
-      'color',
-      await panel.locator('.approval-row:not([aria-current]) .approval-row-title').first()
-        .evaluate((title) => getComputedStyle(title).color),
-    );
+    await expect.poll(() => panel.evaluate(element => {
+      const selected = element.querySelector('.approval-row[aria-current="true"] .approval-row-title');
+      const other = element.querySelector('.approval-row:not([aria-current]) .approval-row-title');
+      if (!selected || !other) return false;
+      const colorsMatch = getComputedStyle(selected).color === getComputedStyle(other).color;
+      const transitioning = [selected, other].some(title => title.getAnimations().some(animation =>
+        animation instanceof CSSTransition && animation.transitionProperty === 'color' && animation.playState === 'running'));
+      return colorsMatch && !transitioning;
+    })).toBe(true);
     await capture(theme);
   }
   await changeTheme('dark');
@@ -231,19 +236,25 @@ test('review groups, queue, one-click actions and notes across themes and reload
   await approvedToggle.click();
 
   const more = panel.getByRole('button', { name: 'Другие действия', exact: true });
-  const actions = panel.getByRole('group', { name: 'Другие действия', exact: true });
+  const actions = page.getByRole('menu', { name: 'Другие действия', exact: true });
   await more.click();
-  await expect(actions.getByRole('button', { name: 'На одобрение', exact: true })).toBeVisible();
-  await expect(actions.getByRole('button', { name: 'Снять статус', exact: true })).toBeVisible();
-  const menuBox = await actions.boundingBox();
-  const triggerBox = await more.boundingBox();
-  expect(menuBox && triggerBox && menuBox.y + menuBox.height < triggerBox.y).toBe(true);
-  expect(menuBox && triggerBox && Math.abs(menuBox.x + menuBox.width - triggerBox.x - triggerBox.width) <= 1).toBe(true);
+  await expect(actions.getByRole('menuitem', { name: 'На одобрение', exact: true })).toBeVisible();
+  await expect(actions.getByRole('menuitem', { name: 'Снять статус', exact: true })).toBeVisible();
+  await expect.poll(() => more.evaluate(trigger => new Promise(resolve => requestAnimationFrame(() => {
+    const menu = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+    if (!menu) return resolve(null);
+    const menuBox = menu.getBoundingClientRect();
+    const triggerBox = trigger.getBoundingClientRect();
+    resolve({
+      clearsTrigger: menuBox.bottom < triggerBox.top,
+      alignedRight: Math.abs(menuBox.right - triggerBox.right) <= 1,
+    });
+  })))).toEqual({ clearsTrigger: true, alignedRight: true });
   await page.keyboard.press('Escape');
   await expect(actions).toBeHidden();
   await expect(panel).toBeVisible();
   await more.click();
-  await actions.getByRole('button', { name: 'В работу', exact: true }).click();
+  await actions.getByRole('menuitem', { name: 'В работу', exact: true }).click();
   await expect(inProgressToggle).toContainText('В работе · 3');
   await expect(approvedToggle).toContainText('Одобрено · 4');
 
@@ -265,11 +276,11 @@ test('review groups, queue, one-click actions and notes across themes and reload
 
   await panel.getByRole('button', { name: 'На переделку', exact: true }).click();
   await expect(note).toHaveValue('');
-  await expect(panel.getByRole('button', { name: 'Отправить', exact: true })).toBeEnabled();
+  await expect(panel.locator('button[type=submit]')).toBeDisabled();
   await note.fill('   ');
-  await expect(panel.getByRole('button', { name: 'Отправить', exact: true })).toBeEnabled();
+  await expect(panel.locator('button[type=submit]')).toBeDisabled();
   await note.fill('Сдвинуть кнопку правее');
-  await expect(panel.getByRole('button', { name: 'Отправить', exact: true })).toBeEnabled();
+  await expect(panel.locator('button[type=submit]')).toBeEnabled();
   await note.press('Enter');
   await expect(note).toHaveCount(0);
   await expect(pendingToggle).toContainText('Ожидают одобрения · 0');
@@ -281,10 +292,10 @@ test('review groups, queue, one-click actions and notes across themes and reload
   await expect(reworkSection).toContainText('Сдвинуть кнопку правее');
 
   await more.click();
-  await actions.getByRole('button', { name: 'Изменить заметку', exact: true }).click();
+  await actions.getByRole('menuitem', { name: 'Изменить заметку', exact: true }).click();
   await expect(note).toHaveValue('Сдвинуть кнопку правее');
   await note.fill('Сдвинуть кнопку правее на 8px');
-  await panel.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await panel.locator('button[type=submit]').click();
   await expect(reworkSection).toContainText('Сдвинуть кнопку правее на 8px');
 
   // Reload page and verify all 4 status counts and notes persisted
@@ -317,10 +328,10 @@ test('review groups, queue, one-click actions and notes across themes and reload
   await expect(headerTrigger).toBeInViewport();
   await reloadedPanel.getByRole('button', { name: /landing desktop/ }).click();
   await more.click();
-  await actions.getByRole('button', { name: 'На одобрение', exact: true }).click();
+  await actions.getByRole('menuitem', { name: 'На одобрение', exact: true }).click();
   await expect(page.getByTestId('header-approvals-count')).toHaveText('1');
   await more.click();
-  await actions.getByRole('button', { name: 'Снять статус', exact: true }).click();
+  await actions.getByRole('menuitem', { name: 'Снять статус', exact: true }).click();
   await expect(page.getByTestId('header-approvals-count')).toHaveCount(0);
   await expect(reloadedPanel.getByRole('button', { name: 'В работе · 4', exact: true })).toBeVisible();
   await reloadedPanel.getByRole('button', { name: 'Закрыть панель ревью', exact: true }).click();
@@ -331,6 +342,8 @@ test('rapid approve clicks auto-advance through pending_approval queue across ca
   design,
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+
   const postApproval = async (artboardId: string, body: Record<string, unknown>) => {
     const res = await fetch(
       `${design.controlOrigin}/api/working-copies/${design.workingCopyId}/artboards/${artboardId}/approval`,
@@ -385,7 +398,7 @@ test('rapid approve clicks auto-advance through pending_approval queue across ca
   await expect(page.locator('.workspace')).toHaveAttribute('data-canvas-id', 'canvas-landing');
   await expect(page.getByTestId('approvals-queue-position')).toHaveText('1 / 1');
 
-  // Wait for camera flight to settle on the last pending artboard, then approve it -> stays in place without camera jump
+  // Check the fitted camera on the last pending artboard before approving it.
   await expect.poll(async () => page.evaluate(() => {
     const workspace = document.querySelector('.workspace');
     const artboard = document.querySelector('article.artboard.active .artboard-paper');

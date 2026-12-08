@@ -8,6 +8,7 @@ RUN npm run build
 FROM node:24-bookworm-slim
 ENV HELPRA_DESIGN_HOME=/var/lib/helpra-design \
     PLAYWRIGHT_BROWSERS_PATH=/opt/helpra-playwright \
+    HELPRA_DESIGN_UPDATE_MODE=kubernetes \
     DESIGN_BIND_HOST=0.0.0.0
 WORKDIR /app
 COPY --from=build /app/package.json /app/package-lock.json ./

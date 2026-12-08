@@ -1,9 +1,11 @@
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from '../project/compilers.js';
 
 export interface ExportRange { start: number; end: number }
 
 /** Positions are in the verified source text. Type-only and ambient declarations have no runtime value. */
 export function runtimeExports(source: ts.SourceFile): Map<string, ExportRange> {
+  const ts = loadTypeScript();
   const locals = new Map<string, ExportRange>();
   const exported = new Map<string, ExportRange>();
   const aliases: { local: string; name: string }[] = [];

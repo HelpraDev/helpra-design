@@ -1,3 +1,5 @@
+:root { scrollbar-gutter: auto; }
+
 /* Base reset and typography built directly on canonical system-helpra tokens. */
 :root,
 :root[data-theme="dark"],
@@ -16,75 +18,12 @@
 body {
   margin: 0;
 }
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-button {
-  cursor: pointer;
-}
-button,
-input,
-select,
-textarea {
-  outline: none;
-}
-button:focus-visible,
-summary:focus-visible {
-  outline: 2px solid var(--focus-ring);
+:where(a[href], [tabindex]:not([tabindex="-1"]), input[type="radio"], input[type="color"], input[type="file"], .pencil-swatch):focus-visible {
+  outline: 1px solid var(--focus-ring);
   outline-offset: 2px;
-}
-:root :is(input, textarea):focus-visible {
-  box-shadow: inset 0 0 0 2px var(--focus-ring);
-  outline: 2px solid transparent;
-  outline-offset: -2px;
-}
-:root select:focus-visible {
-  box-shadow: var(--shadow-lift), 0 0 0 2px var(--focus-ring);
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-}
-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
 }
 a {
   color: var(--text-copper);
-}
-button {
-  border: 0;
-  background: none;
-}
-input,
-select,
-textarea {
-  min-width: 0;
-  width: 100%;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--panel-strong);
-  padding: 8px 10px;
-  line-height: 1.45;
-  font-weight: var(--font-weight-form-value);
-}
-input,
-select {
-  min-height: 38px;
-}
-input::placeholder,
-textarea::placeholder {
-  font-weight: 400;
-  color: var(--text-muted);
-}
-select {
-  box-shadow: var(--shadow-lift);
-}
-textarea {
-  resize: none;
-  min-height: 76px;
 }
 label {
   display: flex;
@@ -92,14 +31,6 @@ label {
   gap: 7px;
   font-size: 12px;
   font-weight: 700;
-}
-input[type="checkbox"] {
-  width: 15px;
-  min-height: 15px;
-  height: 15px;
-  margin: 0;
-  accent-color: var(--text-copper);
-  flex: none;
 }
 h1,
 h2,
@@ -143,4 +74,44 @@ svg {
 }
 ::selection {
   background: color-mix(in srgb, var(--logo-copper) 40%, transparent);
+}
+
+/* Keep a packaged field in the form’s existing grid or flex slot. */
+.design-inline-field { display: contents; }
+
+.helpra-select > .helpra-select__control { padding-inline-end: 34px; }
+button.helpra-select__control:not(:disabled) {
+  background-color: transparent;
+  box-shadow: none;
+}
+button.helpra-select__control:is(:hover, [aria-expanded="true"]):not(:disabled) {
+  background-color: var(--selectable-row-hover-bg);
+}
+button.helpra-select__control:focus-visible {
+  box-shadow: 0 0 0 1px var(--focus-ring);
+}
+
+/* The primitive measures this width before clamping the fixed overlay to the viewport. */
+.helpra-select__listbox {
+  min-width: min(240px, calc(100% - 16px));
+  overflow-x: hidden;
+}
+
+/* Modal contents keep their own elevation, even inside a canvas overlay. */
+.helpra-select__listbox[data-canvas-overlay],
+.fullscreen-play-overlay > .helpra-tooltip,
+:root:has([aria-describedby*="helpra-tooltip-"]:is(.canvas-view *, [data-canvas-overlay], [data-canvas-overlay] *):not(
+  :is([data-modal-id], [data-modal-portal], dialog[open], [aria-modal="true"]) *
+)) .helpra-tooltip {
+  border: 0;
+  box-shadow: var(--shadow-lift);
+}
+/* Compact coordinates and token editors keep keyboard steps without native steppers. */
+:is(.inspector-metric-field, .annotation-properties, .ds-value-field) input[type="number"] {
+  appearance: textfield;
+}
+:is(.inspector-metric-field, .annotation-properties, .ds-value-field) input[type="number"]::-webkit-inner-spin-button,
+:is(.inspector-metric-field, .annotation-properties, .ds-value-field) input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }

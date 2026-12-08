@@ -1,3 +1,4 @@
+import { Button as UiButton } from "@helpra/ui/primitives";
 import { localized } from "../localizedCopy.js";
 import type { Component } from "../../contracts/system.js";
 import { NATIVE_LIBRARY, isNativeComponent } from "../componentLibrary.js";
@@ -20,7 +21,7 @@ export function SystemNativeLibrary({ components, query, onComponents }: {
       <ul>
         {native.map((component) => (
           <li key={component.id}>
-            <button type="button" disabled={!onComponents} onClick={() => onComponents?.(component.id)}>
+            <UiButton variant="ghost" size="sm" type="button" disabled={!onComponents} onClick={() => onComponents?.(component.id)}>
               <Icon name="component" />
               <span>
                 <strong>{component.name}</strong>
@@ -28,7 +29,7 @@ export function SystemNativeLibrary({ components, query, onComponents }: {
                   {Object.keys(component.variants).length} {localized("вариантов ·") + " "}{component.examples.length} {localized("примеров")}</small>
               </span>
               <Badge tone={component.mappingStatus === "verified" ? "success" : "neutral"}>{component.mappingStatus}</Badge>
-            </button>
+            </UiButton>
           </li>
         ))}
       </ul>

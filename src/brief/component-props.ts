@@ -1,6 +1,8 @@
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from '../project/compilers.js';
 
 export function declaredProps(path: string, content: string, exports: readonly string[]): string[] {
+  const ts = loadTypeScript();
   const script = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true);
   const types = new Map<string, readonly ts.TypeElement[]>();
   for (const statement of script.statements) {

@@ -1,5 +1,5 @@
 import { localized } from "./localizedCopy.js";
-import type { ContextMenuItem } from "./ContextMenu.js";
+import type { ContextMenuItem, ContextMenuState } from "./ContextMenu.js";
 
 const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
@@ -8,6 +8,26 @@ let pendingMenuActionEpoch = 0;
 
 export function invalidatePendingMenuActions(): void {
   pendingMenuActionEpoch += 1;
+}
+
+export function returnMenuFocus(menu: Pick<ContextMenuState, "trigger" | "source"> & { modalAnchor?: { element: Element } }): void {
+  const target = menu.trigger ?? menu.modalAnchor?.element ??
+    menu.source?.closest("button, [href], input, textarea, [tabindex]");
+  if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+}
+
+const pointerFocusTarget = 'button, a[href], input, textarea, select, summary, label, iframe, [role="button"], [tabindex]:not([tabindex^="-"]), [contenteditable]:not([contenteditable="false"])';
+
+export function restoreFocusAfterPointerDismiss(doc: Document, restore: () => void, clicked?: Element): void {
+  if (clicked?.closest(pointerFocusTarget)) return;
+  // Wait for the pointer's native focus action and any new menu to settle.
+  doc.defaultView?.requestAnimationFrame(() => {
+    const active = doc.activeElement;
+    // A blank canvas may receive native focus without being an interactive control.
+    const focusedBackground = clicked && active?.contains(clicked) &&
+      active.matches('[tabindex="-1"]') && !active.matches(pointerFocusTarget);
+    if (active === doc.body || focusedBackground) restore();
+  });
 }
 
 function runWhileGestureActive<T>(task: Promise<T>, onResolved: (value: T) => void): void {

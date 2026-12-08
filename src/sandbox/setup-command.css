@@ -1,0 +1,15 @@
+.setup-command {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-sm);
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius-control);
+  background: var(--input);
+}
+
+.setup-command code {
+  user-select: text;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}

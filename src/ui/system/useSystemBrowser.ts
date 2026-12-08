@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { z } from 'zod';
 import { dsThemesSchema } from "../../contracts/design-system-themes.js";
 import { systemBrowserResultSchema } from "../../contracts/system-browser.schemas.js";
+import { systemReaderSchema, type ReaderDocument, type SystemReaderBootstrap } from '../../contracts/system-reader.js';
 import { errorMessage, type DesignClient } from "../api.js";
+import { recordGitHubStarValueAction } from "../githubStarPrompt.js";
 import type { OpenProject } from "../models.js";
 import type { SystemBrowserSource } from "./systemBrowser.types.js";
 import { createSystemBrowserSource } from "./systemBrowserSource.js";
@@ -54,7 +57,8 @@ export function useSystemBrowser(client: DesignClient, project: OpenProject) {
       });
     return () => controller.abort();
   }, [client, projectId, workingCopyId, contentRevision, attempt]);
-  return { ...state, retry: () => setAttempt((value) => value + 1) };
+  const retry = useCallback(() => setAttempt(value => value + 1), []);
+  return { ...state, retry };
 }
 
 async function loadSupplementalFiles(
@@ -104,11 +108,14 @@ async function loadSupplementalFiles(
   };
 }
 
-export function useStandaloneSystemBrowser(client: DesignClient, systemId: string) {
+const readerReply = z.object({ reader: systemReaderSchema });
+
+export function useStandaloneSystemBrowser(client: DesignClient, systemId: string, bootstrap?: SystemReaderBootstrap) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
     source: SystemBrowserSource | null;
     supplemental: StandaloneSystemSupplemental;
+    documents?: ReaderDocument[];
     error: string;
     loading: boolean;
   }>({ source: null, supplemental: {}, error: "", loading: true });
@@ -116,14 +123,16 @@ export function useStandaloneSystemBrowser(client: DesignClient, systemId: strin
   useEffect(() => {
     const controller = new AbortController();
     setState({ source: null, supplemental: {}, error: "", loading: true });
-    void client
-      .operation(
+    const external = client.identity?.mode === 'external';
+    const read = external ? attempt === 0 && bootstrap ? Promise.resolve(bootstrap) : client.requestJson(
+      `/api/editor-target?${new URLSearchParams({ systemId })}`, { method: 'GET', signal: controller.signal }, readerReply,
+    ).then(data => data.reader) : client.operation(
         "design_browse_design_system",
         { systemId, browser: { kind: "catalog" } },
         systemBrowserResultSchema,
         controller.signal,
-      )
-      .then(async (result) => {
+      ).then(catalog => ({ catalog, supplemental: undefined, documents: undefined }));
+    void read.then(async ({ catalog: result, supplemental: config, documents }) => {
         const source = createSystemBrowserSource(
           client,
           {
@@ -141,11 +150,13 @@ export function useStandaloneSystemBrowser(client: DesignClient, systemId: strin
               controller.signal,
             ),
         );
-        const supplemental = await loadSupplementalFiles(source);
+        const supplemental = config ?? await loadSupplementalFiles(source);
         if (!controller.signal.aborted) {
+          recordGitHubStarValueAction(client.identity?.mode);
           setState({
             source,
             supplemental,
+            documents,
             error: "",
             loading: false,
           });
@@ -161,7 +172,8 @@ export function useStandaloneSystemBrowser(client: DesignClient, systemId: strin
           });
       });
     return () => controller.abort();
-  }, [client, systemId, attempt]);
+  }, [client, systemId, bootstrap, attempt]);
 
-  return { ...state, retry: () => setAttempt((value) => value + 1) };
+  const retry = useCallback(() => setAttempt(value => value + 1), []);
+  return { ...state, retry };
 }

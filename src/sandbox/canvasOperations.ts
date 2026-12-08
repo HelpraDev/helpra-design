@@ -1,3 +1,4 @@
+import { browserUuid } from '../shared/browser-uuid.js';
 import { z } from "zod";
 import { annotationMutationInputSchema } from "../contracts/annotations.js";
 import { setArtboardAppearanceInputSchema } from "../contracts/artboard-appearance.js";
@@ -13,6 +14,9 @@ import { generatedArtboardId } from "../ui/artboardId.js";
 import { boardPath, canvasId } from "./project.js";
 import { sandboxArtboardView, sandboxPreviewUrl } from "./previewLocation.js";
 import { missingSandboxItem, type SandboxState } from "./SandboxState.js";
+import { applyArtboardBatch, batchTopologyInputSchema } from "./artboardBatch.js";
+import { patchArtboard } from "../ui/projectArtboardEdits.js";
+import { currentLanguage } from "../ui/workbenchI18n.js";
 
 export function canvasOperations(state: SandboxState) {
   type MutationInput = { operationId: string; expectedRevision: string };
@@ -30,9 +34,9 @@ export function canvasOperations(state: SandboxState) {
   }
 
   function append(board: Omit<Artboard, "order">) {
-    const index = state.topology.pages.find(({ value }) => value.id === board.pageId)?.value.artboardPaths.length ?? 0;
-    const order = Math.max(-1, ...state.topology.artboards.map(({ value }) => value.order)) + 1;
-    return state.commit({ artboardId: board.id, pageId: board.pageId, path: boardPath(board.id), index,
+    const index = state.page(board.pageId).value.artboardPaths.length;
+    const order = Math.max(-1, ...state.boardsOnPage(board.pageId).map(board => board.order)) + 1;
+    return state.commit({ artboardId: board.id, pageId: board.pageId, path: boardPath(board.id, board.pageId), index,
       artboard: { ...board, order } });
   }
 
@@ -43,12 +47,12 @@ export function canvasOperations(state: SandboxState) {
       const contentRevision = request.contentRevision ?? state.contentRevision;
       const record: RenderRecord = {
         ...state.scope, ...defaultArtboardScene(board), contentRevision,
-        artboardId: board.id, renderId: "render-" + crypto.randomUUID(),
-        channelId: crypto.randomUUID(), rendererVersion: "sandbox",
+        artboardId: board.id, renderId: "render-" + browserUuid(),
+        channelId: browserUuid(), rendererVersion: "sandbox",
         ...(sandboxArtboardView(board) === "empty" ? { emptySketch: true as const } : {}),
         dependencyDigest: contentRevision, status: "ready", diagnostics: [], createdAt: new Date().toISOString(),
       };
-      return { ...record, previewUrl: sandboxPreviewUrl(location.href, board, record) };
+      return { ...record, previewUrl: sandboxPreviewUrl(location.href, board, record, currentLanguage()) };
     },
     design_set_artboard_approval(raw: unknown) {
       const input = setArtboardApprovalInputSchema.parse(raw);
@@ -69,11 +73,11 @@ export function canvasOperations(state: SandboxState) {
       const input = createArtboardInputSchema.parse(raw);
       const id = await generatedArtboardId(input.workingCopyId, input.operationId);
       return once(input, () => {
-        state.assertPage(input.pageId);
+        state.page(input.pageId);
         const viewport = input.viewport ?? artboardPresets[input.preset ?? "desktop"];
         return append({
           schemaVersion: 1, id, pageId: input.pageId, name: input.name, viewport,
-          position: placeArtboard(state.topology.artboards.map(({ value }) => value), viewport, input.placement),
+          position: placeArtboard(state.boardsOnPage(input.pageId), viewport, input.placement),
           theme: input.theme ?? "light", borderRadius: input.borderRadius, background: input.background,
           entrypoint: { kind: "html", path: "src/screens/" + id + ".html" }, scenario: { id: "default" },
         });
@@ -81,15 +85,17 @@ export function canvasOperations(state: SandboxState) {
     },
     async design_duplicate_artboard(raw: unknown) {
       const input = duplicateArtboardInputSchema.parse(raw);
-      const id = await generatedArtboardId(input.workingCopyId, input.operationId);
+      const id = await generatedArtboardId(input.workingCopyId, input.operationId, input.sourceArtboardId);
       return once(input, () => {
         const source = state.board(input.sourceArtboardId);
         const targetPageId = input.targetPageId ?? source.pageId;
-        state.assertPage(targetPageId);
+        state.page(targetPageId);
         if (input.targetCanvasId && input.targetCanvasId !== canvasId) return missingSandboxItem();
-        const siblings = state.topology.artboards.map(({ value }) => value);
+        const siblings = state.boardsOnPage(targetPageId);
+        const samePage = targetPageId === source.pageId;
         const placement = input.placement ?? {
-          mode: "relative", relativeToArtboardId: source.id, position: "right", align: "start", avoidOverlap: true,
+          mode: "relative", align: "start", avoidOverlap: true,
+          ...(samePage ? { relativeToArtboardId: source.id, position: "right" } : { position: "row_end" }),
         };
         const empty = input.cloneContent === "empty_shell";
         return append({
@@ -106,37 +112,47 @@ export function canvasOperations(state: SandboxState) {
       const input = deleteArtboardInputSchema.parse(raw);
       return once(input, () => {
         const patch = state.boardPatch(state.board(input.artboardId));
-        state.deleted.set(input.operationId, patch);
+        state.deleted.set(input.operationId, [patch]);
         return state.commit({ ...patch, artboard: null });
       });
     },
     design_restore_artboard(raw: unknown) {
       const input = restoreArtboardInputSchema.parse(raw);
       return once(input, () => {
-        const patch = state.deleted.get(input.deletionOperationId) ?? missingSandboxItem();
+        const patches = state.deleted.get(input.deletionOperationId) ?? missingSandboxItem();
+        const patch = patches[0];
+        if (!patch || (input.group ? patches.length < 2 : patches.length !== 1)) return missingSandboxItem();
+        for (const item of patches) {
+          state.page(item.pageId);
+          if (state.topology.artboards.some(({ value }) => value.id === item.artboardId)) return missingSandboxItem();
+        }
         state.deleted.delete(input.deletionOperationId);
-        return state.commit(patch);
+        if (!input.group) return state.commit(patch);
+        return state.commitTopology(patches.toSorted((a, b) => a.index - b.index).reduce(patchArtboard, state.topology));
       });
+    },
+    design_batch_topology(raw: unknown) {
+      const input = batchTopologyInputSchema.parse(raw);
+      return once(input, () => applyArtboardBatch(state, input));
     },
     design_set_artboard_appearance(raw: unknown) {
       const input = setArtboardAppearanceInputSchema.parse(raw);
       state.checkRevision(input.expectedRevision);
       const board = state.board(input.artboardId);
-      const artboard = updateArtboardProperties(board, input, state.topology.artboards.map(({ value }) => value), "human");
+      const artboard = updateArtboardProperties(board, input, state.boardsOnPage(board.pageId), "human");
       return { ...state.commit({ ...state.boardPatch(board), artboard }), artboard };
     },
     design_mutate_annotation(raw: unknown) {
       const input = annotationMutationInputSchema.parse(raw);
       return once(input, () => {
-        const entry = state.topology.pages.find(({ value }) => value.id === input.pageId) ?? missingSandboxItem();
+        const entry = state.page(input.pageId);
         const existing = entry.value.annotations ?? [];
-        const id = input.kind === "create" ? "annotation-" + crypto.randomUUID() : input.id;
+        const id = input.kind === "create" ? "annotation-" + browserUuid() : input.id;
         const annotations = input.kind === "create" ? [...existing, { id, ...input.value }]
           : input.kind === "delete" ? existing.filter(note => note.id !== id)
           : existing.map(note => note.id === id ? { ...note, ...input.value } : note);
-        state.topology = { ...state.topology, pages: [{ ...entry, value: { ...entry.value, annotations } }] };
-        state.sourceSequence++;
-        return { contentRevision: state.contentRevision, pageId: input.pageId, annotationId: id };
+        const pages = state.topology.pages.map(page => page === entry ? { ...entry, value: { ...entry.value, annotations } } : page);
+        return { ...state.commitTopology({ ...state.topology, pages }), pageId: input.pageId, annotationId: id };
       });
     },
     design_inspect(raw: unknown) {

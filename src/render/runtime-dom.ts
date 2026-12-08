@@ -1,8 +1,8 @@
 import type { DomNode, QueryTreeResponse, SourceLocation } from '../contracts/render.js';
 
 /** Passed by value into the serialized preview SDK. All state belongs to this document. */
-export function createRuntimeDom(sources: Record<string, SourceLocation>, byteLimit: number, observe: (el: Element, box: DOMRect) => void) {
- const prefix = 'dom:' + crypto.randomUUID() + ':';
+export function createRuntimeDom(sources: Record<string, SourceLocation>, byteLimit: number, observe: (el: Element, box: DOMRect) => void, createId: () => string) {
+ const prefix = 'dom:' + createId() + ':';
  const ids = new WeakMap<Element, string>(), elements = new Map<string, WeakRef<Element>>();
  const collected = new FinalizationRegistry<string>(id => elements.delete(id));
  let serial = 0;
@@ -70,5 +70,18 @@ export function createRuntimeDom(sources: Record<string, SourceLocation>, byteLi
   else reply.truncated = false;
   return { nodes, reply };
  };
- return { inspect, identify, query, handle, resolve, single, eligible };
+ // A comment draft needs only its authored target's geometry, including before lazy-tree negotiation.
+ const queryRect = (matches: Element[], instanceId: string | undefined) => {
+  const exact = matches.filter(el => eligible(el) && (el.closest('[data-design-instance]')?.getAttribute('data-design-instance') ?? undefined) === instanceId);
+  const boxes = exact.map(el => {
+   const box = el.getBoundingClientRect();
+   observe(el, box);
+   return box;
+  }).filter(box => box.width > 0 && box.height > 0);
+  const box = boxes[0];
+  if (!box) return { status: 'missing' };
+  if (boxes.length !== 1) return { status: 'ambiguous' };
+  return { status: 'exact', rect: { x: box.x + scrollX, y: box.y + scrollY, width: box.width, height: box.height } };
+ };
+ return { inspect, identify, query, queryRect, handle, resolve, single, eligible };
 }

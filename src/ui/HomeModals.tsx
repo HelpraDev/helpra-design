@@ -1,14 +1,16 @@
+import { browserUuid } from '../shared/browser-uuid.js';
+import { Input, Textarea } from "@helpra/ui/primitives";
 import { z } from "zod";
 import { useState, type FormEvent } from "react";
 import { DesignClient, errorMessage } from "./api.js";
 import {
-  contextSchema,
+  summaryContextSchema,
   jsonSchema,
   type DesignSystemCatalogItem,
   type ProjectCanvasSummary,
   type WorkingCopy,
-} from "./models.js";
-import { Button, Dialog, Notice } from "./primitives.js";
+} from "./homeModels.js";
+import { Button, Dialog, DialogDismissButton, Notice } from "./primitives.js";
 import { CustomSelect } from "./CustomSelect.js";
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
 
@@ -61,7 +63,7 @@ export function EditProjectDialog({
       <form className="dialog-body" onSubmit={(event) => void submit(event)}>
         <label>
           {t("projectNameLabel")}
-          <input
+          <Input containerClassName="design-inline-field"
             autoFocus
             required
             maxLength={120}
@@ -71,7 +73,7 @@ export function EditProjectDialog({
         </label>
         <label>
           {t("projectDescLabel")}
-          <textarea
+          <Textarea containerClassName="design-inline-field"
             maxLength={1000}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
@@ -80,9 +82,9 @@ export function EditProjectDialog({
         </label>
         {error && <Notice error>{error}</Notice>}
         <footer>
-          <Button onClick={onClose} disabled={busy}>
+          <DialogDismissButton disabled={busy}>
             {t("cancel")}
-          </Button>
+          </DialogDismissButton>
           <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
             {t("save")}
           </Button>
@@ -111,11 +113,11 @@ export function RemoveProjectDialog({
     setBusy(true);
     setError("");
     try {
-      await client.operation(
-        "design_remove_project",
-        { workingCopyId: copy.workingCopyId },
-        jsonSchema,
-      );
+      const target = { workingCopyId: copy.workingCopyId };
+      if (client.identity?.mode === "external") {
+        const context = await client.operation("design_get_context", { ...target, detail: "summary" }, summaryContextSchema);
+        await client.operation("design_archive_project", { ...target, expectedRevision: context.contentRevision }, jsonSchema);
+      } else await client.operation("design_remove_project", target, jsonSchema);
       await onRemoved();
       onClose();
     } catch (reason) {
@@ -125,20 +127,22 @@ export function RemoveProjectDialog({
     }
   }
 
+  const external = client.identity?.mode === "external";
+  const removeLabel = t(external ? "archiveProject" : "removeFromCatalog");
   return (
-    <Dialog title={t("removeProjectTitle")} onClose={onClose} closeDisabled={busy}>
+    <Dialog title={external ? removeLabel : t("removeProjectTitle")} onClose={onClose} closeDisabled={busy}>
       <div className="dialog-body">
         <p>
           <strong>{copy.name ?? copy.projectId}</strong>
         </p>
-        <p className="muted">{t("removeProjectNote")}</p>
+        <p className="muted">{t(external ? "archiveProjectNote" : "removeProjectNote")}</p>
         {error && <Notice error>{error}</Notice>}
         <footer>
-          <Button onClick={onClose} disabled={busy}>
+          <DialogDismissButton disabled={busy}>
             {t("cancel")}
-          </Button>
+          </DialogDismissButton>
           <Button variant="danger" disabled={busy} onClick={() => void confirm()}>
-            {t("removeFromCatalog")}
+            {removeLabel}
           </Button>
         </footer>
       </div>
@@ -172,7 +176,7 @@ export function ChangeProjectDsDialog({
       const ctx = await client.operation(
         "design_get_context",
         { workingCopyId: copy.workingCopyId, detail: "summary" },
-        contextSchema,
+        summaryContextSchema,
       );
       await client.operation(
         "design_set_project_design_system",
@@ -213,9 +217,9 @@ export function ChangeProjectDsDialog({
         </label>
         {error && <Notice error>{error}</Notice>}
         <footer>
-          <Button onClick={onClose} disabled={busy}>
+          <DialogDismissButton disabled={busy}>
             {t("cancel")}
-          </Button>
+          </DialogDismissButton>
           <Button type="submit" variant="primary" disabled={busy}>
             {t("save")}
           </Button>
@@ -246,16 +250,17 @@ export function DeleteCanvasDialog({
     setBusy(true);
     setError("");
     try {
-      const ctx = await client.operation(
+      const projectClient = copy.capabilities ? client.forProject?.(copy.capabilities) ?? client : client;
+      const ctx = await projectClient.operation(
         "design_get_context",
         { workingCopyId: copy.workingCopyId, detail: "summary" },
-        contextSchema,
+        summaryContextSchema,
       );
-      await client.operation(
+      await projectClient.operation(
         "design_mutate_topology",
         {
           workingCopyId: copy.workingCopyId,
-          operationId: `del-canvas-${crypto.randomUUID()}`,
+          operationId: `del-canvas-${browserUuid()}`,
           expectedRevision: ctx.contentRevision,
           kind: "delete",
           entity: "canvas",
@@ -281,9 +286,9 @@ export function DeleteCanvasDialog({
         </p>
         {error && <Notice error>{error}</Notice>}
         <footer>
-          <Button onClick={onClose} disabled={busy}>
+          <DialogDismissButton disabled={busy}>
             {t("cancel")}
-          </Button>
+          </DialogDismissButton>
           <Button variant="danger" disabled={busy} onClick={() => void confirm()}>
             {t("confirm")}
           </Button>

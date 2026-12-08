@@ -13,6 +13,10 @@ export interface SourceChunk {
  path: string; hash: string; size: number; mimeType: string; encoding: 'utf8' | 'base64';
  offset: number; nextOffset: number; complete: boolean; content: string;
 }
+export interface SourceWindow {
+ bytes: Uint8Array;
+ encoding: SourceChunk['encoding'];
+}
 export interface SelectedVerification {
  scope: 'selected-closure' | 'requested-files'; fullProjectAudit: false;
  supportedDependencyClosure: boolean; dynamicDependencies: 'unknown'; externalDependencies: 'unknown';

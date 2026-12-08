@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "noEmit": false,
+    "noEmitOnError": true
+  },
+  "include": ["src/service/**/*.ts", "src/render/vite-worker.ts", "src/render/render-index-worker.ts", "src/render/preview-delete-worker.ts", "src/publication/cli.ts"],
+  "exclude": ["**/*.test.ts"]
+}

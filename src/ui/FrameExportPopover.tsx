@@ -1,5 +1,7 @@
+import { handleContextMenuNavigation, useOverlayDismissal } from "@helpra/ui/primitives";
+import { useCanvasSurface } from './external/canvas-surface.js';
 import { localized } from "./localizedCopy.js";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { sourceExportResultSchema } from "../contracts/source-export.schemas.js";
 import { DesignClient, errorMessage } from "./api.js";
@@ -7,21 +9,15 @@ import { exportResultSchema, type OpenProject } from "./models.js";
 import { Button, Notice } from "./primitives.js";
 import { publicSandbox } from "./publicSandbox.js";
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
+import { downloadPreparedDesignExport } from "./designExportDownload.js";
+import { observeOverlayPlacement, overlayPortal } from "./useAnchoredOverlay.js";
 
 const VIEWPORT_MARGIN = 8;
 const ANCHOR_GAP = 6;
 
-function triggerDownload(url: string, filename: string): void {
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.referrerPolicy = "no-referrer";
-  link.click();
-}
-
 function placeMenu(trigger: HTMLElement, panel: HTMLElement) {
   const anchor = trigger.getBoundingClientRect();
-  const { width, height } = panel.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = panel;
   const { clientWidth, clientHeight } = document.documentElement;
   const bottom = clientHeight - VIEWPORT_MARGIN;
   const below = anchor.bottom + ANCHOR_GAP;
@@ -46,55 +42,51 @@ export function FrameExportPopover({
   trigger,
   onClose,
 }: Props) {
+  const { portal, visible } = useCanvasSurface();
   const { t } = useWorkbenchLanguage();
   const panelRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => {
+    const panel = panelRef.current;
+    if (panel?.isConnected && panel.matches(":popover-open")) panel.hidePopover();
+    onClose();
+  }, [onClose]);
   const controller = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const container = visible ? overlayPortal(trigger, portal) : null;
+  const modalOwner = trigger.closest("[data-modal-id]")?.getAttribute("data-modal-id") ?? undefined;
 
-  useEffect(() => () => controller.current?.abort(), []);
+  function closeAndFocus() {
+    close();
+    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+  }
 
+  useOverlayDismissal({
+    document: container?.ownerDocument ?? null,
+    contains: target => trigger.contains(target) || Boolean(panelRef.current?.contains(target)),
+    onDismiss: reason => { if (reason === "escape") closeAndFocus(); else close(); },
+  });
   useLayoutEffect(() => {
     const element = panelRef.current;
-    if (!element) return;
-    const place = () => placeMenu(trigger, element);
-    const observer = new ResizeObserver(place);
-    observer.observe(element);
-    observer.observe(trigger);
-    place();
-    element.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
-
-    const onOutside = (event: Event) => {
-      const target = event.target;
-      if (target instanceof Node && !element.contains(target) && !trigger.contains(target)) {
-        onClose();
-      }
-    };
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      if (trigger.isConnected) trigger.focus({ preventScroll: true });
-    };
-    document.addEventListener("pointerdown", onOutside, true);
-    document.addEventListener("keydown", onEscape, true);
-    window.addEventListener("resize", place);
-    window.addEventListener("blur", onClose);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("pointerdown", onOutside, true);
-      document.removeEventListener("keydown", onEscape, true);
-      window.removeEventListener("resize", place);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [trigger, onClose]);
+    if (!container || !element) return;
+    if (!element.matches(":popover-open")) element.showPopover?.();
+    const stopPlacement = observeOverlayPlacement(trigger, element, () => placeMenu(trigger, element));
+    element.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+    return stopPlacement;
+  }, [container, trigger]);
+  useLayoutEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    const window = container?.ownerDocument.defaultView;
+    window?.addEventListener("blur", close);
+    return () => window?.removeEventListener("blur", close);
+  }, [container, close]);
 
   async function downloadArtboardExport(
     exported: ReturnType<typeof exportResultSchema.parse>,
     signal: AbortSignal,
     fallbackName: string,
   ) {
+    signal.throwIfAborted();
     if (publicSandbox) {
       const file = exported.files[0];
       if (file) await client.download(file.resource.url, file.name);
@@ -106,17 +98,18 @@ export function FrameExportPopover({
       sourceExportResultSchema,
       signal,
     );
+    signal.throwIfAborted();
     if (ticket.state !== "ready") throw new Error(localized("Файл ещё не готов к скачиванию."));
-    triggerDownload(client.sourceExportUrl(ticket.download.url), exported.files[0]?.name ?? fallbackName);
+    downloadPreparedDesignExport(client, ticket.download.url, exported.files[0]?.name ?? fallbackName);
   }
 
-  async function runArtboardExport(format: "png" | "html", scale?: 1 | 2) {
-    if (busy) return;
+  async function runArtboardExport(initiator: HTMLButtonElement, format: "png" | "html", scale?: 1 | 2) {
+    if (controller.current) return;
     setBusy(true);
     setError("");
     const abort = new AbortController();
-    controller.current?.abort();
     controller.current = abort;
+    initiator.focus({ preventScroll: true });
     try {
       const exported = await client.operation(
         "design_export",
@@ -135,30 +128,42 @@ export function FrameExportPopover({
         abort.signal,
         format === "html" ? `${artboardId}-html.zip` : `${artboardId}.png`,
       );
-      onClose();
+      if (!abort.signal.aborted) closeAndFocus();
     } catch (reason) {
-      if (!abort.signal.aborted) setError(errorMessage(reason));
+      if (!abort.signal.aborted) {
+        setError(errorMessage(reason));
+        if (panelRef.current?.contains(initiator)) initiator.focus({ preventScroll: true });
+      }
     } finally {
+      controller.current = null;
       if (!abort.signal.aborted) setBusy(false);
     }
   }
 
-  return createPortal(
+  return container && createPortal(
     <div
       ref={panelRef}
+      popover="manual"
       className="frame-export-popover"
       role="menu"
       aria-label={t("exportFrame")}
       data-testid="frame-export-menu"
       data-canvas-overlay=""
+      data-modal-portal={modalOwner}
+      data-helpra-floating-menu="true"
       aria-busy={busy || undefined}
+      onKeyDown={event => {
+        if (event.key === "Tab") closeAndFocus();
+        else handleContextMenuNavigation(event);
+      }}
     >
       <Button
         variant="ghost"
         icon="download"
         role="menuitem"
-        disabled={busy}
-        onClick={() => void runArtboardExport("png", 1)}
+        tabIndex={-1}
+        aria-disabled={busy || undefined}
+        onClick={event => void runArtboardExport(event.currentTarget, "png", 1)}
       >
         {t("exportPng1x")}
       </Button>
@@ -166,8 +171,9 @@ export function FrameExportPopover({
         variant="ghost"
         icon="download"
         role="menuitem"
-        disabled={busy}
-        onClick={() => void runArtboardExport("png", 2)}
+        tabIndex={-1}
+        aria-disabled={busy || undefined}
+        onClick={event => void runArtboardExport(event.currentTarget, "png", 2)}
       >
         {t("exportPng2x")}
       </Button>
@@ -175,13 +181,14 @@ export function FrameExportPopover({
         variant="ghost"
         icon="code"
         role="menuitem"
-        disabled={busy}
-        onClick={() => void runArtboardExport("html")}
+        tabIndex={-1}
+        aria-disabled={busy || undefined}
+        onClick={event => void runArtboardExport(event.currentTarget, "html")}
       >
         {t("exportFrameHtml")}
       </Button>}
       {error && <Notice error>{error}</Notice>}
     </div>,
-    document.body,
+    container,
   );
 }

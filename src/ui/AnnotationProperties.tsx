@@ -1,3 +1,5 @@
+import { Checkbox } from '@helpra/ui/primitives';
+import { Input, Textarea } from "@helpra/ui/primitives";
 import { localized } from "./localizedCopy.js";
 import { useEffect, useRef, useState } from "react";
 import type { useCanvasAnnotations } from "./useCanvasAnnotations.js";
@@ -31,7 +33,7 @@ function NumberField({
   return (
     <label>
       {label}
-      <input
+      <Input containerClassName="design-inline-field"
         ref={input}
         type="number"
         value={text}
@@ -84,7 +86,7 @@ export function AnnotationProperties({
       <h3>{draft.kind === "note" ? localized("Заметка") : localized("Текст")}</h3>
       <fieldset disabled={controller.busy}>
         <label>
-          {localized("Текст объекта")}<textarea
+          {localized("Текст объекта")}<Textarea containerClassName="design-inline-field"
             rows={5}
             value={draft.text}
             maxLength={20000}
@@ -137,8 +139,8 @@ export function AnnotationProperties({
           />
         </div>
         <label className="annotation-checkbox">
-          <input
-            type="checkbox"
+          <Checkbox
+
             checked={draft.italic}
             onChange={(event) =>
               controller.patch({ italic: event.target.checked })
@@ -148,7 +150,7 @@ export function AnnotationProperties({
         <label>
           {localized("Цвет текста")}<span className="annotation-color-field">
             <span aria-hidden="true" style={{ background: draft.textColor }} />
-            <input
+            <Input containerClassName="design-inline-field"
               type="text"
               value={draft.textColor}
               pattern="#[0-9a-fA-F]{6}"
@@ -164,7 +166,7 @@ export function AnnotationProperties({
           <label>
             {localized("Цвет заметки")}<span className="annotation-color-field">
               <span aria-hidden="true" style={{ background: draft.noteFill }} />
-              <input
+              <Input containerClassName="design-inline-field"
                 type="text"
                 value={draft.noteFill}
                 pattern="#[0-9a-fA-F]{6}"

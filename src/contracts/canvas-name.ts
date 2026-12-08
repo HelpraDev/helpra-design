@@ -4,6 +4,7 @@ import { idSchema, revisionSchema } from './common.js';
 export const renameCanvasInputSchema = z.strictObject({
   workingCopyId: idSchema,
   canvasId: idSchema,
+  operationId: idSchema.optional(),
   expectedRevision: revisionSchema,
   name: z.string().trim().min(1),
 });

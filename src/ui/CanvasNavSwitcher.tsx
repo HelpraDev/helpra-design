@@ -1,3 +1,4 @@
+import { Button as UiButton } from "@helpra/ui/primitives";
 import { useId, useRef, useState } from "react";
 import type { Canvas } from "../contracts/project.js";
 import { useContextMenuResolver } from "./ContextMenu.js";
@@ -82,7 +83,7 @@ export function CanvasNavSwitcher({ canvases, activeCanvas, allPagesAvailable, a
     <div className="canvas-nav-choice" data-nav-canvas-id={activeCanvas?.id}>
       {target?.source === "header" ? input : (
         <>
-          <button
+          <UiButton variant="ghost" size="sm"
             ref={button => {
               switcher.current = button;
               restoreFocus(button, activeCanvas, "header");
@@ -95,7 +96,7 @@ export function CanvasNavSwitcher({ canvases, activeCanvas, allPagesAvailable, a
             <Icon name="layers" size={14} />
             <span className="truncate">{activeCanvas?.name ?? t("canvases")}</span>
             <span className="chooser-chevron"><Icon name="arrow" size={11} /></span>
-          </button>
+          </UiButton>
           {activeCanvas && renameButton(activeCanvas, "header")}
         </>
       )}
@@ -108,7 +109,7 @@ export function CanvasNavSwitcher({ canvases, activeCanvas, allPagesAvailable, a
           <div key={canvas.id} className="canvas-nav-option" data-nav-canvas-id={canvas.id}>
             {target?.source === "list" && target.canvas.id === canvas.id ? input : (
               <>
-                <button
+                <UiButton variant="ghost" size="sm"
                   ref={button => restoreFocus(button, canvas, "list")}
                   type="button"
                   className="canvas-nav-select"
@@ -120,7 +121,7 @@ export function CanvasNavSwitcher({ canvases, activeCanvas, allPagesAvailable, a
                 >
                   <Icon name="layers" size={14} />
                   <span className="truncate">{canvas.name}</span>
-                </button>
+                </UiButton>
                 {renameButton(canvas, "list")}
               </>
             )}
@@ -129,7 +130,7 @@ export function CanvasNavSwitcher({ canvases, activeCanvas, allPagesAvailable, a
         {allPagesAvailable && (
           <>
             <hr />
-            <button
+            <UiButton variant="ghost" size="sm"
               type="button"
               aria-current={allPages ? "true" : undefined}
               onClick={() => {
@@ -139,7 +140,7 @@ export function CanvasNavSwitcher({ canvases, activeCanvas, allPagesAvailable, a
             >
               <Icon name="file" size={14} />
               <span>{t("allPages")}</span>
-            </button>
+            </UiButton>
           </>
         )}
       </div>

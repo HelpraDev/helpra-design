@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixture.js';
+import { expectCompactPopup } from '../fixtures/compact-popup-shadows.js';
 
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK1cAAAAASUVORK5CYII=',
@@ -13,52 +14,35 @@ test('W2B Home: flat rows, componentDirs CRUD, inline MCP settings modal, IDE do
 }) => {
   await mkdir(path.join(design.root, 'src', 'shared-ui'), { recursive: true });
 
-  // Mock /api/agent-targets to return 1 detected IDE after initial check
   let mockDetected = false;
-  await page.route('**/api/agent-targets', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        ok: true,
-        data: mockDetected
-          ? {
-              status: 'detected',
-              selectedIdeId: 'orca',
-              activeIdeTargets: [
-                {
-                  ideId: 'orca',
-                  ideLabel: 'Orca',
-                  hasOpenAgent: true,
-                  currentAgent: { targetRef: 'orca_session_id:test', agentName: 'Lead Designer' },
-                  isSelectedForSession: true,
-                },
-              ],
-            }
-          : { status: 'none', selectedIdeId: null, activeIdeTargets: [] },
-      }),
-    });
-  });
+  await page.route('**/api/ide-status', route => route.fulfill({
+    json: { ok: true, data: mockDetected ? ['orca'] : [] },
+  }));
 
   await page.goto(design.controlOrigin);
   await expect(page.getByRole('heading', { name: 'Ваши проекты' })).toBeVisible();
 
   // 0 native <select> and <datalist> on Home and inside "Новый проект" modal
   await expect(page.locator('select, datalist')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Новый проект' }).click();
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Новый проект' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.locator('select, datalist')).toHaveCount(0);
   await page.getByRole('button', { name: 'Отмена' }).click();
 
-  // MCP settings button sits left of IDE indicator dot and opens inline modal (Claude | Codex | Cursor | JSON, NO Orca)
+  // MCP settings sits to the right of the IDE indicator and opens its inline modal.
   const mcpBtn = page.getByTestId('home-mcp-settings-btn');
   const ideDot = page.getByTestId('ide-status-indicator');
   await expect(mcpBtn).toBeVisible();
   await expect(ideDot).toBeVisible();
   const [mcpBox, ideBox] = await Promise.all([mcpBtn.boundingBox(), ideDot.boundingBox()]);
-  expect(mcpBox && ideBox && mcpBox.x + mcpBox.width <= ideBox.x + 2).toBe(true);
+  expect(mcpBox && ideBox && ideBox.x + ideBox.width <= mcpBox.x + 2).toBe(true);
   await expect(ideDot).toHaveAttribute('data-ide-status', 'none');
-  await expect(ideDot).toHaveAttribute('data-tooltip', 'IDE не обнаружены');
+  await expect(ideDot).toHaveAccessibleName('IDE не подключена');
+  await ideDot.hover();
+  await expect(page.getByTestId('ide-picker-popover')).toContainText('helpra-design bridge');
+  await page.mouse.move(16, 140);
+  await expect(page.getByTestId('ide-picker-popover')).toBeHidden();
 
   const urlBeforeMcp = page.url();
   await mcpBtn.click();
@@ -68,7 +52,8 @@ test('W2B Home: flat rows, componentDirs CRUD, inline MCP settings modal, IDE do
   const tabs = await mcpDialog.getByRole('tab').allTextContents();
   expect(tabs).toEqual(['Claude', 'Codex', 'Cursor', 'JSON']);
   await mcpDialog.getByRole('tab', { name: 'Codex' }).click();
-  await expect(mcpDialog.locator('code')).toContainText('[mcp_servers.helpra-design]');
+  const config = mcpDialog.getByRole('tabpanel', { name: 'Codex' }).locator('.motion-tab-content:not(.motion-tab-outgoing) code');
+  await expect(config).toContainText('[mcp_servers.helpra-design]');
   await mcpDialog.getByRole('button', { name: 'Закрыть' }).click();
 
   // Expand project card: flat Design System & Components sections between Design System and Canvases
@@ -141,16 +126,20 @@ test('W2B Canvas: 7-tool toolbar, Ghost Placement + Smart Guides, Ctrl+C/V, Prop
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('ghost-artboard')).toHaveCount(0);
 
-  // Clone button in artboard header starts ghost clone placement -> LMB creates independent clone
+  // The explicit placement command lets the user choose where the clone goes.
   const activeFrame = page.locator('article.artboard.active');
-  await activeFrame.hover();
-  await activeFrame.getByTestId('artboard-clone-btn').click();
+  await activeFrame.locator('.frame-title').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Клонировать призраком' }).click();
   await expect(page.getByTestId('ghost-artboard')).toHaveAttribute('data-ghost-kind', 'clone');
   const wsBox = await workspace.boundingBox();
   if (!wsBox) throw new Error('missing workspace bounds');
-  await page.mouse.move(wsBox.x + 260, wsBox.y + 260);
-  await page.mouse.click(wsBox.x + 260, wsBox.y + 260);
+  const placementPoint = { x: wsBox.x + wsBox.width - 260, y: wsBox.y + 600 };
+  await page.mouse.move(placementPoint.x, placementPoint.y);
+  const savedClone = page.waitForResponse('**/api/operations/design_duplicate_artboard');
+  await page.mouse.click(placementPoint.x, placementPoint.y);
   await expect(page.locator('article.artboard')).toHaveCount(initialCount + 1, { timeout: 15_000 });
+  expect((await savedClone).ok()).toBe(true);
+  await expect(page.locator('article.active').getByTestId('artboard-clone-btn')).toBeEnabled();
 
   // Ctrl+C / Ctrl+V duplicates selected artboard
   const countBeforeCopy = await page.locator('article.artboard').count();
@@ -181,11 +170,11 @@ test('W2B Canvas: 7-tool toolbar, Ghost Placement + Smart Guides, Ctrl+C/V, Prop
   await page.keyboard.press('Escape');
   await expect(ctxMenu).toHaveCount(0);
 
-  // ApprovalsPanel: borderless, quick ✓/↩ buttons, native RMB menu, image attachment in "Что поправить?"
+  // ApprovalsPanel: quick ✓/↩ buttons, native RMB menu, image attachment in "Что поправить?"
   await page.getByRole('button', { name: 'На одобрение', exact: true }).click();
   const approvalsPanel = page.getByRole('complementary', { name: 'Ревью макетов' });
   await expect(approvalsPanel).toBeVisible();
-  await expect(approvalsPanel).toHaveCSS('border-top-width', '0px');
+  await expectCompactPopup(approvalsPanel, 'dark', 'lift');
   const firstRow = approvalsPanel.locator('.approval-row').first();
   await firstRow.click({ button: 'right' });
   await expect(ctxMenu).toBeVisible();
@@ -257,15 +246,17 @@ test('W2B Canvas: 7-tool toolbar, Ghost Placement + Smart Guides, Ctrl+C/V, Prop
   await expect(commentPortal.getByTestId('review-attachment-drafts').locator('img')).toHaveCount(1);
   await commentPortal.getByRole('textbox', { name: 'Текст комментария' }).fill('Комментарий со скриншотом');
   await commentPortal.getByRole('button', { name: 'Добавить комментарий' }).click();
-  await expect(commentPortal).toHaveCount(0);
+  const threadCard = page.locator('.canvas-thread-popup');
+  await expect(threadCard).toBeVisible();
   await expect(page.locator('.comment-pin')).toHaveCount(1, { timeout: 10_000 });
   await expect(page.locator('.frame-comment-pins')).toHaveCount(0);
 
-  // Saved comment pin renders on the frame (never in top-right fallback strip), and opening it shows gallery image
-  await page.locator('.comment-pin').first().click();
-  await expect(page.locator('[data-comment-portal="true"]')).toBeVisible();
-  await expect(page.locator('[data-comment-portal="true"]').getByTestId('review-attachment-gallery').locator('img')).toHaveCount(1);
+  await expect(threadCard.getByTestId('review-attachment-gallery').locator('img')).toHaveCount(1);
+  await threadCard.getByRole('textbox', { name: 'Ответ в обсуждении' }).press('Escape');
+  await expect(threadCard).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Оставить комментарий', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Оставить комментарий', exact: true })).toHaveAttribute('aria-pressed', 'false');
 
   // Native RMB context menu on artboard header (.frame-title) opens ARTBOARD menu (not canvas menu)
   await landingFrame.locator('.frame-title').click({ button: 'right' });
@@ -277,9 +268,17 @@ test('W2B Canvas: 7-tool toolbar, Ghost Placement + Smart Guides, Ctrl+C/V, Prop
   await expect(ctxMenu).toHaveCount(0);
 
   // Native RMB context menu forwarded from inside artboard iframe preview
-  const iframeBox = await landingFrame.locator('iframe').boundingBox();
-  if (!iframeBox) throw new Error('missing iframe bounds');
-  await page.mouse.click(iframeBox.x + iframeBox.width * 0.5, iframeBox.y + iframeBox.height * 0.5, { button: 'right' });
+  const drag = { x: 36, y: 24 };
+  const previewPoint = await landingFrame.locator('iframe').evaluate((iframe, delta) => {
+    const { x, y, width, height } = iframe.getBoundingClientRect();
+    // The duplicates created earlier can overlap the original preview.
+    const point = [0.25, 0.5, 0.75].map(ratio => ({ x: x + width * ratio, y: y + height / 2 }))
+      .find(point => document.elementFromPoint(point.x, point.y) === iframe &&
+        document.elementFromPoint(point.x + delta.x, point.y + delta.y) === iframe);
+    if (!point) throw new Error('No exposed drag area in the original preview');
+    return point;
+  }, drag);
+  await page.mouse.click(previewPoint.x, previewPoint.y, { button: 'right' });
   await expect(ctxMenu).toBeVisible();
   await expect(ctxMenu).toContainText('Дублировать рядом');
   await expect(ctxMenu).toContainText('Копировать макет');
@@ -288,9 +287,9 @@ test('W2B Canvas: 7-tool toolbar, Ghost Placement + Smart Guides, Ctrl+C/V, Prop
 
   // Right-drag inside artboard iframe pans canvas and NEVER leaves context menu open
   const beforeDragTransform = await page.locator('.canvas-space').getAttribute('style');
-  await page.mouse.move(iframeBox.x + iframeBox.width * 0.5, iframeBox.y + iframeBox.height * 0.5);
+  await page.mouse.move(previewPoint.x, previewPoint.y);
   await page.mouse.down({ button: 'right' });
-  await page.mouse.move(iframeBox.x + iframeBox.width * 0.5 + 36, iframeBox.y + iframeBox.height * 0.5 + 24, { steps: 4 });
+  await page.mouse.move(previewPoint.x + drag.x, previewPoint.y + drag.y, { steps: 4 });
   await page.mouse.up({ button: 'right' });
   await expect(page.locator('.canvas-space')).not.toHaveAttribute('style', beforeDragTransform ?? '');
   await expect(ctxMenu).toHaveCount(0);

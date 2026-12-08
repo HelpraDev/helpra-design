@@ -17,11 +17,9 @@
   min-width: 124px;
   gap: 2px;
   background: var(--float-bg);
-  border: 1px solid var(--hairline);
-  box-shadow: var(--shadow-lift);
 }
 
-.language-menu:popover-open {
+.popover-panel.language-menu[popover] {
   position: fixed;
   position-area: bottom span-left;
   inset: auto;

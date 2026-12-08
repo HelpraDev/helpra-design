@@ -2,7 +2,52 @@ import type { Artboard, Located, WorkspaceService } from '../contracts/project.j
 import { DesignError } from '../contracts/common.js';
 import { isEmptySketch } from '../project/artboard-source.js';
 import { screenRecipePath } from '../project/screen-definitions.js';
-import { DRAWING_GEOMETRY_MAX_BYTES, type AnchorResolution, type CreateThreadInput, type Thread } from '../contracts/review.js';
+import type { RenderRecord } from '../contracts/render.js';
+import { DRAWING_GEOMETRY_MAX_BYTES, type AnchorResolution, type CreateThreadInput, type ReviewEvidencePort, type Thread } from '../contracts/review.js';
+
+export function visibleReviewThread(thread: Thread, hidden: ReadonlySet<string> | null | undefined): boolean {
+  return !hidden || (!hidden.has(thread.target.artboardId) && !thread.drawingGeometry?.layers.some(layer => hidden.has(layer.artboardId)));
+}
+
+export async function verifyDrawingRenders(input: CreateThreadInput, primary: RenderRecord | undefined,
+  evidence: ReviewEvidencePort, verifyPrimary: boolean, signal?: AbortSignal) {
+  const { drawingGeometry, drawingLayerRenders } = input;
+  if (!drawingLayerRenders) {
+    if (primary && verifyPrimary) await evidence.verifySavedRender?.(primary, { signal });
+    return;
+  }
+  const sources = new Map(drawingLayerRenders.map(layer => [layer.artboardId, layer.renderId]));
+  if (!primary || primary.status !== 'ready' || !drawingGeometry || !evidence.verifySavedRender ||
+      sources.size !== drawingLayerRenders.length || sources.size !== drawingGeometry.layers.length) {
+    throw new DesignError('invalid_input', 'Drawing render evidence must match its layers');
+  }
+  const emptyArtboards: string[] = [];
+  const verified: { artboardId: string; renderId: string | null; contentRevision: string }[] = [];
+  for (const { artboardId, viewport } of drawingGeometry.layers) {
+    signal?.throwIfAborted();
+    const renderId = sources.get(artboardId);
+    const isPrimary = artboardId === primary.artboardId;
+    if (renderId === undefined || isPrimary && renderId !== null && renderId !== primary.renderId) {
+      throw new DesignError('invalid_input', 'Drawing render evidence must match its layers');
+    }
+    if (renderId === null) {
+      emptyArtboards.push(artboardId);
+      verified.push({ artboardId, renderId, contentRevision: primary.contentRevision });
+      continue;
+    }
+    const render = isPrimary ? primary : await evidence.getRender(renderId);
+    if (render.status !== 'ready' || render.artboardId !== artboardId ||
+        render.projectId !== primary.projectId || render.workingCopyId !== primary.workingCopyId ||
+        (render.visibilityVersion ?? 1) !== (primary.visibilityVersion ?? 1) ||
+        render.viewport.width !== viewport.width || render.viewport.height !== viewport.height) {
+      throw new DesignError('invalid_input', 'Drawing layer must match its observed render');
+    }
+    if (!isPrimary) await evidence.verifySavedRender(render, { signal });
+    verified.push({ artboardId, renderId, contentRevision: render.contentRevision });
+  }
+  await evidence.verifySavedRender(primary, { emptyArtboards, signal });
+  return verified;
+}
 
 export function drawingGeometryAnchor(thread: Thread, artboards: readonly Located<Artboard>[]): AnchorResolution {
   const anchor = thread.target;

@@ -5,10 +5,14 @@
   overflow: clip;
   pointer-events: none;
 }
+.comment-outline-clip {
+  position: absolute;
+  overflow: hidden;
+}
 .comment-area-outline {
   position: absolute;
   outline: 2px solid var(--text-copper);
-  pointer-events: none;
+  outline-offset: -2px;
 }
 .comment-pin {
   position: absolute;
@@ -17,6 +21,7 @@
   place-items: center;
   width: 30px;
   height: 30px;
+  min-height: 30px;
   padding: 0;
   border: 0;
   border-radius: 50% 50% 50% 5px;
@@ -45,25 +50,47 @@
   background: var(--text-copper-card);
 }
 .comment-pin.selected {
-  outline: 2px solid var(--text-copper);
+  outline: 1px solid var(--text-copper);
   outline-offset: 3px;
 }
-.comment-pin.resolved {
+.comment-pin:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.comment-pin.resolved,
+.comment-pin.addressed {
   background: var(--panel-strong);
   color: var(--text-muted);
 }
-.canvas-comment-composer,
-.canvas-thread-popup {
-  cursor: auto;
+.comment-popup {
   position: fixed;
   z-index: 300;
+}
+.comment-popup-content {
+  display: flow-root;
+  background: inherit;
+}
+@keyframes comment-popup-in {
+  from { opacity: .92; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .comment-popup { animation: comment-popup-in var(--popover-enter); }
+}
+.canvas-comment-composer,
+.canvas-thread-popup {
+  max-height: calc(100dvh - 88px);
+}
+.comment-composer-panel,
+.canvas-thread-popup {
+  cursor: auto;
   overflow: auto;
   overscroll-behavior: contain;
   border: 0;
   border-radius: var(--radius-menu);
   background: var(--float-bg);
   color: var(--ink);
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-lift);
   pointer-events: auto;
 }
 .canvas-comment-heading {
@@ -73,36 +100,134 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
-  padding: 8px 12px 8px 16px;
-  background: var(--float-bg);
+  gap: var(--space-2);
+  padding: 13px var(--comment-composer-inline-padding) 0;
+  background: inherit;
 }
+[data-comment-drag-handle] {
+  cursor: grab;
+  touch-action: none;
+}
+[data-comment-drag-handle] [data-no-drag] { cursor: text; }
+.comment-popup-dragging { user-select: none; }
+.comment-popup-dragging [data-comment-drag-handle] { cursor: grabbing; }
+.comment-popup-pointer-captured .preview-host iframe { pointer-events: none; }
 .canvas-comment-heading h2 {
-  font-size: 12px;
+  margin: 0;
+  font-size: var(--font-size-body);
   font-weight: 650;
 }
-.canvas-comment-heading > .button {
+.canvas-comment-composer .canvas-comment-heading h2 {
+  flex: none;
+  white-space: nowrap;
+}
+.canvas-comment-heading .comment-author {
+  margin-inline-end: auto;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+.comment-settings-trigger {
+  padding: var(--space-1) var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-2));
+  border-radius: var(--radius-control);
+}
+.canvas-comment-heading > .button,
+.thread-detail-heading > .button.thread-close {
+  flex: none;
   width: 28px;
   min-height: 28px;
   padding: 5px;
 }
-.canvas-comment-composer > .comment-composer,
-.canvas-thread-popup > .thread-detail {
-  padding: 4px 16px 16px;
-}
-.canvas-thread-popup > .notice {
-  margin: 0 16px 12px;
-}
-
-.comment-save-error {
-  position: relative;
-  width: fit-content;
-  max-width: 28rem;
-  margin: 8px auto;
-  padding: 12px;
+.comment-composer-panel {
+  --comment-composer-inline-padding: var(--space-4);
   background: var(--panel);
-  border-radius: var(--radius-menu);
-  pointer-events: auto;
-  white-space: pre-wrap;
+  border-radius: var(--radius-window);
+}
+.comment-composer-panel > .comment-composer,
+.comment-composer-panel > .comment-popup-content > .comment-composer {
+  gap: 10px;
+  padding: 10px var(--comment-composer-inline-padding) 13px;
+}
+:is(.comment-composer-panel, .approval-revision-composer) .comment-textarea {
+  min-height: 72px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-composer);
+}
+:is(.comment-composer-panel, .approval-revision-composer) .review-attachment-thumbs { gap: var(--space-2); }
+:is(.comment-composer-panel, .approval-revision-composer) .review-attachment-thumb {
+  width: 72px;
+  height: 56px;
+  box-shadow: none;
+}
+.review-attachment-pending {
+  display: grid;
+  place-items: center;
+  background: var(--window);
+  color: var(--text-muted);
+}
+:is(.comment-composer-panel, .approval-revision-composer) .review-attachment-remove {
+  inset: 4px 4px auto auto;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-detail);
+  color: var(--ink);
+  background: var(--panel);
+}
+.comment-composer-footer {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-height: 34px;
+  gap: var(--space-2);
+}
+.comment-composer-footer .review-attach-btn { min-height: 34px; white-space: nowrap; }
+.review-attachment-errors {
+  min-width: 0;
+  max-block-size: 8rem;
+  overflow: auto;
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.comment-delivery-actions .comment-pool-split > button:focus-visible {
+  box-shadow: none;
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+.comment-composer > .comment-delivery-status {
+  margin-block-start: calc(8px - 10px);
+}
+.comment-delivery-actions {
+  flex-wrap: nowrap;
+  margin-inline-start: auto;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.comment-delivery-actions :is(.comment-pool-split, button[type="submit"]) { min-width: 0; }
+.comment-delivery-actions button[type="submit"] {
+  display: block;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.comment-delivery-actions :is(.comment-pool-split > .button, button[type="submit"]) {
+  min-height: 34px;
+  font-size: var(--font-size-label);
+}
+.comment-delivery-actions .comment-pool-options { min-width: 34px; }
+.comment-delivery-actions .agent-delivery-picker { flex: none; }
+.canvas-comment-composer .comment-advanced-content[hidden] { display: none; }
+.canvas-thread-popup {
+  background: var(--canvas-toolbar-surface);
+  border-radius: var(--radius-window);
+}
+.canvas-thread-popup[data-comment-submitted] {
+  background: var(--panel);
+}
+.canvas-thread-popup > .comment-popup-content > .thread-detail {
+  gap: 10px;
+  padding: 13px;
+}
+.canvas-thread-popup > .comment-popup-content > .notice {
+  margin: 0 15px 11px;
 }

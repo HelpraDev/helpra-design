@@ -10,6 +10,7 @@ const sessionSchema = z.strictObject({
   schemaVersion: z.literal(1),
   projects: z.record(idSchema, uiStateSchema),
   selectedIde: idSchema.max(64).optional(),
+  orcaEditor: z.union([z.literal('modern'), z.record(idSchema, z.string().min(1))]).optional(),
 });
 
 const sessionWrites = new Map<string, Promise<void>>();
@@ -44,6 +45,26 @@ export class LocalUiSessions {
     return this.update(session, record => ({ ...record, selectedIde }));
   }
 
+  async orcaEditor(session: string) {
+    await sessionWrites.get(this.filename(session));
+    return (await this.record(session)).orcaEditor;
+  }
+
+  markModernOrcaEditor(session: string): Promise<void> {
+    return this.update(session, record => record.orcaEditor === 'modern' ? record : { ...record, orcaEditor: 'modern' });
+  }
+
+  async bindLegacyOrcaEditor(session: string, workingCopyId: string, worktreeId: string): Promise<boolean> {
+    let bound = false;
+    await this.update(session, record => {
+      if (record.orcaEditor === 'modern') return record;
+      const existing = record.orcaEditor && Object.hasOwn(record.orcaEditor, workingCopyId) ? record.orcaEditor[workingCopyId] : undefined;
+      bound = existing === undefined || existing === worktreeId;
+      return existing === undefined ? { ...record, orcaEditor: { ...record.orcaEditor, [workingCopyId]: worktreeId } } : record;
+    });
+    return bound;
+  }
+
   save(session: string, workingCopyId: string, state: UiState): Promise<void> {
     return this.update(session, record => ({ ...record, projects: { ...record.projects, [workingCopyId]: state } }));
   }
@@ -52,7 +73,9 @@ export class LocalUiSessions {
     const filename = this.filename(session);
     const previous = sessionWrites.get(filename) ?? Promise.resolve();
     const write = previous.catch(() => undefined).then(async () => {
-      const record = change(await this.record(session));
+      const previousRecord = await this.record(session);
+      const record = change(previousRecord);
+      if (record === previousRecord) return;
       const temporary = `${filename}.${randomUUID()}.tmp`;
       await mkdir(this.directory, { recursive: true, mode: 0o700 });
       await writeFile(temporary, jsonText(record), { flag: 'wx', mode: 0o600 });

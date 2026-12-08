@@ -10,7 +10,7 @@ export async function loadReviewImages(review: ReviewService, workingCopyId: str
   return review.resolveReviewImages(workingCopyId, ids, inline);
 }
 
-export function approvalImages(review: ReviewService, workingCopyId: string, items: ArtboardApprovalItem[]) {
+export function approvalImages<T extends ArtboardApprovalItem>(review: ReviewService, workingCopyId: string, items: T[]): Promise<T[]> {
   return Promise.all(items.map(async item => {
     if (!item.approval?.attachmentIds?.length) return item;
     const { attachmentIds, ...approval } = item.approval;
@@ -49,8 +49,10 @@ export async function captureOverlay(review: ReviewService, workingCopyId: strin
     } while (cursor);
   }
   threads.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  const drawingStrokes = includeDrawing ? threads.flatMap(thread =>
-    thread.drawingGeometry?.layers.find(layer => layer.artboardId === board)?.strokes ?? []) : [];
+  const layers = includeDrawing ? threads.flatMap(thread =>
+    thread.drawingGeometry?.layers.filter(layer => layer.artboardId === board) ?? []) : [];
+  const drawingStrokes = layers.flatMap(layer => layer.strokes);
+  const drawingTexts = layers.flatMap(layer => layer.texts ?? []);
   const pins: CommentPin[] = [];
   if (includePins) for (const thread of threads) {
     if (thread.target.artboardId !== board) continue;
@@ -59,7 +61,7 @@ export async function captureOverlay(review: ReviewService, workingCopyId: strin
       ?? (rect ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 } : undefined);
     if (point) pins.push({ x: point.x, y: point.y, number: pins.length + 1 });
   }
-  return { drawingStrokes, pins };
+  return { drawingStrokes, drawingTexts, pins };
 }
 
 

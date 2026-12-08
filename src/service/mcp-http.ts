@@ -16,7 +16,7 @@ export function createMcpHandler(options: { token: string; agentToken: string; p
   const server = createMcpServer({
    guide: async () => { try { return await options.readGuide(); } catch (error) { const result = externalResult(failure(error)); if (!result.ok) throw new DesignError(result.error.code, result.error.message); throw error; } },
    listOperations: async () => options.operations.listOperations(actor),
-   execute: (name, input) => options.operations.execute(name, input, actor),
+   execute: (name, input, signal) => options.operations.execute(name, input, { ...actor, signal }),
    resource: async id => { try { return await options.readResource(id); } catch (error) { const result = externalResult(failure(error)); if (!result.ok) throw new DesignError(result.error.code, result.error.message); throw error; } },
   }, { stateless: true });
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });

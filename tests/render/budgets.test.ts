@@ -45,8 +45,11 @@ describe('bounded server work', () => {
   const file = path.join(h.root, 'src/landing.html');
   await writeFile(file, '<!doctype html><title>Tall document</title><body style="margin:0;min-height:20000px">Tall</body>');
   let screenshot: ReturnType<typeof vi.spyOn> | undefined;
-  const open = browser.open.bind(browser);
-  vi.spyOn(browser, 'open').mockImplementation(async (...args) => { const replay = await open(...args); screenshot = vi.spyOn(replay.page, 'screenshot'); return replay; });
+  const withReplay = browser.withReplay.bind(browser);
+  vi.spyOn(browser, 'withReplay').mockImplementation((record, scale, use) => withReplay(record, scale, replay => {
+   screenshot = vi.spyOn(replay.page, 'screenshot');
+   return use(replay);
+  }));
   const capture = createCapture({ render: input => h.renderer.render(input), getRender: id => h.renderer.getRender(id), browser, resources: new ResourceStore(path.join(h.dir, 'limited-resources')), maximumPixels: 2_000_000 });
   try {
    await expect(capture.artboard({ workingCopyId: h.project.workingCopyId, artboardId: 'artboard-landing-mobile', fullPage: true })).rejects.toMatchObject({ code: 'resource_limit' });

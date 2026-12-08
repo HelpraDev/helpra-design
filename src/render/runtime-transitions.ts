@@ -18,10 +18,13 @@ export function createRuntimeTransitions(
   getMode: () => string,
   isPanning: () => boolean,
   validId: (value: unknown) => value is string,
+  onTooltipShown: (shownAt: number) => void,
+  tooltipTokens: string,
+ createId: () => string,
 ) {
   let rules: PreviewTransitionRule[] = [];
   let targets: Record<string, string> = {};
-  let hoveredEl: Element | null = null;
+  let hover: { element: Element; shownAt: number } | null = null;
   let tooltipEl: HTMLDivElement | null = null;
   let hotspotHost: HTMLDivElement | null = null;
   let hotspotFadeTimer: number | undefined;
@@ -212,10 +215,12 @@ export function createRuntimeTransitions(
     el.dataset.helpraInternal = '';
     el.dataset.helpraTransitionTooltip = 'true';
     el.popover = 'manual';
-    el.id = `helpra-transition-tip-${crypto.randomUUID()}`;
+    el.id = `helpra-transition-tip-${createId()}`;
+    // Keep the browser's display:none for a closed popover after the style reset.
+    el.style.cssText = 'all:initial!important;display:revert!important;position:fixed!important;inset:auto!important;margin:0!important;padding:4px 8px!important;border:0!important;border-radius:7px!important;background:var(--float-bg)!important;color:var(--ink)!important;font:500 11px/1.25 Inter,ui-sans-serif,system-ui,-apple-system,sans-serif!important;white-space:nowrap!important;max-width:260px!important;overflow:hidden!important;text-overflow:ellipsis!important;box-shadow:var(--shadow-lift)!important;pointer-events:none!important;';
     const style = document.createElement('style');
     style.dataset.helpraInternal = '';
-    style.textContent = `#${el.id}::backdrop{all:initial!important;background:transparent!important;opacity:0!important;pointer-events:none!important;}`;
+    style.textContent = `${tooltipTokens}#${el.id}::backdrop{all:initial!important;background:transparent!important;opacity:0!important;pointer-events:none!important;}`;
     document.head?.append(style);
     document.documentElement.append(el);
     tooltipEl = el;
@@ -223,20 +228,21 @@ export function createRuntimeTransitions(
   };
 
   const hideTooltip = (): void => {
-    hoveredEl = null;
+    hover = null;
     if (tooltipEl?.matches(':popover-open')) {
       try { tooltipEl.hidePopover(); } catch { /* Already closed. */ }
     }
   };
 
-  const showTooltip = (hit: ResolvedPreviewTransition): void => {
+  const showTooltip = (hit: ResolvedPreviewTransition, shownAt: number): void => {
     if (!hit.element.isConnected) { hideTooltip(); return; }
     const tip = ensureTooltip();
+    tip.dataset.theme = hit.element.closest('[data-theme="light"], [data-theme="dark"]')?.getAttribute('data-theme')
+      ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     const text = hit.label && hit.label !== hit.targetName
       ? `${hit.label} · → ${hit.targetName}`
       : `→ ${hit.targetName}`;
     tip.textContent = text;
-    tip.style.cssText = 'all:initial!important;position:fixed!important;inset:auto!important;margin:0!important;padding:4px 8px!important;border-radius:7px!important;background:rgba(33,33,31,0.92)!important;color:#f7f5f1!important;font:500 11px/1.25 Inter,ui-sans-serif,system-ui,-apple-system,sans-serif!important;white-space:nowrap!important;max-width:260px!important;overflow:hidden!important;text-overflow:ellipsis!important;box-shadow:0 2px 8px rgba(0,0,0,0.28)!important;pointer-events:none!important;border:1px solid rgba(255,255,255,0.08)!important;';
     if (!tip.matches(':popover-open')) {
       try { tip.showPopover(); } catch { return; }
     }
@@ -251,7 +257,8 @@ export function createRuntimeTransitions(
     const left = Math.max(margin, Math.min(idealLeft, window.innerWidth - box.width - margin));
     tip.style.setProperty('left', `${Math.round(left)}px`, 'important');
     tip.style.setProperty('top', `${Math.round(top)}px`, 'important');
-    hoveredEl = hit.element;
+    hover = { element: hit.element, shownAt };
+    onTooltipShown(shownAt);
   };
 
   const hideHotspots = (): void => {
@@ -302,15 +309,16 @@ export function createRuntimeTransitions(
       host.dataset.helpraInternal = '';
       host.dataset.helpraTransitionHotspots = 'true';
       host.popover = 'manual';
-      host.id = `helpra-hotspots-${crypto.randomUUID()}`;
+      host.id = `helpra-hotspots-${createId()}`;
       const style = document.createElement('style');
       style.dataset.helpraInternal = '';
-      style.textContent = `#${host.id}::backdrop{all:initial!important;background:transparent!important;opacity:0!important;pointer-events:none!important;}`;
+      style.textContent = `#${host.id}::backdrop{all:initial!important;background:transparent!important;opacity:0!important;pointer-events:none!important;}` +
+        `@media(prefers-reduced-motion:no-preference){#${host.id}{--helpra-flash-motion:opacity 200ms cubic-bezier(0.2,0,0,1)!important;}}`;
       document.head?.append(style);
       document.documentElement.append(host);
       hotspotHost = host;
     }
-    hotspotHost.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;pointer-events:none!important;opacity:1!important;transition:opacity 240ms ease-out!important;';
+    hotspotHost.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;pointer-events:none!important;opacity:1!important;transition:var(--helpra-flash-motion,none)!important;';
     hotspotHost.textContent = '';
     for (const { element, targetArtboardId } of items) {
       const rect = element.getBoundingClientRect();
@@ -327,14 +335,12 @@ export function createRuntimeTransitions(
     hotspotFadeTimer = window.setTimeout(() => {
       if (hotspotHost) hotspotHost.style.setProperty('opacity', '0', 'important');
     }, 460);
-    hotspotHideTimer = window.setTimeout(() => {
-      hideHotspots();
-    }, 720);
+    hotspotHideTimer = window.setTimeout(hideHotspots, 460 + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200));
     return true;
   };
 
   document.addEventListener('pointermove', (event) => {
-    if (getMode() === 'comment' || isPanning() || event.altKey) {
+    if (getMode() === 'comment' || isPanning() || event.altKey || event.buttons || event.pointerType === 'touch') {
       hideTooltip();
       return;
     }
@@ -344,12 +350,23 @@ export function createRuntimeTransitions(
       hideTooltip();
       return;
     }
-    if (hoveredEl !== hit.element) showTooltip(hit);
+    if (hover?.element !== hit.element) showTooltip(hit, performance.timeOrigin + event.timeStamp);
   }, true);
 
+  document.addEventListener('pointerout', (event) => {
+    if (hover && (!(event.relatedTarget instanceof Node) || !hover.element.contains(event.relatedTarget))) {
+      hideTooltip();
+    }
+  }, true);
   document.documentElement.addEventListener('pointerleave', hideTooltip);
-  addEventListener('scroll', () => { hideTooltip(); }, { passive: true, capture: true });
-  addEventListener('blur', hideTooltip);
+  document.addEventListener('mouseout', (event) => {
+    if (!event.relatedTarget) hideTooltip();
+  }, true);
+  // Run before the runtime translates wheel and pan gestures into canvas input.
+  for (const type of ['pointerdown', 'pointercancel', 'click', 'wheel', 'scroll']) {
+    addEventListener(type, hideTooltip, { passive: true, capture: true });
+  }
+  for (const type of ['blur', 'pagehide', 'resize']) addEventListener(type, hideTooltip);
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Alt' || event.key === 'Escape') hideTooltip();
   }, true);
@@ -362,16 +379,16 @@ export function createRuntimeTransitions(
       updateCursorRules();
     },
     syncMode(): void {
-      if (getMode() === 'comment') {
-        hideTooltip();
-        hideHotspots();
-      }
+      hideTooltip();
+      if (getMode() === 'comment') hideHotspots();
       updateCursorRules();
     },
     resolve,
     declarativeOf,
     computeSelector,
-    hideTooltip,
+    dismissTooltip(shownAt: number): void {
+      if (hover?.shownAt === shownAt) hideTooltip();
+    },
     hideHotspots,
     flashHotspots,
   };

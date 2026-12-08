@@ -1,3 +1,4 @@
+import { SNAPSHOT_SKILL_PATH, type DesignSystemSkillFields } from '../contracts/design-system-skill.js';
 import type { AuthoringProjectBrief } from '../contracts/project-brief.js';
 import type { SnapshotReader } from '../contracts/project-read.types.js';
 import type { System } from '../contracts/system.js';
@@ -51,13 +52,15 @@ export async function readBriefTokens(
 }
 
 export async function readBriefDocuments(
-  reader: SnapshotReader, system: System,
+  reader: SnapshotReader, system: System, skill: DesignSystemSkillFields,
 ): Promise<Pick<BriefSystem, 'documents' | 'additionalDocs'>> {
   const rules = new Set(Object.values(system.rules).map(rule => rule.path).filter(path => !componentOrAssetDocument.test(path)));
   const documents: BriefSystem['documents'] = [];
   const additionalDocs: string[] = [];
   for (const { path } of reader.record.files) {
-    if (rootOrRuleMarkdown.test(path) || rules.has(path)) documents.push(await readSource(reader, path));
+    if (path === SNAPSHOT_SKILL_PATH) {
+      if (skill.skillMarkdown !== undefined) documents.push({ path, content: skill.skillMarkdown });
+    } else if (rootOrRuleMarkdown.test(path) || rules.has(path)) documents.push(await readSource(reader, path));
     else if (path.startsWith('design-system/') && /\.md$/i.test(path)) additionalDocs.push(path);
   }
   return { documents, additionalDocs };

@@ -1,47 +1,15 @@
-import { useLayoutEffect, useRef, type RefObject, type TextareaHTMLAttributes } from "react";
+import { Textarea, type TextareaProps } from "@helpra/ui/primitives";
+import type { Ref } from "react";
 import "./comment-textarea.css";
 
-function fitContent(textarea: HTMLTextAreaElement) {
-  const styles = getComputedStyle(textarea);
-  const min = parseFloat(styles.minHeight);
-  const max = parseFloat(styles.maxHeight);
-  const border = parseFloat(styles.borderTopWidth) + parseFloat(styles.borderBottomWidth);
-  const scrollTop = textarea.scrollTop;
-
-  // Measure wrapped content independently of the current animated height.
-  textarea.style.minHeight = "0";
-  textarea.style.maxHeight = "0";
-  const height = textarea.scrollHeight + border;
-  textarea.style.removeProperty("min-height");
-  textarea.style.removeProperty("max-height");
-  textarea.style.height = `${Math.max(min, Math.min(max, height))}px`;
-  textarea.scrollTop = scrollTop;
-}
-
-export function CommentTextarea({ ref, value, ...props }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "className" | "rows" | "value"> & {
-  ref?: RefObject<HTMLTextAreaElement | null>;
+export function CommentTextarea({ ref, sizing, ...props }: Omit<TextareaProps, "className" | "rows" | "value"> & {
+  ref?: Ref<HTMLTextAreaElement>;
   value: string;
+  sizing?: "draft" | "reply";
 }) {
-  const internalRef = useRef<HTMLTextAreaElement>(null);
-  const inputRef = ref ?? internalRef;
-
-  useLayoutEffect(() => {
-    const textarea = inputRef.current;
-    if (textarea) fitContent(textarea);
-  }, [inputRef, value]);
-
-  useLayoutEffect(() => {
-    const textarea = inputRef.current;
-    if (!textarea) return;
-    let width = textarea.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (textarea.clientWidth === width) return;
-      width = textarea.clientWidth;
-      fitContent(textarea);
-    });
-    observer.observe(textarea);
-    return () => observer.disconnect();
-  }, [inputRef]);
-
-  return <textarea {...props} ref={inputRef} value={value} rows={2} className="comment-textarea" />;
+  // Use intrinsic sizing for drafts when available so focus and the first edit
+  // do not run the primitive's synchronous scroll-height measurement.
+  const intrinsic = sizing === "draft" && CSS.supports("field-sizing", "content");
+  return <Textarea {...props} ref={ref} autoGrow={!intrinsic} minRows={sizing === "reply" ? 1 : 2}
+    className="comment-textarea" data-sizing={sizing} />;
 }

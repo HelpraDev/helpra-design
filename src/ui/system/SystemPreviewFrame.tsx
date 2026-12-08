@@ -1,4 +1,5 @@
 import { localized } from "../localizedCopy.js";
+import { isScopedPreview } from "../../contracts/external-access.js";
 import { useEffect, useLayoutEffect, useState } from "react";
 import type { SystemBrowserPreview } from "../../contracts/system-browser.types.js";
 import { Button } from "../primitives.js";
@@ -69,7 +70,7 @@ export function SystemPreviewFrame({
           width={preview.width}
           height={preview.height}
           loading="lazy"
-          sandbox="allow-scripts allow-same-origin"
+          sandbox={isScopedPreview(state.url) ? "allow-scripts" : "allow-scripts allow-same-origin"}
           referrerPolicy="no-referrer"
           style={
             cover

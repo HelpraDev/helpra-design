@@ -6,6 +6,7 @@ import { DesignError, type Diagnostic } from '../contracts/common.js';
 import type { dsLifecycleSchemas } from '../contracts/design-system-lifecycle.js';
 import { dsDocPathSchema } from '../contracts/design-system-themes.js';
 import type { System } from '../contracts/system.js';
+import { requiresSameRepoUi } from '../contracts/system-ui-library.js';
 import { designSystemTreeMembers, membersDigest } from '../publication/digests.js';
 import { isRecord } from '../system/token-values.js';
 import { assertDesignSystemCss, checkDesignSystemComponents, knownDesignSystemCssTokens, readDesignSystemComponents } from './design-system-components.js';
@@ -26,7 +27,10 @@ async function validateReferences(files: DesignSystemFiles, system: System): Pro
   }
 }
 
-export async function applyDesignSystemFiles(workspace: ProjectWorkspace, input: z.output<typeof dsLifecycleSchemas.design_apply_design_system_files>) {
+export type RecordSystemUiDependency = (systemId: string, required: boolean | null) => Promise<unknown>;
+
+export async function applyDesignSystemFiles(workspace: ProjectWorkspace, input: z.output<typeof dsLifecycleSchemas.design_apply_design_system_files>,
+  recordUiDependency?: RecordSystemUiDependency) {
   const systems = await managedDirectory(workspace.workspaceRoot, 'systems');
   const { value: _value, ...mutation } = await editDesignSystem(workspace, input, async files => {
     if (files.root !== path.join(systems, input.systemId)) {
@@ -67,6 +71,13 @@ export async function applyDesignSystemFiles(workspace: ProjectWorkspace, input:
     const errors = await checkDesignSystemComponents(files, tokenCss);
     if (errors.length) throw new DesignError('invalid_input', errors[0]?.message ?? 'Component validation failed', { diagnostics: errors });
     stageGeneratedTokens(files, system, build);
+    const required = requiresSameRepoUi(system.uiLibrary);
+    if (recordUiDependency && required !== requiresSameRepoUi(files.system.uiLibrary)) {
+      await recordUiDependency(system.id, null);
+      return required;
+    }
+  }, async required => {
+    if (required !== undefined) await recordUiDependency?.(input.systemId, required);
   });
   return mutation;
 }

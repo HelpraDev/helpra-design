@@ -1,0 +1,23 @@
+{
+  "source": "pingdotgg/t3code@v0.1.13",
+  "threads": [
+    {
+      "threadId": "thread-fixture-alpha", "projectId": "project-fixture", "title": "Design review",
+      "status": "idle", "settled": false, "snoozed": false, "relationshipToParent": null,
+      "createdAt": "2026-10-01T00:00:00.000Z"
+    },
+    {
+      "threadId": "thread-fixture-beta", "projectId": "project-fixture", "title": "Design review",
+      "status": "running", "settled": false, "snoozed": false, "relationshipToParent": null,
+      "createdAt": "2026-10-02T00:00:00.000Z"
+    }
+  ],
+  "detail": {
+    "archived": false, "branch": "review-design", "worktreePath": null, "activeRunId": null,
+    "pendingRequestCount": 0
+  },
+  "accepted": { "threadId": "thread-fixture-alpha", "messageId": "t3-message-fixture", "runId": "t3-run-fixture",
+    "status": "running", "delivery": "started" },
+  "queued": { "threadId": "thread-fixture-beta", "messageId": "t3-message-fixture", "runId": "t3-run-fixture",
+    "status": "queued", "delivery": "queued" }
+}

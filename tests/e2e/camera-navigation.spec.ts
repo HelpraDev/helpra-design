@@ -2,9 +2,18 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
-import { contextSchema } from '../../src/ui/models.js';
 import { artboardSchema, canvasSchema, pageSchema } from '../../src/contracts/project.js';
 import { test, expect } from './fixture.js';
+
+// The fixture delays one topology chunk and forwards the rest of the transport payload unchanged.
+const contextSchema = z.looseObject({
+  topology: z.looseObject({
+    canvases: z.array(z.unknown()),
+    pages: z.array(z.unknown()),
+    artboards: z.array(z.looseObject({ value: artboardSchema })),
+  }).optional(),
+  nextCursor: z.string().optional(),
+});
 
 const firstId = 'artboard-landing-desktop';
 const pendingId = 'artboard-landing-mobile';
@@ -44,6 +53,11 @@ function board(page: Page, id: string) {
   return page.locator(`article[data-artboard-id="${id}"]`);
 }
 
+function followDetailsLink(page: Page) {
+  return board(page, firstId).frameLocator('[data-preview-layer="current"]:not([data-preview-entering]) iframe')
+    .getByRole('button', { name: 'Start your workspace' }).click();
+}
+
 async function expectCentered(page: Page, id: string, besideNavigator = false) {
   await expect(board(page, id)).toHaveClass(/\bactive\b/);
   await expect.poll(async () => {
@@ -68,7 +82,7 @@ test('page opening, page switch, explicit preview link, back and direct URL use 
   // The first board is not pending, so the second one wins when opening its page.
   await page.goto(`${origin}&pageId=${nextPageId}`);
   await expectCentered(page, pendingId);
-  await page.getByTestId('canvas-breadcrumb').locator('button').click();
+  await page.locator('.canvas-breadcrumb-trigger').click();
   const navigator = page.getByTestId('canvas-nav-panel');
   await navigator.getByRole('button', { name: 'Overview', exact: true }).click();
   await expectCentered(page, firstId, true);
@@ -79,7 +93,7 @@ test('page opening, page switch, explicit preview link, back and direct URL use 
 
   await page.goto(`${origin}&pageId=page-landing`);
   await expectCentered(page, firstId);
-  await board(page, firstId).frameLocator('iframe').getByRole('button', { name: 'Start your workspace' }).click();
+  await followDetailsLink(page);
   await expectCentered(page, explicitId);
   await page.getByTestId('transition-back-pill').getByRole('button', { name: /Назад/ }).click();
   await expectCentered(page, firstId);
@@ -113,7 +127,7 @@ test('a camera move survives reload in its tab and leaves another tab centered',
   await expectCentered(other, firstId);
 });
 
-for (const action of ['preview transition', 'page navigation'] as const) {
+for (const action of ['preview transition', 'page navigation', 'returning Home'] as const) {
   test(`a late topology response cannot undo ${action}`, async ({ design, page }) => {
     await design.stop();
     await seedNavigation(design.projectRoot);
@@ -143,21 +157,34 @@ for (const action of ['preview transition', 'page navigation'] as const) {
       } } } });
     });
     try {
+      const visited = page.waitForResponse(response => response.url().endsWith('/design_touch_recent') && response.ok());
       await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&artboardId=${firstId}`);
       await requested;
       await expect(board(page, firstId)).toHaveClass(/\bactive\b/);
+      if (action === 'returning Home') {
+        await visited;
+        await page.locator('.brand-home').click();
+        await expect(page.locator('.recent-card-title')).toHaveText(['Landing']);
+        return;
+      }
+      await visited;
       if (action === 'preview transition') {
-        await board(page, firstId).frameLocator('iframe').getByRole('button', { name: 'Start your workspace' }).click();
+        await followDetailsLink(page);
         await expectCentered(page, explicitId);
       } else {
-        await page.getByTestId('canvas-breadcrumb').locator('button').click();
+        await expectCentered(page, firstId);
+        const scene = page.locator('.canvas-space');
+        const before = await scene.evaluate(node => getComputedStyle(node).transform);
+        await page.locator('.canvas-breadcrumb-trigger').click();
         await page.getByTestId('canvas-nav-panel').getByRole('button', { name: 'Details', exact: true }).click();
-        await expectCentered(page, explicitId, true);
+        await expect(board(page, explicitId)).toHaveClass(/\bactive\b/);
+        await expect(scene).toHaveCSS('transform', before);
       }
       release();
       await expect(board(page, pendingId)).toHaveCount(1);
-      await expectCentered(page, explicitId, action === 'page navigation');
-      await expect.poll(() => new URL(page.url()).searchParams.get('artboardId')).toBe(explicitId);
+      const targetId = action === 'page navigation' ? pendingId : explicitId;
+      await expectCentered(page, targetId, action === 'page navigation');
+      await expect.poll(() => new URL(page.url()).searchParams.get('artboardId')).toBe(targetId);
     } finally { release(); await page.unrouteAll({ behavior: 'wait' }); }
   });
 }

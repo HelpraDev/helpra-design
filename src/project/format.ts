@@ -1,17 +1,28 @@
+import { localComponentDirs } from '../contracts/project-component-dirs.js';
 import type { ProjectReadBudget } from '../contracts/project-read.types.js';
 import type { FileCache } from './file-cache.js';
 import type { z } from 'zod';
 import { artboardSchema, canvasSchema, designLockSchema, manifestSchema, pageSchema, type Manifest, type ProjectTopology, type WorkspaceService } from '../contracts/project.js';
 import { componentSchema, systemSchema, type Component, type System } from '../contracts/system.js';
 import { inputErrorDetails } from '../contracts/input-errors.js';
+import { DescriptorReadBudget } from './descriptor-read-budget.js';
 import { DesignError, type Diagnostic } from '../contracts/common.js';
 import { assertProjectFile, isMissing, jsonText, projectEntries, readProjectBytes, readProjectFile, resolveProjectPath } from './paths.js';
+import { recordLiveTraceFile, type LiveScanTrace } from './live-cache-verify.js';
 
-export async function parseFile<T>(root: string, relative: string, schema: z.ZodType<T>, budget?: ProjectReadBudget, designSystemRoot?: string, cache?: FileCache): Promise<T> {
+export async function parseFile<T>(root: string, relative: string, schema: z.ZodType<T>, budget?: ProjectReadBudget, designSystemRoot?: string, cache?: FileCache, trace?: LiveScanTrace, descriptors?: DescriptorReadBudget, signal?: AbortSignal, knownLive?: ReadonlySet<string>): Promise<T> {
   try {
-    if (cache && !budget) return await readProjectFile(root, relative, { designSystemRoot, memo: { cache, key: schema } },
-      bytes => parseDescriptor(JSON.parse(bytes.toString('utf8')) as unknown, relative, schema));
-    const source = (await readProjectBytes(root, relative, false, undefined, budget, designSystemRoot)).toString('utf8');
+    if ((cache || trace || descriptors || signal || knownLive) && !budget) {
+      const traceNowNs = trace ? BigInt(Date.now()) * 1_000_000n : 0n;
+      return await readProjectFile(root, relative, {
+        designSystemRoot, admitBytes: descriptors?.admit, signal, knownLiveMember: knownLive?.has(relative),
+        ...(cache ? { memo: { cache, key: schema } } : {}),
+        onStat: trace
+          ? (filename, stat) => recordLiveTraceFile(trace, 'derived', traceNowNs, filename, stat)
+          : undefined,
+      }, bytes => parseDescriptor(JSON.parse(bytes.toString('utf8')) as unknown, relative, schema));
+    }
+    const source = (await readProjectBytes(root, relative, false, undefined, budget, designSystemRoot, undefined, signal, knownLive?.has(relative))).toString('utf8');
     const validate = (value: unknown) => parseDescriptor(value, relative, schema);
     return budget ? budget.parseJson(source, validate) : validate(JSON.parse(source));
   } catch (error) {
@@ -28,13 +39,16 @@ export function parseDescriptor<T>(value: unknown, relative: string, schema: z.Z
 }
 export type DesignSystemRootInput = string | ((manifest: Manifest) => Promise<string | undefined>);
 export interface LoadedProject { manifest: Manifest; topology: ProjectTopology; system?: System; components: { path: string; value: Component }[]; diagnostics: Diagnostic[] }
-export async function loadProject(root: string, budget?: ProjectReadBudget, designSystemRootInput?: DesignSystemRootInput, cache?: FileCache): Promise<LoadedProject> {
-  const manifest = await parseFile(root, 'design.manifest.json', manifestSchema, budget, undefined, cache);
+export async function loadProject(root: string, budget?: ProjectReadBudget, designSystemRootInput?: DesignSystemRootInput, cache?: FileCache, trace?: LiveScanTrace, signal?: AbortSignal, knownLive?: ReadonlySet<string>): Promise<LoadedProject> {
+  const descriptors = new DescriptorReadBudget();
+  const read = <T>(file: string, schema: z.ZodType<T>, systemRoot?: string) =>
+    parseFile(root, file, schema, budget, systemRoot, cache, trace, descriptors, signal, knownLive);
+  const manifest = await read('design.manifest.json', manifestSchema);
   if (manifest.defaultComponentDir && !manifest.componentDirs?.includes(manifest.defaultComponentDir))
     throw new DesignError('missing_reference', 'Default component directory must be connected to the project');
   const designSystemRoot = typeof designSystemRootInput === 'function' ? await designSystemRootInput(manifest) : designSystemRootInput;
-  await parseFile(root, 'design.lock.json', designLockSchema, budget, undefined, cache);
-  for (const declared of [...manifest.sourceRoots, ...manifest.assetRoots, ...(manifest.componentDirs ?? [])]) {
+  await read('design.lock.json', designLockSchema);
+  for (const declared of [...manifest.sourceRoots, ...manifest.assetRoots, ...localComponentDirs(manifest.componentDirs)]) {
     await resolveProjectPath(root, declared, { budget, designSystemRoot });
     if (declared === 'exports' || declared.startsWith('exports/')) throw new DesignError('forbidden_path', 'Export output cannot be declared as a source input', {path:declared});
   }
@@ -50,13 +64,13 @@ export async function loadProject(root: string, budget?: ProjectReadBudget, desi
     ids.add(id); paths.add(filename);
   };
   for (const canvasPath of manifest.canvases) {
-    const canvas = await parseFile(root, canvasPath, canvasSchema, budget, undefined, cache); add(canvas.id, canvasPath); topology.canvases.push({ path: canvasPath, value: canvas });
+    const canvas = await read(canvasPath, canvasSchema); add(canvas.id, canvasPath); topology.canvases.push({ path: canvasPath, value: canvas });
     for (const pagePath of canvas.pagePaths) {
-      const page = await parseFile(root, pagePath, pageSchema, budget, undefined, cache); add(page.id, pagePath);
+      const page = await read(pagePath, pageSchema); add(page.id, pagePath);
       if (page.canvasId !== canvas.id) throw new DesignError('missing_reference', 'Page canvasId does not match its parent', { path: pagePath });
       topology.pages.push({ path: pagePath, value: page });
       const readBoard = async (path: string) => {
-        const board = await parseFile(root, path, artboardSchema, budget, undefined, cache);
+        const board = await read(path, artboardSchema);
         if (board.pageId !== page.id) throw new DesignError('missing_reference', 'Artboard pageId does not match its parent', { path });
         await requireFile(root, board.entrypoint.path, budget, designSystemRoot);
         if (board.scenario.fixturePath) await requireFile(root, board.scenario.fixturePath, budget, designSystemRoot);
@@ -71,7 +85,7 @@ export async function loadProject(root: string, budget?: ProjectReadBudget, desi
   }
   let system: System | undefined;
   try {
-    system = await parseFile(root, manifest.designSystem, systemSchema, budget, designSystemRoot, cache); add(system.id, manifest.designSystem);
+    system = await read(manifest.designSystem, systemSchema, designSystemRoot); add(system.id, manifest.designSystem);
     for (const filename of Object.values(system.tokens)) await requireFile(root, filename, budget, designSystemRoot);
     for (const rule of Object.values(system.rules)) await requireFile(root, rule.path, budget, designSystemRoot);
   } catch (error) {
@@ -83,7 +97,7 @@ export async function loadProject(root: string, budget?: ProjectReadBudget, desi
       if (child.isSymbolicLink()) throw new DesignError('symlink_escape', 'Symlinked components are unsupported');
       if (!child.isDirectory() || child.name.startsWith('.')) continue;
       const filename = `${manifest.components}/${child.name}/component.json`;
-      const component = await parseFile(root, filename, componentSchema, budget, undefined, cache); add(component.id, filename);
+      const component = await read(filename, componentSchema); add(component.id, filename);
       await requireFile(root, component.source.path, budget, designSystemRoot); await requireFile(root, component.readme, budget, designSystemRoot);
       for (const example of component.examples) { add(example.id, `${filename}#${example.id}`); if (example.entrypoint) await requireFile(root, example.entrypoint.path, budget, designSystemRoot); if (example.artboardId && !topology.artboards.some((a) => a.value.id === example.artboardId)) diagnostics.push({code:'missing_example_target',message:'Component example target was removed; source and history are preserved',severity:'warning',path:filename,targetId:example.artboardId}); }
       components.push({ path: filename, value: component });

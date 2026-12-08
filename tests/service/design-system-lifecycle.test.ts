@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test } from 'vitest';
@@ -11,6 +11,31 @@ import { compileDesignTokens } from '../../src/system/tokens.js';
 import { hashBytes } from '../../src/project/paths.js';
 import { readSnapshot, readSnapshotManifest } from '../../src/project/revisions.js';
 import { SearchBudget } from '../../src/search/budget.js';
+
+test('copies descriptions into local starters and only lets a trusted owner seed a chosen folder', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'design-local-creation-'));
+  const service = await createService({ stateDir: path.join(root, 'state'), registryDir: root });
+  const actor = { kind: 'human', trustedLocal: true } as const;
+  const systemFolder = path.join(root, 'selected-system');
+  try {
+    await mkdir(systemFolder);
+    const system = { name: 'Local system', description: 'Tokens for the product site.', rootPath: systemFolder, slug: 'local-system' };
+    expect(await service.operations.execute('design_create_design_system', system, { kind: 'agent', trustedLocal: false }))
+      .toMatchObject({ ok: false, error: { code: 'forbidden' } });
+    expect(await service.operations.execute('design_create_design_system', system, actor)).toMatchObject({ ok: true });
+    expect(await readFile(path.join(systemFolder, 'README.md'), 'utf8')).toContain(system.description);
+    expect(await service.operations.execute('design_create_design_system', { ...system, slug: 'another-system' }, actor))
+      .toMatchObject({ ok: false, error: { code: 'source_conflict' } });
+    expect(await readFile(path.join(systemFolder, 'README.md'), 'utf8')).toContain(system.description);
+    const project = { rootPath: path.join(root, 'selected-project'), name: 'Local project',
+      description: 'Screens for the product site.', create: true, designSystemId: system.slug };
+    expect(await service.operations.execute('design_open_project', project, actor))
+      .toMatchObject({ ok: true, data: { manifest: { description: project.description } } });
+  } finally {
+    await service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test.each([
   { count: 16, prefix: 'tone' }, { count: 32, prefix: 'tone' }, { count: 64, prefix: 'tone' }, { count: 64, prefix: 'a'.repeat(114) },
@@ -60,6 +85,7 @@ test.each([
       await writeFile(path.join(systemRoot, 'tokens.css'), legacyCss);
       const legacy = await service.operations.execute('design_get_project_brief', { view: 'legacy', workingCopyId: project.data.workingCopyId }, actor);
       if (!legacy.ok) throw new Error(JSON.stringify(legacy.error));
+      if ('view' in legacy.data) throw new Error('Expected the legacy brief');
       expect(legacy.data.project.contentRevision).not.toBe(brief.project.contentRevision);
       expect(legacy.data.designSystem.tokens).toEqual(brief.designSystem.tokens);
       const revision = await service.workspace.revision(project.data.workingCopyId);

@@ -1,6 +1,5 @@
 .screen-constant-toolbar,
 .screen-constant-filters,
-.screen-constant-scopes,
 .screen-constant-pages {
   display: flex;
   align-items: center;
@@ -14,16 +13,12 @@
 }
 
 .screen-constant-scopes {
-  justify-content: start;
-  gap: 2px;
+  --segmented-selected-bg: var(--panel-strong);
   padding: 2px;
-  border-radius: var(--radius-control);
-  background: var(--segmented-track-bg);
 }
 
-.screen-constant-scopes .button[aria-pressed="true"] {
-  background: var(--panel-strong);
-  color: var(--text-copper-card);
+@media (forced-colors: none) {
+  .screen-constant-scopes .helpra-segmented__item.is-active { color: var(--text-copper-card); }
 }
 
 .screen-constant-toolbar select {
@@ -96,7 +91,6 @@
   width: 44px;
   height: 28px;
   border-radius: var(--radius-detail);
-  outline: 1px solid color-mix(in srgb, currentColor 24%, transparent);
 }
 
 .constant-tile {

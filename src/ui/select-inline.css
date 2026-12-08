@@ -1,0 +1,28 @@
+.select-inline button.helpra-select__control {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  block-size: var(--git-control-height, 38px);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding-inline: calc(var(--git-inline-padding, var(--space-3)) + var(--space-2) + 16px) var(--git-inline-padding, var(--space-3));
+  color: color-mix(in srgb, var(--ink) 65%, var(--text-muted));
+  font: inherit;
+}
+.select-inline button.helpra-select__control:is(:hover, [aria-expanded="true"]):not(:disabled) {
+  background: var(--selectable-row-hover-bg);
+}
+.select-inline button.helpra-select__control:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+.select-inline button.helpra-select__control + .helpra-select__icon {
+  inset-inline: var(--git-inline-padding, var(--space-3)) auto;
+  inline-size: 16px;
+  text-align: center;
+  color: var(--text-copper, var(--copper));
+}

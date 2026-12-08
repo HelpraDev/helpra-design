@@ -1,0 +1,77 @@
+.toast-stack {
+  --toast-inset: 16px;
+  --toast-right: calc(var(--toast-inset) + var(--toast-panel-offset, 0px));
+  --toast-shadow-space: 16px;
+  position: fixed;
+  right: calc(var(--toast-right) - var(--toast-shadow-space));
+  bottom: calc(var(--toast-inset) - var(--toast-shadow-space));
+  z-index: 110;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: safe flex-end;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: min(calc(360px + 2 * var(--toast-shadow-space)), calc(100% - var(--toast-right) + var(--toast-shadow-space)));
+  max-height: calc(100dvh - var(--toast-top-clearance, 24px) + var(--toast-shadow-space));
+  padding: var(--toast-shadow-space);
+  overflow: auto;
+  pointer-events: none;
+}
+
+.toast-stack:empty { display: none; }
+.toast-stack > * { flex: none; max-width: 100%; pointer-events: auto; }
+
+.toast-card {
+  width: max-content;
+  overflow-wrap: anywhere;
+}
+
+.toast-card[data-layout="row"] > .helpra-toast__copy { flex-direction: row; align-items: center; }
+
+.toast-card[data-exiting] { opacity: 0; translate: 0 6px; pointer-events: none; }
+.toast-card.global-error { order: 1; }
+.comment-save-error .toast-message { white-space: pre-wrap; }
+.toast-message { flex: 1 1 0; min-width: 0; }
+.toast-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-inline-start: auto; }
+.toast-actions .button { flex: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast-card { transition: opacity var(--motion-base), translate var(--motion-base); }
+  @starting-style {
+    .toast-card { opacity: 0; translate: 0 6px; }
+  }
+}
+
+:root:has(.canvas-view):not(:has(.external-canvas-surface[inert] .canvas-view)) .toast-stack {
+  /* Reserve room for the header, wrapped tools and a canvas fit strip. */
+  --toast-top-clearance: clamp(112px, 75dvh, 240px);
+}
+
+@media (min-width: 520px) {
+  :root:has(.properties-open):not(:has(.external-canvas-surface[inert] .properties-open)) .toast-stack {
+    --toast-panel-offset: calc(var(--properties-width) + var(--inspector-edge-offset));
+  }
+  :root:has(.discussions-open):not(:has(.external-canvas-surface[inert] .discussions-open)) .toast-stack {
+    --toast-panel-offset: calc(var(--discussions-width) + var(--inspector-edge-offset));
+  }
+  :root:has(.approvals-open):not(:has(.external-canvas-surface[inert] .approvals-open)) .toast-stack {
+    --toast-panel-offset: calc(var(--approvals-width) + var(--approvals-edge-offset));
+  }
+}
+
+@media (max-width: 1360px) {
+  :root:has(.toast-stack > *) .editor-center { --canvas-toolbar-lift: var(--toast-stack-height, 0px); }
+}
+
+@media (min-width: 520px) and (max-width: 1990px) {
+  :root:has(.toast-stack > *) :is(.properties-open, .discussions-open, .approvals-open) .editor-center {
+    --canvas-toolbar-lift: var(--toast-stack-height, 0px);
+  }
+}
+
+@media (max-width: 519px) {
+  :root:has(.toast-stack > *) :is(.inspector-panel, .approvals-panel) {
+    bottom: calc(76px + var(--toast-stack-height));
+  }
+}

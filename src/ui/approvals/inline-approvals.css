@@ -1,16 +1,23 @@
-.artboard-approval-chip {
+.artboard .artboard-approval-chip {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   gap: 0.42em;
   height: 2em;
+  min-height: 0;
+  min-width: 0;
   max-width: 100%;
-  padding-inline: 0.65em;
+  padding: 0 0.65em;
   overflow: hidden;
+  border: 0;
+  background: transparent;
   border-radius: var(--radius-pill);
   color: var(--text-muted);
   font: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+  white-space: nowrap;
   transition: opacity 140ms ease, background-color 140ms ease;
 }
 
@@ -45,12 +52,8 @@ button.artboard-approval-chip[data-approval-status]:hover,
   filter: brightness(1.06);
 }
 
-.artboard[data-compact="true"] [data-approval-status] .artboard-approval-label,
-.artboard[data-tiny="true"] .artboard-approval-label {
-  display: none;
-}
-
-.artboard:not(.active, :hover) .artboard-approval-chip:not([data-approval-status], [aria-expanded="true"], :focus-visible) {
+.artboard:not(.active, :hover, :has(.preview-host[data-preview-layer="current"] iframe[data-preview-hovered]))
+  .artboard-approval-chip:not([data-approval-status], [aria-expanded="true"], :focus-visible) {
   max-width: 0;
   margin-inline-start: -0.667em;
   padding-inline: 0;
@@ -58,7 +61,7 @@ button.artboard-approval-chip[data-approval-status]:hover,
   pointer-events: none;
 }
 
-.inline-approval-popover {
+.inline-approval-popover.helpra-anchored-overlay {
   position: fixed;
   z-index: 220;
   width: min(236px, calc(100vw - 16px));
@@ -67,32 +70,35 @@ button.artboard-approval-chip[data-approval-status]:hover,
   overflow: auto;
   overscroll-behavior: contain;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-menu);
   background: var(--float-bg);
   color: var(--ink);
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-lift);
   font-size: 12px;
   font-weight: 500;
 }
 
-.inline-approval-popover button {
+.inline-approval-popover :is(.inline-approval-options, .inline-approval-secondary) button {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: var(--space-2);
   width: 100%;
   min-height: 30px;
-  padding: 4px 8px;
-  border-radius: 7px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control-sm);
   text-align: left;
+  font-size: var(--font-size-label);
+  font-weight: 500;
 }
 
-.inline-approval-popover button:hover:not(:disabled, [aria-disabled="true"]) {
+.inline-approval-popover :is(.inline-approval-options, .inline-approval-secondary) button:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--hover-veil);
 }
 
-.inline-approval-popover :focus-visible,
+.inline-approval-popover button:focus-visible,
 .artboard-approval-chip:focus-visible {
-  outline-offset: -2px;
+  outline-offset: -1px;
 }
 
 .inline-approval-current {
@@ -108,7 +114,7 @@ button.artboard-approval-chip[data-approval-status]:hover,
   color: var(--text-muted);
 }
 
-.inline-approval-secondary button {
+.inline-approval-popover .inline-approval-secondary button {
   min-height: 27px;
 }
 

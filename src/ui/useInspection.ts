@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { ChangeScope } from "../contracts/common.js";
 import type { DomNode, RenderRecord } from "../contracts/render.js";
 import { DesignClient, errorMessage } from "./api.js";
+import { commentSaveTimeoutMs, withCommentDeadline } from "./commentDeadline.js";
+import { localized } from "./localizedCopy.js";
 import { inspectionSchema, type Inspection } from "./models.js";
 
 /** Inspection remains active while the discussion tab is shown. */
@@ -25,8 +27,7 @@ export function useInspection(
     if (!enabled || !record || !node) return;
     const controller = new AbortController();
     setPending(true);
-    void client
-      .operation(
+    void withCommentDeadline(commentSaveTimeoutMs, signal => client.operation(
         "design_inspect",
         {
           workingCopyId,
@@ -37,8 +38,8 @@ export function useInspection(
           ...(node.instanceId ? { instanceId: node.instanceId } : {}),
         },
         inspectionSchema,
-        controller.signal,
-      )
+        signal,
+      ), controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) {
           setInspection(result);
@@ -51,7 +52,8 @@ export function useInspection(
         }
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) setError(errorMessage(reason));
+        if (!controller.signal.aborted) setError(reason instanceof DOMException && reason.name === "TimeoutError"
+          ? localized("Сервис временно недоступен. Повторите попытку.") : errorMessage(reason));
       })
       .finally(() => {
         if (!controller.signal.aborted) setPending(false);

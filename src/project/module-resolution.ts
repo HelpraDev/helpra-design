@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { DesignError } from '../contracts/common.js';
+import { COMPONENT_BARREL } from './component-library.js';
 
 const MODULE_EXTENSIONS = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'] as const;
 
@@ -11,6 +12,11 @@ export function directModuleCandidates(candidate: string): string[] {
 }
 
 export const moduleIndexCandidates = (directory: string): string[] => MODULE_EXTENSIONS.map(suffix => directory + '/index' + suffix);
+
+export function localDependencyCandidates(candidate: string): string[] {
+ return candidate === COMPONENT_BARREL ? [candidate]
+  : [...directModuleCandidates(candidate), candidate + '.css', ...moduleIndexCandidates(candidate)];
+}
 
 export function resolveModuleMember(candidate: string, members: { has(path: string): boolean }): string | undefined {
  // Match the controlled Vite resolver's exact-file, JS-output, extension and index order.

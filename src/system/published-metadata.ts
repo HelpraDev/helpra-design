@@ -3,6 +3,7 @@ import { DesignError, type Diagnostic } from '../contracts/common.js';
 import { designLockSchema, manifestSchema, type WorkspaceService } from '../contracts/project.js';
 import { componentSchema, systemSchema, type Component } from '../contracts/system.js';
 import { parseDescriptor } from '../project/format.js';
+import { oversizedMetadataRules } from './rules.js';
 
 const savedText = /\.(?:json|md|html?|[cm]?[jt]sx?|css|svg|txt)$/;
 
@@ -22,7 +23,9 @@ export async function readPublishedSystemMetadata(workspace: WorkspaceService, w
  await read('design.lock.json', designLockSchema);
  const system = await read(manifest.designSystem, systemSchema);
  const componentFiles = reader.record.files.filter(file => file.path.startsWith(`${manifest.components}/`) && file.path.endsWith('/component.json')).map(file => file.path);
- const selected = [...new Set([manifest.designSystem, ...Object.values(system.tokens), ...Object.values(system.rules).map(rule => rule.path), ...componentFiles])].filter(file => reader.members.has(file));
+ const omittedRules = oversizedMetadataRules(system, reader);
+ const selected = [...new Set([manifest.designSystem, ...Object.values(system.tokens), ...Object.values(system.rules).map(rule => rule.path), ...componentFiles])]
+  .filter(file => reader.members.has(file) && !omittedRules.has(file));
  // Rule links need declared existence, never unrelated HTML/CSS contents or a usage index.
  const files: Record<string, string> = Object.fromEntries(reader.record.files.map(file => [file.path, '']));
  for (let start = 0; start < selected.length; start += 16) {
@@ -34,5 +37,5 @@ export async function readPublishedSystemMetadata(workspace: WorkspaceService, w
   components.push(component); componentPaths[component.id] = file;
  }
  const diagnostics: Diagnostic[] = [];
- return { projectId: manifest.projectId, workingCopyId, contentRevision: reader.record.contentRevision, manifest, system, files, components, componentPaths, diagnostics };
+ return { projectId: manifest.projectId, workingCopyId, contentRevision: reader.record.contentRevision, manifest, system, files, components, componentPaths, diagnostics, omittedRules };
 }

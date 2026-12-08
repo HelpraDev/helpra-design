@@ -1,3 +1,4 @@
+import { localComponentDirs } from '../contracts/project-component-dirs.js';
 import { DesignError, type Diagnostic } from '../contracts/common.js';
 import type { ProjectTopology } from '../contracts/project.js';
 import type { SnapshotReader } from '../contracts/project-read.types.js';
@@ -16,25 +17,33 @@ export async function changedArtboards(before: SnapshotReader, after: SnapshotRe
     const read = (reader: SnapshotReader) => reader.members.has(path) ? reader.readFile(path).then(file => file.content) : '';
     return [path, changedCssSelectors(await read(before), await read(after))] as const;
   })));
+  const parsedInputs = new Map<string, ReturnType<typeof inputReferences> | null>();
   for (const reader of [before, after]) {
     const { manifest, topology } = await readSnapshotTopology(reader);
     const system = reader.members.has(manifest.designSystem) ? await readDescriptor(reader, manifest.designSystem, systemSchema) : undefined;
     const global = [manifest.designSystem, system?.tokens.foundation, 'design.lock.json'];
     const references = new Map<string, Promise<string[]>>();
+    const componentDirs = localComponentDirs(manifest.componentDirs);
     const refs = (path: string): Promise<string[]> => {
       const cached = references.get(path);
       if (cached) return cached;
       const pending = reader.readBytes(path).then(bytes => {
-        let authored: ReturnType<typeof inputReferences>;
-        try { authored = inputReferences(path, bytes); }
-        catch {
+        // Read and verify both versions. Only parsing identical input can be reused.
+        const key = JSON.stringify([path, reader.members.get(path)?.hash]);
+        let authored = parsedInputs.get(key);
+        if (authored === undefined) {
+          try { authored = inputReferences(path, bytes); }
+          catch { authored = null; }
+          parsedInputs.set(key, authored);
+        }
+        if (!authored) {
           if (!diagnostics.length) diagnostics.push({ code: 'impact_coverage_incomplete', severity: 'warning', path,
             message: 'A runtime or unparseable dependency could not be analyzed for impact.' });
           return [];
         }
         return authored.flatMap(reference => {
           try {
-            const match = resolveInputReference(path, reference, reader.members, manifest.componentDirs, system?.importSpecifier);
+            const match = resolveInputReference(path, reference, reader.members, componentDirs, system?.importSpecifier);
             return match ? [match] : [];
           } catch (error) {
             if (!(error instanceof DesignError)) throw error;

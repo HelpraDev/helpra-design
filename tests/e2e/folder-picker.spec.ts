@@ -3,9 +3,9 @@ import { expect, test } from './fixture.js';
 
 test('existing project requires a path and the local chooser fills it without changing it on cancel', async ({ page, design }) => {
   await page.goto(design.controlOrigin);
-  await page.getByRole('button', { name: 'Новый проект', exact: true }).click();
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Открыть существующий', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('tab', { name: 'Существующий' }).click();
   const path = dialog.getByRole('textbox', { name: 'Папка проекта' });
   await expect(dialog.locator('form')).toHaveJSProperty('noValidate', true);
   await dialog.getByRole('button', { name: 'Открыть', exact: true }).click();

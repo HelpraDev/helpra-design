@@ -10,6 +10,7 @@ import { createService } from '../../src/service/index.js';
 import type { WorkspaceService } from '../../src/contracts/project.js';
 import { contextSchema } from './schemas.js';
 import { assertLoopbackOrigin, ScenarioClient } from './http-client.js';
+import { t3Fixture, type T3Fixture } from '../fixtures/t3code.js';
 
 export interface DesignScenario {
   workspace: WorkspaceService;
@@ -25,24 +26,29 @@ export interface DesignScenario {
   projectId: string;
   workingCopyId: string;
   contentRevision: string;
-  restart(): Promise<void>;
+  t3?: T3Fixture;
+  restart(preserveOrigins?: 'preserve-origins'): Promise<void>;
   stop(): Promise<void>;
 }
 
 const healthSchema = z.object({ service: z.literal('helpra-design'), state: z.literal('ready'), controlOrigin: z.string(), previewOrigin: z.string() });
 
-export const test = base.extend<{ design: DesignScenario; orcaCommand: OrcaCommand | undefined }>({
+export const test = base.extend<{ design: DesignScenario; orcaCommand: OrcaCommand | undefined; t3Enabled: boolean; uiDir: string | undefined }>({
   orcaCommand: [undefined, { option: true }],
-  design: async ({ orcaCommand }, use, testInfo) => {
+  t3Enabled: [false, { option: true }],
+  uiDir: [undefined, { option: true }],
+  design: async ({ orcaCommand, t3Enabled, uiDir }, use, testInfo) => {
     const root = await mkdtemp(join(tmpdir(), 'helpra-design-acceptance-'));
     const projectRoot = join(root, 'project');
     const stateDir = join(root, 'registry');
+    const t3 = t3Enabled ? await t3Fixture(root) : undefined;
     const spool = join(root, 'source-exports'); await mkdir(spool, { mode: 0o700 });
     const token = randomUUID() + randomUUID();
     let running: Awaited<ReturnType<typeof createService>> | undefined;
     let scenario: DesignScenario | undefined;
-    const start = async (): Promise<void> => {
-      running = await createService({ stateDir, token, orcaCommand, controlPort: 0, previewPort: 0, sourceExport: { directory: spool, quotaBytes: 256 * 1024 * 1024, updaterReserveBytes: 4096, safetyFloorBytes: 4096, safetyInodes: 1 } });
+    const start = async (controlPort = 0, previewPort = 0): Promise<void> => {
+      running = await createService({ stateDir, token, orcaCommand, uiDir, t3Environment: t3?.env ?? { DESIGN_T3_ENABLED: '0' },
+        controlPort, previewPort, sourceExport: { directory: spool, quotaBytes: 256 * 1024 * 1024, updaterReserveBytes: 4096, safetyFloorBytes: 4096, safetyInodes: 1 } });
       assertLoopbackOrigin(running.controlOrigin);
       assertLoopbackOrigin(running.previewOrigin);
       expect(running.controlOrigin).not.toBe(running.previewOrigin);
@@ -53,7 +59,13 @@ export const test = base.extend<{ design: DesignScenario; orcaCommand: OrcaComma
       const context = await client.operation('design_open_project', { rootPath: projectRoot }, contextSchema);
       const fields = { workspace: running.workspace, controlOrigin: running.controlOrigin, previewOrigin: running.previewOrigin, agentToken: running.agentToken, client, agent: new ScenarioClient(running.controlOrigin, running.agentToken), projectId: context.projectId, workingCopyId: context.workingCopyId, contentRevision: context.contentRevision };
       if (scenario) Object.assign(scenario, fields);
-      else scenario = { root, projectRoot, stateDir, token, ...fields, restart: async () => { await running?.close(); await start(); }, stop: async () => { await running?.close(); } };
+      else scenario = { root, projectRoot, stateDir, token, t3, ...fields,
+        restart: async preserveOrigins => {
+          const control = preserveOrigins && running ? Number(new URL(running.controlOrigin).port) : 0;
+          const preview = preserveOrigins && running ? Number(new URL(running.previewOrigin).port) : 0;
+          await running?.close();
+          await start(control, preview);
+        }, stop: async () => { await running?.close(); } };
     };
     const removeOwnedRoot = async (serviceClosed: boolean): Promise<void> => {
       try { await rm(root, { recursive: true, force: true }); }

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { Worker } from 'node:worker_threads';
 import { z } from 'zod';
 import { DesignError } from '../contracts/common.js';
@@ -90,6 +90,7 @@ export async function insertPublicationIdentity(directory: string, identity: Pub
  let database: DatabaseSync | undefined;
  try {
   const value = identitySchema.parse(identity), config = await configuration(directory);
+  const { DatabaseSync } = await import('node:sqlite');
   database = new DatabaseSync(config.filename, { timeout: 200 });
   database.exec('PRAGMA journal_mode=PERSIST; PRAGMA synchronous=FULL; PRAGMA busy_timeout=200; PRAGMA max_page_count=8192; BEGIN IMMEDIATE');
   const objects = database.prepare('SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY type,name').all();

@@ -1,4 +1,4 @@
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rename, rm, rmdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { z } from 'zod';
@@ -12,7 +12,9 @@ import { demoFontCss, writeDemoFonts } from './demo-fonts.js';
 import { helpraTokenFiles } from './demo-design.js';
 import { dsRelativePath, managedDirectory, type DesignSystemFiles } from './design-system-transaction.js';
 import { dtcgColor } from './design-system-token-patches.js';
-import { atomicProjectWrite, jsonText, resolveProjectPath } from './paths.js';
+import { atomicProjectWrite, canonicalLocation, entryStat, jsonText, resolveProjectPath } from './paths.js';
+import { withSystemReservation } from './design-system-reservations.js';
+import { serializeSourceWrite } from './transactions.js';
 import type { ProjectWorkspace } from './workspace.js';
 
 export function dsThemeFile(id: string): string {
@@ -134,32 +136,65 @@ function seedFiles(id: string, input: z.output<typeof dsLifecycleSchemas.design_
   return { seedFonts, contents: {
     ...Object.fromEntries(Object.entries(source).map(([name, value]) => [dsRelativePath(name), value])),
     ...docs, 'system.json': jsonText(system), 'tokens.css': generatedCss(system, build), 'tokens.json': generatedTokens(system, build),
-    'README.md': `# ${input.name.replace(/[\r\n]+/g, ' ')}\n\nUse the shared tokens and components when building screens for this system.\n`,
+    'README.md': `# ${input.name.replace(/[\r\n]+/g, ' ')}\n\n${input.description || 'Use the shared tokens and components when building screens for this system.'}\n`,
   } };
 }
 
-export async function createDesignSystem(workspace: ProjectWorkspace, input: z.output<typeof dsLifecycleSchemas.design_create_design_system>) {
+type SeedInput = z.output<typeof dsLifecycleSchemas.design_create_design_system>;
+
+export function newDesignSystemId(input: SeedInput) {
   const base = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '') || 'design-system';
-  const id = input.slug ?? `${base}-${randomUUID().slice(0, 8)}`;
-  const systems = await managedDirectory(workspace.workspaceRoot, 'systems');
-  const root = await resolveProjectPath(systems, id, { createParents: true });
+  return input.slug ?? `${base}-${randomUUID().slice(0, 8)}`;
+}
+
+export async function writeDesignSystemSeed(root: string, id: string, input: SeedInput) {
+  const seed = seedFiles(id, input);
+  for (const [file, content] of Object.entries(seed.contents)) await atomicProjectWrite(root, file, content);
+  if (seed.seedFonts) await writeDemoFonts(root);
+}
+
+export async function createDesignSystem(workspace: ProjectWorkspace, input: SeedInput, allowCustomRoot = false, reservationOwner?: string) {
+  const id = newDesignSystemId(input);
+  if (input.rootPath && !allowCustomRoot) throw new DesignError('forbidden', 'Only a trusted local owner can choose a system folder.');
+  if (input.rootPath && !path.isAbsolute(input.rootPath)) throw new DesignError('invalid_input', 'Choose an absolute local path.');
+  const root = input.rootPath ? await canonicalLocation(path.resolve(input.rootPath))
+    : await resolveProjectPath(await managedDirectory(workspace.workspaceRoot, 'systems'), id, { createParents: true });
+  return withSystemReservation(workspace.workspaceRoot, id, () => serializeSourceWrite(root, () => registerSeed(workspace, input, id, root, reservationOwner)), reservationOwner);
+}
+
+async function registerSeed(workspace: ProjectWorkspace, input: SeedInput, id: string, root: string, reservationOwner?: string) {
+  const existing = input.rootPath ? await entryStat(root) : undefined;
+  const conflict = () => new DesignError('source_conflict', 'Choose an empty design system folder.');
+  if (existing && (!existing.isDirectory() || (await readdir(root)).length > 0)) throw conflict();
+  const stage = existing ? await mkdtemp(path.join(path.dirname(root), '.design-system-')) : undefined;
+  let published = false;
   try {
-    await mkdir(root, { mode: 0o700 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new DesignError('source_conflict', 'Design system directory already exists');
-    throw error;
-  }
-  try {
-    const seed = seedFiles(id, input);
-    for (const [file, content] of Object.entries(seed.contents)) await atomicProjectWrite(root, file, content);
-    if (seed.seedFonts) await writeDemoFonts(root);
+    if (!stage) {
+      await mkdir(root, { mode: 0o700 }).catch(error => {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw conflict();
+        throw error;
+      });
+      published = true;
+    }
+    await writeDesignSystemSeed(stage ?? root, id, input);
+    if (stage) {
+      try { await rename(stage, root); }
+      catch (error) {
+        if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        await rmdir(root);
+        try { await rename(stage, root); }
+        catch (failure) { await mkdir(root, { mode: existing?.mode }).catch(() => undefined); throw failure; }
+      }
+      published = true;
+    }
     const contentRevision = membersDigest(await designSystemTreeMembers(root));
-    const { rootPath: _root, gitRoot: _git, ...entry } = await workspace.registerDesignSystem({ rootPath: root, systemId: id, exclusive: true });
+    const { rootPath: _root, gitRoot: _git, ...entry } = await workspace.registerDesignSystem({ rootPath: root, systemId: id, exclusive: true, reservationOwner });
     return { ...entry, contentRevision };
   } catch (error) {
-    if (!(await workspace.listDesignSystems()).some(entry => entry.systemId === id && path.relative(entry.rootPath, root) === '')) {
+    if (published && !(await workspace.listDesignSystems()).some(entry => entry.systemId === id && path.relative(entry.rootPath, root) === '')) {
       await rm(root, { recursive: true, force: true });
+      if (existing) await mkdir(root, { mode: existing.mode });
     }
     throw error;
-  }
+  } finally { if (stage) await rm(stage, { recursive: true, force: true }); }
 }

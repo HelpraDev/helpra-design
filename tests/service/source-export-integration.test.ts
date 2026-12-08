@@ -41,7 +41,7 @@ test.runIf(process.platform !== 'win32')('actual SDK prepare/get obtains a strea
   }
   const reader = clients[0], writer = clients[1]; if (!reader || !writer) throw new Error('Fixture clients unavailable');
   const readTools = (await reader.listTools()).tools, publishTools = (await writer.listTools()).tools;
-  expect(readTools).toHaveLength(25); expect(publishTools).toHaveLength(27);
+  expect(readTools).toHaveLength(26); expect(publishTools).toHaveLength(28);
   for (const name of ['design_prepare_source_export', 'design_get_source_export']) {
    expect(readTools.map(tool => tool.name)).toContain(name);
    expect(publishTools.map(tool => tool.name)).toContain(name);

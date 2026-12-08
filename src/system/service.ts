@@ -37,17 +37,17 @@ export class DesignService {
     const selected = revision ?? published;
     const snapshot = published && selected === published
       ? await readPublishedSystemMetadata(this.workspace, workingCopyId, published)
-      : await readDesignSnapshot(this.workspace, workingCopyId, revision, { requireSaved: Boolean(this.publishedRevision) });
+      : await readDesignSnapshot(this.workspace, workingCopyId, revision, { requireSaved: Boolean(this.publishedRevision), boundedMetadata: true });
     const components = snapshot.components.some(component => component.mappingStatus === 'verified')
-      ? await checkedComponentMetadata(await this.workspace.openSnapshot(workingCopyId, snapshot.contentRevision, { requireSaved: true }), snapshot.components)
+      ? await checkedComponentMetadata(await this.workspace.openSnapshot(workingCopyId, snapshot.contentRevision, { requireSaved: Boolean(this.publishedRevision), readOnly: true }), snapshot.components)
       : snapshot.components;
     const system = requireSystem(snapshot);
     const tokenBuild = compileDesignTokens(system, snapshot.files);
     const sourcePaths = new Set([snapshot.manifest.designSystem, ...Object.values(system.tokens), ...Object.values(system.rules).map(rule => rule.path), ...Object.values(snapshot.componentPaths)]);
     const coverage: Coverage = {
       complete: false,
-      known: [...sourcePaths].filter(path => Object.hasOwn(snapshot.files, path)).length,
-      unknown: snapshot.diagnostics.length + 1,
+      known: [...sourcePaths].filter(path => Object.hasOwn(snapshot.files, path) && !snapshot.omittedRules.has(path)).length,
+      unknown: snapshot.diagnostics.length + snapshot.omittedRules.size + 1,
       warnings: [...snapshot.diagnostics, { code: 'usage_coverage_not_built', message: 'Coverage counts verified system, token, rule and component source inputs only; usage analysis was not built for this metadata read.', severity: 'warning' }],
     };
     const guide = await this.getGuideIdentity();
@@ -55,7 +55,7 @@ export class DesignService {
       passed: tokenBuild.passed,
       themes: Object.values(tokenBuild.byTheme).map(theme => ({ theme: theme.theme, passed: theme.passed, tokenCount: theme.catalog.length, diagnostics: theme.diagnostics })),
     } };
-    return { guide, skillVersions: { 'helpra-design': guide.version, 'helpra-design-system': '1.0.0' }, system, rules: validateRules(system, snapshot.files, tokenBuild), ...tokens, components, contentRevision: snapshot.contentRevision, coverage };
+    return { guide, skillVersions: { 'helpra-design': guide.version, 'helpra-design-system': '1.0.0' }, system, rules: validateRules(system, snapshot.files, tokenBuild, snapshot.omittedRules), ...tokens, components, contentRevision: snapshot.contentRevision, coverage };
   }
 
   async compileTokens(workingCopyId: string, theme: Theme, revision?: string) {

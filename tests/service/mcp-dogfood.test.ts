@@ -526,7 +526,8 @@ test('authoring brief returns canonical CSS, rules, component tree and five nati
       stderr: 'pipe',
     }));
     const call = await client.callTool({ name: 'design_get_project_brief', arguments: { workingCopyId, canvasId: 'canvas-app' } });
-    const blocks = z.array(z.object({ type: z.string(), text: z.string().optional(), mimeType: z.string().optional(), data: z.string().optional() })).parse(call.content);
+    const blocks = z.array(z.object({ type: z.string(), text: z.string().optional(), mimeType: z.string().optional(),
+      data: z.string().optional(), uri: z.string().optional() })).parse(call.content);
     expect(call.isError, call.isError ? blocks[0]?.text : undefined).toBe(false);
     const brief = JSON.parse(blocks[0]?.text ?? '{}');
     expect(brief).toMatchObject({ ok: true, data: {
@@ -555,6 +556,12 @@ test('authoring brief returns canonical CSS, rules, component tree and five nati
     expect(brief.data.referenceScreens.every((ref: object) => !('codeExcerpt' in ref))).toBe(true);
     const images = blocks.filter(block => block.type === 'image');
     expect(images).toHaveLength(5);
+    const references = blocks.filter(block => block.type === 'resource_link');
+    expect(references).toHaveLength(5);
+    expect(references.every(ref => ref.mimeType === 'image/png')).toBe(true);
+    if (!references[0]?.uri) throw new Error('No linked reference PNG');
+    const fetchedImage = await client.readResource({ uri: references[0].uri });
+    expect(fetchedImage.contents[0]).toMatchObject({ mimeType: 'image/png', blob: images[0]?.data });
     for (const img of images) {
       expect(img.mimeType).toBe('image/png');
       expect(Buffer.from(img.data ?? '', 'base64').subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
@@ -578,7 +585,7 @@ test('authoring brief compiles only the supplemental CSS needed for uncovered th
   });
   try {
     const brief = data(await f.service.operations.execute('design_get_project_brief', { workingCopyId: f.workingCopyId, maxReferenceImages: 0 }, agent));
-    if (!('view' in brief)) throw new Error('Expected the authoring brief');
+    if (!('view' in brief) || brief.view !== 'authoring') throw new Error('Expected the authoring brief');
     expect(brief.designSystem.themes).toEqual(['light', 'dark', 'night', 'contrast']);
     expect(brief.designSystem.tokens).toEqual([{ path: 'design-system/tokens.css', content: css }]);
     expect(brief.designSystem.cssByTheme).toEqual({ contrast: expect.stringContaining('--hd-semantic-color-text:') });
@@ -589,6 +596,7 @@ test('a valid DTCG system without tokens.css returns only resolved theme CSS', a
   const f = await fixture(root => writeFile(path.join(root, 'design-system/tokens.json'), '{}'));
   try {
     const brief = data(await f.service.operations.execute('design_get_project_brief', { workingCopyId: f.workingCopyId, maxReferenceImages: 0 }, agent));
+    if (!('view' in brief) || brief.view !== 'authoring') throw new Error('Expected the authoring brief');
     expect(brief.designSystem).not.toHaveProperty('tokens');
     expect(brief.designSystem).toMatchObject({ cssByTheme: {
       light: expect.stringContaining('--hd-semantic-color-text:'),
@@ -606,7 +614,7 @@ test.each([true, false])('an uncompiled DTCG system falls back to JSON with comb
   });
   try {
     const brief = data(await f.service.operations.execute('design_get_project_brief', { workingCopyId: f.workingCopyId, maxReferenceImages: 0 }, agent));
-    if (!('view' in brief)) throw new Error('Expected the authoring brief');
+    if (!('view' in brief) || brief.view !== 'authoring') throw new Error('Expected the authoring brief');
     expect(brief.designSystem).not.toHaveProperty('cssByTheme');
     expect(brief.designSystem.tokens?.map(token => token.path)).toEqual(combined ? [combinedPath] :
       ['design-system/tokens/foundation.tokens.json', 'design-system/tokens/semantic.light.tokens.json', dark]);

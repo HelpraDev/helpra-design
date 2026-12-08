@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "body": [
+    {
+      "use": "helpra.document",
+      "slots": [
+        [
+          {
+            "use": "helpra.layout",
+            "slots": [
+              [
+                {
+                  "use": "helpra.heading",
+                  "slots": [
+                    [
+                      "Legacy settings"
+                    ]
+                  ]
+                },
+                {
+                  "use": "helpra.button-primary",
+                  "slots": [
+                    [
+                      "Save"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

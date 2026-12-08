@@ -1,8 +1,23 @@
-import type { ArtboardTopologyPatch } from "../contracts/artboard-topology.js";
+import { z } from "zod";
+import { artboardTopologyPatchSchema, type ArtboardTopologyPatch } from "../contracts/artboard-topology.js";
 import type { Artboard } from "../contracts/project.js";
 import { ApiError } from "../ui/ApiError.js";
+import { topologySchema } from "../ui/models.js";
 import { patchArtboard } from "../ui/projectArtboardEdits.js";
-import { initialTopology, pageId, projectId, workingCopyId } from "./project.js";
+import { initialTopology, projectId, withSandboxAdminPage, workingCopyId } from "./project.js";
+
+const canvasStorageKey = "helpra.design.sandbox.canvas.v1";
+const canvasSnapshot = z.object({ topology: topologySchema, sourceSequence: z.int().positive(),
+  deleted: z.array(z.tuple([z.string(), z.array(artboardTopologyPatchSchema)])).optional() });
+
+function loadCanvas(): z.infer<typeof canvasSnapshot> | undefined {
+  try {
+    const saved = sessionStorage.getItem(canvasStorageKey);
+    return saved ? canvasSnapshot.safeParse(JSON.parse(saved)).data : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export function sandboxRevision(sequence: number): string {
   return "sha256:" + sequence.toString(16).padStart(64, "0");
@@ -13,11 +28,18 @@ export function missingSandboxItem(): never {
 }
 
 export class SandboxState {
-  topology = initialTopology();
-  sourceSequence = 1;
+  topology;
+  sourceSequence;
   reviewSequence = 0;
-  readonly deleted = new Map<string, ArtboardTopologyPatch>();
+  readonly deleted: Map<string, ArtboardTopologyPatch[]>;
   readonly editReceipts = new Map<string, { input: string; result: unknown }>();
+
+  constructor(theme?: Artboard["theme"]) {
+    const saved = loadCanvas();
+    this.topology = saved ? withSandboxAdminPage(saved.topology) : initialTopology(theme);
+    this.sourceSequence = saved ? saved.sourceSequence + Number(saved.topology !== this.topology) : 1;
+    this.deleted = new Map(saved?.deleted);
+  }
 
   get contentRevision(): string { return sandboxRevision(this.sourceSequence); }
 
@@ -43,14 +65,27 @@ export class SandboxState {
     return { artboardId: board.id, pageId: page.id, path: entry.path, index, artboard: board };
   }
 
-  assertPage(id: string): void {
-    if (id !== pageId) missingSandboxItem();
+  page(id: string) {
+    return this.topology.pages.find(({ value }) => value.id === id) ?? missingSandboxItem();
+  }
+
+  boardsOnPage(id: string): Artboard[] {
+    return this.topology.artboards.filter(({ value }) => value.pageId === id).map(({ value }) => value);
   }
 
   commit(artboardPatch: ArtboardTopologyPatch) {
+    return { ...this.commitTopology(patchArtboard(this.topology, artboardPatch)), artboardPatch, artboardId: artboardPatch.artboardId };
+  }
+
+  commitTopology(topology: typeof this.topology) {
     const previousRevision = this.contentRevision;
-    this.topology = patchArtboard(this.topology, artboardPatch);
+    this.topology = topology;
     this.sourceSequence++;
-    return { previousRevision, contentRevision: this.contentRevision, artboardPatch, artboardId: artboardPatch.artboardId };
+    try {
+      sessionStorage.setItem(canvasStorageKey, JSON.stringify({ topology: this.topology, sourceSequence: this.sourceSequence, deleted: [...this.deleted] }));
+    } catch {
+      // Keep the demo usable when browser storage is restricted or full.
+    }
+    return { previousRevision, contentRevision: this.contentRevision };
   }
 }

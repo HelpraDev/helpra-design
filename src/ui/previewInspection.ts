@@ -1,3 +1,4 @@
+import { browserUuid } from '../shared/browser-uuid.js';
 import type { NodeStylesResult, PreviewCommand, SpacingHover, SpacingResult, TreeDirty } from "../contracts/render.js";
 import type { LazyTreeSession } from "./lazyTreeSession.js";
 import type { LiveSink, LiveSpacing } from "./useLiveInspection.js";
@@ -23,7 +24,7 @@ export class PreviewInspection {
     private readonly session: LazyTreeSession,
     private readonly send: (command: Command) => void,
     private readonly sink: () => LiveSink | undefined,
-    private readonly newId: () => string = () => crypto.randomUUID(),
+    private readonly newId: () => string = () => browserUuid(),
   ) {}
 
   /** A new document invalidates handles and every pending request. */

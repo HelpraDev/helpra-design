@@ -164,7 +164,7 @@ export function createSystemBrowserSource(
       });
     },
     preview(preview, theme) {
-      return remember(previews, `${preview.id}\0${theme}`, async () => {
+      const load = async () => {
         if (
           !catalog.previews.some(
             (item) => item.id === preview.id && item.path === preview.path,
@@ -197,7 +197,8 @@ export function createSystemBrowserSource(
           theme,
           client.identity,
         );
-      });
+      };
+      return client.identity?.mode === "external" ? load() : remember(previews, `${preview.id}\0${theme}`, load);
     },
   };
 }

@@ -7,9 +7,10 @@ export type ReviewProject = Pick<ProjectContext, 'projectId' | 'workingCopyId' |
 /** Thread CAS and attachment ownership depend on project identity, not the hash of every source file. */
 export async function reviewProject(workspace: WorkspaceService, workingCopyId: string): Promise<ReviewProject> {
   if (!workspace.readManifest) return workspace.getProject(workingCopyId);
-  const entry = (await workspace.listWorkingCopies()).find(copy => copy.workingCopyId === workingCopyId);
+  const entry = workspace.findWorkingCopy ? workspace.findWorkingCopy(workingCopyId)
+    : (await workspace.listWorkingCopies()).find(copy => copy.workingCopyId === workingCopyId);
   if (!entry) throw new DesignError('project_not_registered', 'Open this working copy before reading review data');
-  const manifest = await workspace.readManifest(workingCopyId).catch((error: unknown) => {
+  const manifest = await workspace.readManifest(workingCopyId, undefined, { canonical: true }).catch((error: unknown) => {
     if (isMissing(error)) throw new DesignError('missing_reference', 'Registered review working copy is unavailable');
     throw error;
   });

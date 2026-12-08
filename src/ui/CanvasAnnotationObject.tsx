@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { AnnotationValue } from "../contracts/annotations.js";
 import type { Rect } from "../contracts/common.js";
+import { AnnotationActionsPopover } from "./AnnotationActionsPopover.js";
 import type { useCanvasAnnotations } from "./useCanvasAnnotations.js";
 import { Button, Notice } from "./primitives.js";
 
@@ -306,10 +307,7 @@ export function CanvasAnnotationObject({
             disabled={controller.busy}
             onChange={(event) => controller.patch({ text: event.target.value })}
           />
-          <div
-            className="annotation-object-actions"
-            style={{ transform: `scale(${1 / zoom})`, marginTop: 8 / zoom }}
-          >
+          <AnnotationActionsPopover anchor={element}>
             <Button type="submit" variant="primary" disabled={controller.busy}>
               {localized("Сохранить текст")}</Button>
             <Button disabled={controller.busy} onClick={controller.cancel}>
@@ -324,7 +322,7 @@ export function CanvasAnnotationObject({
                 {localized("Положение страницы недоступно. Черновик показан без привязки к странице.")}</span>
             )}
             <MutationFeedback controller={controller} />
-          </div>
+          </AnnotationActionsPopover>
         </form>
       ) : (
         <div className="annotation-content">
@@ -335,13 +333,7 @@ export function CanvasAnnotationObject({
         </div>
       )}
       {selected && !editing && !controller.readOnly && (
-        <div
-          className="annotation-object-actions"
-          style={{ transform: `scale(${1 / zoom})`, marginTop: 8 / zoom }}
-          onPointerDown={(event) => {
-            if (event.button === 0) event.stopPropagation();
-          }}
-        >
+        <AnnotationActionsPopover anchor={element}>
           <Button disabled={controller.busy || !enabled} onClick={enterEdit}>
             {localized("Изменить текст")}</Button>
           <Button
@@ -351,7 +343,7 @@ export function CanvasAnnotationObject({
             onKeyDown={moveByKey}
           />
           <MutationFeedback controller={controller} />
-        </div>
+        </AnnotationActionsPopover>
       )}
     </div>
   );

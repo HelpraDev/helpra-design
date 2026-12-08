@@ -1,7 +1,10 @@
+import { Button as UiButton } from "@helpra/ui/primitives";
+import { HOME_RECENTS_LIMIT } from "../contracts/recents.js";
 import { publicSandbox } from "./publicSandbox.js";
-import type { RecentItem } from "./models.js";
+import { useContextMenuResolver } from "./ContextMenu.js";
+import type { RecentItem } from "./homeModels.js";
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
-import { formatRelativeTime } from "./approvals/approvalUtils.js";
+import { formatRelativeTime } from "./formatRelativeTime.js";
 
 export type RecentCanvasItem = Extract<RecentItem, { kind: "canvas" }>;
 
@@ -75,7 +78,7 @@ function CanvasPreviewThumb({ item }: { item: RecentCanvasItem }) {
     >
       {scene === "works" ? (
         <svg viewBox="0 0 280 175" focusable="false">
-          <rect width="280" height="175" fill="var(--bg)" />
+          <rect width="280" height="175" fill="var(--surface-panel-strong)" />
           <rect x="12" y="14" width="256" height="147" rx="7" fill="var(--panel)" />
           <path d="M72 15v145M199 15v145M73 32h194" className="mini-hairline" />
           <g className="mini-brand">
@@ -154,15 +157,16 @@ function CanvasPreviewThumb({ item }: { item: RecentCanvasItem }) {
           <rect x="193" y="50" width="47" height="25" rx="3" fill="var(--card-in)" />
           <path d="M45 57h11m-11 5h23m30-4h13m36 0h24m27 0h16m-173 23h25m26 0h34m17 0h22m27 0h32" className="mini-line" />
           <path d="M40 95h47" className="mini-title" />
-          <rect x="38" y="102" width="34" height="7" rx="2" fill="var(--logo-copper)" />
-          <path d="M81 105h17m9 0h13" className="mini-line" />
-          <path d="M39 115h201m-201 13h201m-201 13h201" className="mini-hairline" />
+          <rect x="166" y="99" width="24" height="8" rx="2" fill="var(--works-primary-bg)" />
+          <path d="M173 101v4m-2-2h4" stroke="var(--works-primary-ink)" />
+          <path d="M195 103h17m9 0h13" className="mini-line" />
           <g fill="var(--note-label-copper-dot)">
             <circle cx="43" cy="121.5" r="2.5" />
             <circle cx="43" cy="134.5" r="2.5" />
             <circle cx="43" cy="147.5" r="2.5" />
           </g>
           <path d="M51 121.5h38m-38 13h52m-52 13h43" className="mini-line" />
+          <path d="m235 119 2 2-2 2m0 9 2 2-2 2m0 9 2 2-2 2" fill="none" className="mini-line" />
         </svg>
       )}
     </span>
@@ -189,24 +193,33 @@ function DesignSystemThumb() {
 }
 
 export function HomeRecents({
-  items,
+  items: history,
   onOpenCanvas,
   onOpenDesignSystem,
 }: {
   items: RecentItem[];
-  onOpenCanvas: (workingCopyId: string, canvasId: string) => void;
+  onOpenCanvas: (workingCopyId: string, canvasId: string, pageId?: string) => void;
   onOpenDesignSystem: (systemId: string) => void;
 }) {
   const { language, t } = useWorkbenchLanguage();
-  const visible = items.slice(0, 4);
-  if (!visible.length) return null;
+  const items = history.slice(0, HOME_RECENTS_LIMIT);
+  const open = (item: RecentItem) => {
+    if (item.kind === "design_system") onOpenDesignSystem(item.systemId);
+    else onOpenCanvas(item.workingCopyId, item.canvasId, item.pageId);
+  };
+  useContextMenuResolver(20, (_event, target) => {
+    const card = target instanceof Element ? target.closest<HTMLElement>("[data-recent-index]") : null;
+    const item = card && items[Number(card.dataset.recentIndex)];
+    return item ? [{ id: "open-recent", label: t("open"), icon: "arrowRight", onSelect: () => open(item) }] : null;
+  });
+  if (!items.length) return null;
   const nowMs = Date.now();
 
   return (
     <section className="home-recents" aria-label={t("recents")}>
       <h2 className="home-section-label">{t("recents")}</h2>
       <ul className="recent-grid">
-        {visible.map((item) => {
+        {items.map((item, index) => {
           const openedAgo = formatRelativeTime(item.openedAt, nowMs, language);
           if (item.kind === "design_system") {
             const meta = [t("designSystem"), publicSandbox ? undefined : item.systemId, openedAgo]
@@ -214,32 +227,34 @@ export function HomeRecents({
               .join(" · ");
             return (
               <li key={`ds:${item.systemId}`}>
-                <button
+                <UiButton variant="ghost" size="sm"
                   type="button"
                   className="recent-card"
-                  onClick={() => onOpenDesignSystem(item.systemId)}
+                  data-recent-index={index}
+                  onClick={() => open(item)}
                 >
                   <DesignSystemThumb />
                   <strong className="recent-card-title truncate">{item.name}</strong>
                   <small className="recent-card-meta truncate">{meta}</small>
-                </button>
+                </UiButton>
               </li>
             );
           }
-          const meta = [t("canvasLabel"), publicSandbox ? undefined : item.projectName, openedAgo]
+          const meta = [t("canvasLabel"), publicSandbox ? undefined : item.projectName, item.pageName, openedAgo]
             .filter(Boolean)
             .join(" · ");
           return (
-            <li key={`canvas:${item.workingCopyId}:${item.canvasId}`}>
-              <button
+            <li key={`project:${item.projectId}`}>
+              <UiButton variant="ghost" size="sm"
                 type="button"
                 className="recent-card"
-                onClick={() => onOpenCanvas(item.workingCopyId, item.canvasId)}
+                data-recent-index={index}
+                onClick={() => open(item)}
               >
                 <CanvasPreviewThumb item={item} />
                 <strong className="recent-card-title truncate">{publicSandbox ? item.projectName : item.canvasName}</strong>
                 <small className="recent-card-meta truncate">{meta}</small>
-              </button>
+              </UiButton>
             </li>
           );
         })}

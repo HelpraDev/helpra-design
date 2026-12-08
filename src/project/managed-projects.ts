@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rename, rm } from 'node:fs/promises';
 import { z } from 'zod';
 import { DesignError, idSchema, relativePathSchema } from '../contracts/common.js';
-import { projectSlugSchema, type archiveProjectInputSchema, type cloneProjectInputSchema, type createProjectInputSchema, type restoreArchivedProjectInputSchema } from '../contracts/managed-project.js';
+import { projectNameKey, projectSlugSchema, type archiveProjectInputSchema, type cloneProjectInputSchema, type createProjectInputSchema, type restoreArchivedProjectInputSchema } from '../contracts/managed-project.js';
 import { graphSidecarSchema } from '../contracts/graph.schemas.js';
 import { artboardPresets } from '../contracts/artboard-topology.js';
+import { DEFAULT_ARTBOARD_BORDER_RADIUS } from '../contracts/artboard-appearance.js';
 import type { Manifest } from '../contracts/project.js';
 import type { ProjectWorkspace } from './workspace.js';
 import { createDemoProject, createSkeleton } from './demo.js';
@@ -17,7 +18,8 @@ import { emptyArtboardSource } from './artboard-source.js';
 import { seedInitialCanvas } from './initial-canvas.js';
 import { cloneRepository } from './git.js';
 import { readDescriptor, readSnapshotTopology } from './snapshot-topology.js';
-import { readApprovalState, writeClonedApprovals } from './approval-state.js';
+import { writeClonedApprovals } from './approval-state.js';
+import { workspaceApprovals } from './workflow/projection.js';
 import { manifestSchema } from '../contracts/project.js';
 import { defaultSystemTheme, systemThemeIds } from '../system/theme-layers.js';
 
@@ -72,14 +74,22 @@ export class ManagedProjects {
   }
 
   async create(input: z.output<typeof createProjectInputSchema>) {
-    const slug = input.slug ?? slugFor(input.name, input.operationId);
     const projects = await this.root('projects');
+    return serializeSourceWrite(projects, () => this.createInProjects(input, projects));
+  }
+
+  private async createInProjects(input: z.output<typeof createProjectInputSchema>, projects: string) {
+    const slug = input.slug ?? slugFor(input.name, input.operationId);
     const target = await resolveProjectPath(projects, slug);
     const fingerprint = hashBytes(JSON.stringify(input));
     const marker = '.system/local/project-creation.json';
     if (await exists(target)) {
       const saved = await readProjectBytes(target, marker, true).catch(() => undefined);
       if (saved?.toString() === fingerprint) return portableProject(await this.workspace.openProject({ rootPath: target }));
+    }
+    const name = projectNameKey(input.name);
+    if ((await this.workspace.listWorkingCopies()).some(copy => copy.name && projectNameKey(copy.name) === name)) {
+      throw new DesignError('project_name_conflict', 'A project with this name already exists.');
     }
     return this.destination(slug, async root => {
       const system = input.designSystemId
@@ -130,7 +140,7 @@ export class ManagedProjects {
       const source = (await this.workspace.listWorkingCopies()).find(copy => copy.workingCopyId === input.sourceWorkingCopyId);
       if (!source) throw new DesignError('project_not_registered', 'Unknown source working copy');
       const { manifest, topology } = await readSnapshotTopology(reader);
-      const review = await readApprovalState(source.rootPath);
+      const { state: review } = await workspaceApprovals(this.workspace, input.sourceWorkingCopyId, source.rootPath);
       manifest.projectId = `project-${randomUUID()}`;
       const replacements = new Map([['design.manifest.json', jsonText(manifest)]]);
       // Review bytes stay in the source working copy, so its attachment IDs cannot travel with the descriptors.
@@ -258,7 +268,7 @@ async function seedStarterArtboards(root: string, manifest: Manifest, pageId: st
     const filename = `canvases/main/pages/main/artboards/${id}/artboard.json`;
     await atomicProjectWrite(root, filename, jsonText({ schemaVersion: 1, id, pageId, name: 'Новый макет', order,
       position: { x: order * (artboardPresets.desktop.width + 120), y: 0 }, viewport: artboardPresets.desktop,
-      theme, borderRadius: 16, scenario: { id: 'default' }, entrypoint: created.entrypoint }));
+      theme, borderRadius: DEFAULT_ARTBOARD_BORDER_RADIUS, scenario: { id: 'default' }, entrypoint: created.entrypoint }));
     artboardPaths.push(filename);
   }
   return artboardPaths;

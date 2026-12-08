@@ -1,15 +1,26 @@
+import { ActionMenu, Badge, Button as UiButton, type ActionMenuItem } from "@helpra/ui/primitives";
 import { localized } from "../localizedCopy.js";
-import { useRef, useState } from "react";
-import type { ArtboardApprovalItem, ArtboardApprovalStatus } from "../../contracts/artboard-approval.js";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { WorkflowStatus } from "../../contracts/workflow.js";
 import type { DesignClient } from "../api.js";
 import { Icon } from "../primitives.js";
 import { ReviewAttachmentGallery } from "../ReviewAttachments.js";
 import { ApprovalNoteComposer } from "./ApprovalNoteComposer.js";
-import { usePopover } from "../usePopover.js";
+import { ApprovalAgentDelivery } from "./ApprovalAgentDelivery.js";
+import { RevisionComposer } from "./RevisionComposer.js";
+import { PendingApprovalDelivery } from "./PendingApprovalDelivery.js";
+import { cancelApprovalAdvance, pendingApprovalFor, useApprovalDelivery, type ApprovalHandoff } from "./useApprovalDelivery.js";
+import type { RevisionPool } from "./revisionComposerState.js";
+import { useCanvasSurface } from "../external/canvas-surface.js";
+import type { SaveApprovalNote } from "./useApprovalsPanel.js";
+import { hasProjectPermission } from "../external/useProjectAccess.js";
+import { useWorkflowText } from "../workflow/workflowCopy.js";
+import { canAssignCategory, choiceCategory, choiceStatusId,
+  workflowStatusName, type ApprovalChoice, type ApprovalRowItem } from "../workflow/workflowPresentation.js";
 
 export type SetApprovalStatus = (
   artboardId: string,
-  status: ArtboardApprovalStatus | null,
+  status: ApprovalChoice,
   note?: string,
   attachmentIds?: readonly string[],
 ) => Promise<boolean>;
@@ -21,101 +32,171 @@ export function ApprovalActions({
   item,
   busy,
   error,
+  onClearError,
   onSetStatus,
+  onSaveNote,
+  onDeliveryComplete,
+  inlineDraftOpen,
+  statuses,
+  pool,
+  active,
 }: {
   client?: DesignClient;
   workingCopyId?: string;
-  item: ArtboardApprovalItem;
+  item: ApprovalRowItem;
   busy: boolean;
   error: string;
+  onClearError: () => void;
   onSetStatus: SetApprovalStatus;
+  onSaveNote?: SaveApprovalNote;
+  onDeliveryComplete: (artboardId: string, operationId: string) => void;
+  inlineDraftOpen: boolean;
+  statuses?: readonly WorkflowStatus[];
+  pool?: RevisionPool;
+  active: boolean;
 }) {
-  const [draft, setDraft] = useState<{ status: ArtboardApprovalStatus; text: string } | null>(null);
-  const menu = usePopover(CSS.supports("position-area", "top span-left"));
+  const text = useWorkflowText();
+  const { portal } = useCanvasSurface();
+  const [draft, setDraft] = useState<{ choice: ApprovalChoice; text: string; savedApproval: ApprovalRowItem } | null>(null);
+  const history = useApprovalDelivery(client, workingCopyId);
+  const pending = pendingApprovalFor(history, item.artboardId);
+  const latest = history.find(entry => entry.artboardId === item.artboardId);
+  const deliveryStatus = client && workingCopyId && latest?.phase === "discussion" && !("poolCanvasId" in latest.intent)
+    ? <ApprovalAgentDelivery key={latest.operationId} client={client} workingCopyId={workingCopyId}
+      item={latest} advanceAllowed={!draft && !inlineDraftOpen && active} onComplete={onDeliveryComplete} /> : undefined;
+  const moreActions = useRef<HTMLDivElement>(null);
   const reworkButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const revision = draft && choiceCategory(draft.choice) === "needs_rework";
+  const canManageQueue = !client || hasProjectPermission(client, "canvas.edit");
+  const choice = item.statusDetails?.explicit ? item.statusDetails : item.status;
+  const canWriteNote = canAssignCategory(item.status, canManageQueue);
+  const choices = statuses?.filter(status => canAssignCategory(status.category, canManageQueue));
+
+  useLayoutEffect(() => {
+    if (!active) {
+      setDraft(null);
+      restoreFocus.current = false;
+    } else if (!draft && restoreFocus.current) {
+      restoreFocus.current = false;
+      (reworkButton.current ?? moreActions.current?.querySelector("button"))?.focus({ preventScroll: true });
+    }
+  }, [active, draft]);
 
   function openNote() {
-    setDraft({ status: item.status, text: item.comment ?? "" });
+    cancelAdvance();
+    onClearError();
+    setDraft({ choice, text: item.comment ?? "", savedApproval: item });
   }
 
-  function changeStatus(status: ArtboardApprovalStatus | null) {
+  function changeStatus(status: ApprovalChoice) {
     setDraft(null);
     void onSetStatus(item.artboardId, status);
   }
 
-  function chooseStatus(status: ArtboardApprovalStatus | null) {
-    menu.close();
-    changeStatus(status);
-  }
-
   function requestRework() {
+    if (!pending) cancelAdvance();
+    onClearError();
     setDraft({
-      status: "needs_rework",
+      choice: item.status === "needs_rework" ? choice : "needs_rework",
       text: item.status === "needs_rework" ? (item.comment ?? "") : "",
+      savedApproval: item,
     });
   }
 
+  function cancelAdvance() {
+    if (client && workingCopyId) cancelApprovalAdvance(client, workingCopyId, item.artboardId);
+  }
+
   function hideNote() {
+    onClearError();
     setDraft(null);
-    if (draft?.status === "needs_rework" || item.status === "needs_rework") reworkButton.current?.focus();
-    else menu.trigger.ref.current?.focus();
+    if (revision) {
+      restoreFocus.current = true;
+      return;
+    }
+    const returnToRework = choiceCategory(draft?.choice ?? null) === "needs_rework" || item.status === "needs_rework";
+    const overflow = moreActions.current?.querySelector<HTMLButtonElement>("button");
+    const target = (returnToRework ? reworkButton.current : null) ?? overflow;
+    target?.focus();
+  }
+
+  function recover(completed: Extract<ApprovalHandoff, { phase: "discussion" }>) {
+    if ("poolCanvasId" in completed.intent) onDeliveryComplete(completed.artboardId, completed.operationId);
   }
 
   const savedAttachments = item.attachments ?? item.approval?.attachments;
+  const actionsLabel = localized("Другие действия");
+  const actions: ActionMenuItem[] = [];
+  if (canManageQueue && !statuses && item.explicitStatus !== "in_progress") {
+    actions.push({ id: "in_progress", label: localized("В работу"), onSelect: () => changeStatus("in_progress") });
+  }
+  if (canManageQueue && !statuses && item.status !== "pending_approval") {
+    actions.push({ id: "pending_approval", label: localized("На одобрение"), onSelect: () => changeStatus("pending_approval") });
+  }
+  if (canWriteNote) {
+    actions.push({ id: "note", label: item.comment ? localized("Изменить заметку") : localized("Добавить заметку"), onSelect: openNote });
+  }
+  if (canManageQueue && item.explicitStatus) {
+    actions.push({ id: "clear", label: localized("Снять статус"), onSelect: () => changeStatus(null) });
+  }
+  const statusActions = choices?.map(status => {
+    const active = Boolean(item.statusDetails?.explicit && item.statusDetails.statusId === status.statusId);
+    return { id: status.statusId, label: workflowStatusName(status, text), checked: active, disabled: active,
+      onSelect: () => changeStatus(status) };
+  }) ?? [];
 
   return (
-    <footer className="approvals-footer" data-testid="approvals-active-actions" aria-busy={busy || undefined}>
-      {error && <p className="approvals-error" role="alert">{error}</p>}
+    <footer className="approvals-footer" data-testid="approvals-active-actions" data-revision-open={Boolean(revision) || undefined} aria-busy={busy || undefined}>
+      {error && !revision && !pending && <p className="approvals-error" role="alert">{error}</p>}
+      {!revision && pending && client && workingCopyId &&
+        <PendingApprovalDelivery client={client} workingCopyId={workingCopyId} item={pending} busy={busy}
+          onComplete={recover} onDismiss={requestRework} />}
+      {!revision && !pending && deliveryStatus}
       {savedAttachments && savedAttachments.length > 0 && !draft && (
         <ReviewAttachmentGallery attachments={savedAttachments} />
       )}
-      {draft && (
-        <ApprovalNoteComposer key={draft.status} client={client} workingCopyId={workingCopyId}
-          rework={draft.status === "needs_rework"} initialText={draft.text} busy={busy}
-          onSave={(text, attachmentIds) => onSetStatus(item.artboardId, draft.status, text, attachmentIds)}
+      {active && draft && (revision ? (
+        <RevisionComposer key={choiceStatusId(draft.choice)} client={client} workingCopyId={workingCopyId}
+          initialText={draft.text} savedApproval={draft.savedApproval} pending={pending} error={error}
+          deliveryStatus={deliveryStatus} onRecovered={recover} onClearError={onClearError}
+          busy={busy} pool={onSaveNote && item.canvasId ? pool : undefined} onClose={hideNote}
+          onSave={(text, attachmentIds, intent, draftContext) => onSaveNote
+            ? onSaveNote(item.artboardId, draft.choice, text, attachmentIds,
+              intent === "pool" ? { poolCanvasId: item.canvasId } : intent, draftContext).then(result => result.saved)
+            : onSetStatus(item.artboardId, draft.choice, text, attachmentIds)}
+        />
+      ) : (
+        <ApprovalNoteComposer key={choiceStatusId(draft.choice)} client={client} workingCopyId={workingCopyId}
+          rework={false} initialText={draft.text} busy={busy}
+          onSave={(text, attachmentIds, intent) => onSaveNote
+            ? onSaveNote(item.artboardId, draft.choice, text, attachmentIds, intent).then(result => result.saved)
+            : onSetStatus(item.artboardId, draft.choice, text, attachmentIds)}
           onClose={hideNote}
         />
-      )}
-      <div className="approvals-action-row">
+      ))}
+      {!revision && <div className="approvals-action-row">
         {item.status === "approved" ? (
-          <span className="approvals-approved"><Icon name="check" size={15} />{localized("Одобрено")}</span>
+          <Badge size="sm" tone="success" icon={<Icon name="check" size={15} />}>
+            {item.statusDetails ? workflowStatusName(item.statusDetails, text) : localized("Одобрено")}
+          </Badge>
         ) : (
-          <button type="button" className="approvals-approve-btn" onClick={() => changeStatus("approved")}>
-            <Icon name="check" size={15} />{localized("Одобрить")}</button>
+          <UiButton variant="primary" size="sm" type="button" className="approvals-approve-btn" onClick={() => changeStatus("approved")}>
+            <Icon name="check" size={15} />{localized("Одобрить")}</UiButton>
         )}
-        <button type="button" className="approvals-rework-btn" ref={reworkButton} onClick={() => void requestRework()}>
-          {localized("На переделку")}</button>
-        <div className="approvals-more" onKeyDown={(event) => {
-          if (event.key === "Escape" && menu.trigger["aria-expanded"]) {
-            event.preventDefault();
-            menu.close();
-          }
-        }}>
-          <button
-            {...menu.trigger}
-            type="button"
-            className="approvals-icon-btn approvals-more-btn"
-            aria-label={localized("Другие действия")}
-            data-tooltip={localized("Другие действия")}
-          >
-            <Icon name="more" size={17} />
-          </button>
-          <div {...menu.panel} className="popover-panel approvals-menu" role="group" aria-label={localized("Другие действия")}>
-            {item.explicitStatus !== "in_progress" && (
-              <button type="button" onClick={() => chooseStatus("in_progress")}>{localized("В работу")}</button>
-            )}
-            {item.status !== "pending_approval" && (
-              <button type="button" onClick={() => chooseStatus("pending_approval")}>{localized("На одобрение")}</button>
-            )}
-            <button type="button" onClick={() => { menu.close(); openNote(); }}>
-              {item.comment ? localized("Изменить заметку") : localized("Добавить заметку")}
-            </button>
-            {item.explicitStatus && (
-              <button type="button" onClick={() => chooseStatus(null)}>{localized("Снять статус")}</button>
-            )}
-          </div>
-        </div>
-      </div>
+        {item.status !== "approved" && <UiButton variant="secondary" size="sm" type="button"
+          className="approvals-rework-btn" ref={reworkButton} onClick={() => void requestRework()}>
+          {localized("На переделку")}</UiButton>}
+        {(actions.length > 0 || statusActions.length > 0) && <div ref={moreActions} className="approvals-more">
+          <ActionMenu sections={[{ id: "actions", items: actions }, { id: "statuses", items: statusActions }]}
+            triggerAppearance="plain" triggerLabel={actionsLabel} menuLabel={actionsLabel} portalContainer={portal}
+            popupClassName="approvals-menu"
+            renderTrigger={({ title: _title, style: _style, ...buttonProps }) => <UiButton variant="ghost" size="sm" {...buttonProps}
+              className="approvals-icon-btn approvals-more-btn" data-tooltip={actionsLabel}>
+              <Icon name="more" />
+            </UiButton>} />
+        </div>}
+      </div>}
     </footer>
   );
 }

@@ -109,7 +109,7 @@ test('MCP exposes the identical readonly operation and cannot request review int
     const tools = await mcp.listTools();
     expect(tools.tools.some((tool) => tool.name === 'design_get_comment_evidence')).toBe(true);
     const result = z.object({ content: z.array(z.object({ type: z.string(), text: z.string().optional() })) }).parse(await mcp.callTool({ name: 'design_get_comment_evidence', arguments: { workingCopyId, threadId, limit: 1 } }));
-    expect(JSON.parse(result.content[0]?.text ?? '{}')).toEqual({ ok: true, data: evidence });
+    expect(JSON.parse(result.content[0]?.text ?? '{}')).toEqual({ ok: true, data: { ...evidence, nextCursor: expect.any(String) } });
     const invalid = await client.execute('design_get_comment_evidence', { workingCopyId, threadId, paths: ['.system/review/threads/thread.json'] });
     expect(invalid).toMatchObject({ ok: false, error: { code: 'invalid_input' } });
     expect((await service.workspace.revision(workingCopyId)).contentRevision).toBe(afterRevision);

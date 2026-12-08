@@ -1,3 +1,4 @@
+import { commentTargetPoint } from '../ui/comment-target.js';
 import type { Locator } from '@playwright/test';
 import { commentsSchema, createComment } from './comments.js';
 import { test, expect } from './fixture.js';
@@ -47,16 +48,19 @@ test('two off-center comments on one element keep distinct click positions acros
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   const clicked = new Map<string, Point>();
   for (const [xRatio, yRatio] of [[0.24, 0.31], [0.67, 0.73]] as const) {
-    const box = await heading.boundingBox();
-    if (!box) throw new Error('Missing heading bounds');
-    const point = { x: Math.round(box.x + box.width * xRatio), y: Math.round(box.y + box.height * yRatio) };
+    const point = await commentTargetPoint(heading, xRatio, yRatio);
     const body = `Pinned at ${xRatio}`;
     clicked.set(body, await artboardPoint(frame, point));
     await page.mouse.click(point.x, point.y);
     await expect(textbox).toBeFocused();
     await textbox.fill(body);
+    const created = page.waitForResponse('**/api/operations/design_create_comment');
     await draft.getByRole('button', { name: 'Добавить комментарий' }).click();
+    expect((await created).ok()).toBe(true);
     await expect(draft).toHaveCount(0);
+    const card = page.getByRole('region', { name: 'Обсуждение комментария' });
+    await expect(card.getByText(body)).toBeVisible();
+    await card.getByRole('button', { name: 'Закрыть комментарий', exact: true }).click();
   }
   await expect(page.getByRole('status', { name: 'Сохранение комментария' })).toHaveCount(0);
   const { threads } = await design.client.operation('design_list_comments', { workingCopyId: design.workingCopyId }, commentsSchema);
@@ -103,15 +107,15 @@ test('the first click on an inactive artboard keeps its exact position across re
   await expect(heading).toBeVisible();
   await toggle.click();
   await expect(frame).not.toHaveClass(/\bactive\b/);
-  const box = await heading.boundingBox();
-  if (!box) throw new Error('Missing mobile heading bounds');
-  const click = { x: Math.round(box.x + box.width * 0.35), y: Math.round(box.y + box.height * 0.73) };
+  const click = await commentTargetPoint(heading, 0.35, 0.73);
   const expected = await artboardPoint(frame, click);
   await page.mouse.click(click.x, click.y);
   await expect(frame).toHaveClass(/\bactive\b/);
   const draft = page.getByRole('region', { name: 'Новый комментарий' });
   await draft.getByRole('textbox', { name: 'Текст комментария' }).fill('First mobile click');
+  const created = page.waitForResponse('**/api/operations/design_create_comment');
   await draft.getByRole('button', { name: 'Добавить комментарий' }).click();
+  expect((await created).ok()).toBe(true);
   await expect(draft).toHaveCount(0);
   await expect(page.getByRole('status', { name: 'Сохранение комментария' })).toHaveCount(0);
   const saved = await design.client.operation('design_list_comments', { workingCopyId: design.workingCopyId }, commentsSchema);
@@ -205,7 +209,7 @@ test('a scrolled background pin is brought into view and a Pencil drawing stays 
   await page.getByTestId('pencil-confirm').click();
   const drawingComposer = page.getByTestId('drawing-composer');
   await drawingComposer.getByLabel('Текст комментария к рисунку').fill('Drawing over scrolled preview');
-  await drawingComposer.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await drawingComposer.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect(drawingComposer).toHaveCount(0);
   await expect(page.getByRole('status', { name: 'Сохранение…' })).toHaveCount(0);
 
@@ -260,6 +264,8 @@ test('same-revision polling clears a transient context error after recovery', as
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('pageerror', error => errors.push(error.message));
   await page.clock.install();
+  await page.route(target => target.origin === design.controlOrigin && target.pathname === '/api/events',
+    route => route.fulfill({ status: 204 }));
   const commentsResponse = () => page.waitForResponse(response =>
     response.url().endsWith('/api/operations/design_list_comments') && response.ok(),
   );

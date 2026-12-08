@@ -14,6 +14,25 @@ async function projectAction(page: Page, name: string) {
  await page.locator('.project-menu').getByRole('button', { name, exact: true }).click();
 }
 
+test('an unverified scenario stays usable without a canvas notice', async ({ page, design }) => {
+ const entry = join(design.projectRoot, 'src/landing.html');
+ await writeFile(entry, '<!doctype html><html><head><title>Live preview</title></head><body><h1>Live preview</h1><script>window.__HELPRA_SCENARIO_READY__ = false;</script></body></html>');
+ await page.addInitScript(() => {
+  window.addEventListener('message', event => {
+   const frame = document.querySelector('article.artboard.active iframe');
+   if (frame instanceof HTMLIFrameElement && event.source === frame.contentWindow && event.data?.type === 'ready') {
+    frame.dataset.scenarioComplete = String(event.data.payload.complete);
+   }
+  });
+ });
+ await page.goto(`${design.controlOrigin}/?workingCopyId=${design.workingCopyId}&canvasId=canvas-landing&artboardId=artboard-landing-desktop`);
+ const active = page.locator('article.artboard.active');
+ await expect(active.locator('iframe')).toHaveAttribute('data-scenario-complete', 'false');
+ await expect(active.frameLocator('iframe').getByRole('heading', { name: 'Live preview' })).toBeVisible();
+ await expect(active.locator('.preview-loading')).toHaveCount(0);
+ await expect(page.locator('.global-notice')).toHaveCount(0, { timeout: 3000 });
+});
+
 test('temporary capacity errors recover without refreshing or moving the camera', async ({ page, design }) => {
  const attempts = new Map<string, number>();
  await page.route('**/api/operations/design_render', async route => {

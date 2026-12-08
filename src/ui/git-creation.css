@@ -1,0 +1,259 @@
+.git-creation-dialog.dialog {
+  width: min(680px, calc(100% - 2 * var(--space-4)));
+  border: 0;
+  box-shadow: var(--shadow-modal);
+}
+:is(.git-creation-mode, .git-ui-modes).helpra-segmented {
+  --sliding-pill-shadow: var(--shadow-lift);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  padding: 3px;
+  gap: 0;
+  border: 0;
+  background: var(--segmented-track-bg);
+}
+.git-creation-mode.git-creation-mode-single { grid-template-columns: minmax(0, 1fr); }
+:is(.git-creation-mode, .git-ui-modes) .helpra-segmented__item {
+  min-block-size: calc(var(--git-control-height) - 6px);
+  padding-inline: var(--git-inline-padding);
+  border: 0;
+}
+:is(.git-creation-mode, .git-ui-modes) .helpra-segmented__item:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+.git-creation-form {
+  --git-control-height: 38px;
+  --git-inline-padding: var(--space-3);
+  gap: var(--space-2);
+}
+.git-creation-form .creation-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  column-gap: var(--space-4);
+}
+.git-creation-form .creation-field-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  min-block-size: var(--git-control-height);
+  color: var(--text-muted);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-body);
+  line-height: var(--line-height-compact);
+  text-align: start;
+}
+.creation-field-label svg { flex: 0 0 auto; width: 16px; height: 16px; }
+.creation-field-control { display: grid; min-width: 0; gap: var(--space-1); }
+.creation-field-control .helpra-field__message { overflow-wrap: anywhere; }
+.git-creation-form .project-mode-fields > .motion-tab-content,
+.creation-source-panel > .motion-tab-content { display: grid; gap: var(--space-2); }
+.git-creation-dialog.dialog { padding: var(--space-5); gap: var(--space-4); }
+.git-creation-dialog.dialog > .helpra-modal__header,
+.git-creation-dialog .git-creation-form { padding: 0; }
+.git-creation-dialog.dialog > .helpra-modal__header h2 { font-size: var(--font-size-title); }
+.git-creation-dialog.dialog .helpra-modal__titles > h2:focus { outline: none; }
+.git-creation-dialog .git-creation-form footer { gap: var(--space-2); }
+@media (max-width: 480px) {
+  .git-creation-form .creation-field { grid-template-columns: minmax(0, 1fr); }
+  .git-creation-form .creation-field-label { min-block-size: 0; margin-block-end: var(--space-1); }
+}
+.git-source-fields {
+  display: grid;
+  gap: var(--space-2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .git-source-fields {
+    transition: opacity var(--motion-base) var(--motion-enter-ease);
+  }
+  @starting-style {
+    .git-source-fields { opacity: 0; }
+  }
+}
+.creation-field-control :is(.git-add-profile, .git-retry) {
+  justify-self: start;
+  padding-inline: 0;
+}
+.creation-field-control .git-retry {
+  border: 0;
+  box-shadow: none;
+}
+.creation-field-control .git-retry:focus-visible,
+.helpra-button.git-publication-check:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+.dialog-body footer:has(> .git-publication-check) { flex-wrap: wrap; }
+.git-creation-form :is(.helpra-input, .helpra-textarea, .git-folder-field .helpra-select__control) {
+  border: 0;
+  background: var(--input);
+  box-shadow: none;
+  padding-inline: var(--git-inline-padding);
+}
+.git-creation-form :is(.helpra-input, .git-folder-field .helpra-select__control) {
+  min-block-size: var(--git-control-height);
+}
+.git-creation-form .helpra-textarea { min-block-size: 64px; }
+.git-folder-field .helpra-select__icon { display: none; }
+.git-folder-field small { display: block; }
+.git-creation-form :is(.helpra-input, .helpra-textarea, .git-folder-field .helpra-select__control):focus-visible {
+  outline: 1px solid var(--field-focus-ring);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+.git-creation-form small, .git-manifest-tag {
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-body);
+  line-height: var(--line-height-body);
+}
+.git-manifest-tag {
+  flex: none;
+  margin-inline-start: auto;
+  text-align: end;
+}
+.git-folder-option-icon {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+.helpra-select__listbox:has(.git-folder-option-icon) {
+  max-height: var(--select-popup-height, 104px) !important;
+  translate: 0 var(--select-popup-offset, 0px);
+  border-radius: var(--radius-card);
+  background: var(--action-menu-surface);
+}
+.helpra-select__listbox:has(.git-folder-option-icon) .helpra-select__option { padding-inline: var(--space-3); }
+.git-ui-library,
+.git-ui-library-fields {
+  display: grid;
+  gap: var(--space-2);
+}
+.git-ui-library { margin-block-start: var(--space-3); }
+.git-ui-library .git-ui-toggle {
+  justify-content: start;
+  gap: var(--space-2);
+  padding-inline: var(--git-inline-padding);
+  min-block-size: var(--git-control-height);
+  border: 0;
+  box-shadow: none;
+}
+.git-ui-toggle svg { color: var(--copper); }
+.git-ui-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.git-ui-library .git-ui-required {
+  justify-self: start;
+  align-self: center;
+  margin-inline-start: var(--git-inline-padding);
+  border: 0;
+  box-shadow: none;
+}
+.git-ui-library .git-ui-modes { display: flex; }
+.git-ui-modes .helpra-segmented__item { flex: 1 1 0; }
+.git-ui-consent {
+  margin-inline-start: calc((100% - var(--space-4)) / 3 + var(--space-4));
+}
+@media (max-width: 480px) { .git-ui-consent { margin-inline-start: 0; } }
+.git-ui-library .helpra-button:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+.git-auto-sync {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  margin-inline-end: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
+}
+.git-auto-sync .git-auto-sync-refresh {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  color: inherit;
+}
+.project-row-tail :is(.git-auto-sync-refresh, .git-auto-sync-pull, .git-auto-sync-conflict) {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+
+.git-auto-sync .git-auto-sync-refresh:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .git-auto-sync-refresh:disabled svg { animation: git-auto-sync-spin 800ms ease-in-out infinite; }
+}
+@keyframes git-auto-sync-spin { to { transform: rotate(360deg); } }
+
+.git-system-library-form {
+  --git-control-height: 34px;
+  inline-size: 100%;
+  min-block-size: 0;
+  overflow: hidden;
+}
+.git-system-library-scroll {
+  display: grid;
+  gap: var(--space-2);
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 1px var(--space-2) 1px 1px;
+}
+.git-creation-dialog:has(.git-system-library-form) { max-block-size: calc(100dvh - 2 * var(--space-4)); }
+.git-creation-dialog:has(.git-system-library-form) > .helpra-modal__body {
+  display: flex;
+  min-block-size: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.git-system-library-form > footer { flex: none; }
+.git-ui-library .select-inline button.helpra-select__control {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.git-auto-sync:has(.git-auto-sync-conflict) { gap: var(--space-2); }
+.git-auto-sync .git-auto-sync-explain {
+  color: inherit;
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 520px) {
+  .home-page .project-row-bar:has(.git-auto-sync-conflict) {
+    row-gap: var(--space-1);
+  }
+  .home-page .project-row-bar:has(.git-auto-sync-conflict) .project-row-tail {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    justify-content: space-between;
+  }
+  .home-page .project-row-bar:has(.git-auto-sync-conflict) .project-row-badges:not(:empty) + .project-row-tail {
+    grid-row: 3;
+  }
+  .home-page .project-row-tail .git-auto-sync:has(.git-auto-sync-conflict) {
+    flex-wrap: wrap;
+    margin-inline-end: auto;
+  }
+  .home-page .project-row-tail .git-auto-sync-pull {
+    white-space: nowrap;
+  }
+}

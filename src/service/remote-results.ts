@@ -1,6 +1,7 @@
 import { systemBrowserResultSchema } from '../contracts/system-browser.schemas.js';
 import type { OperationResult } from '../contracts/common.js';
 import { z } from 'zod';
+import { isRejectedSubmission, rejectedSubmissionMessage, submissionClockAhead, submissionClockDetails, submissionRejectionDetails } from '../contracts/comment-submission.js';
 import { INSPECTION_OBSERVATION_CHANGED_MESSAGE } from './inspect-page.js';
 const hostKeys = new Set(['rootPath', 'gitRoot', 'stack', 'cause', 'stderr', 'stdout']);
 const rawDiagnosticKeys = new Set(['details', 'reason', 'command']);
@@ -17,6 +18,15 @@ function sanitize(value: unknown, diagnostic = false): unknown {
  }));
 }
 export function externalResult<T>(result: OperationResult<T>): OperationResult<T> {
+ if (!result.ok && isRejectedSubmission(result.error.code)) {
+  const { code } = result.error;
+  const details = submissionRejectionDetails(result.error.details);
+  return { ok: false, error: { code, message: rejectedSubmissionMessage[code], ...(details && { details }) } };
+ }
+ if (!result.ok && result.error.code === submissionClockAhead) {
+  const details = submissionClockDetails(result.error.details);
+  return { ok: false, error: { code: submissionClockAhead, message: 'Comment submission timestamp is ahead of the server clock', ...(details && { details }) } };
+ }
  if (!result.ok && result.error.code === 'invalid_input') {
   const details = result.error.details && typeof result.error.details === 'object'
    ? Object.fromEntries(Object.entries(result.error.details).filter(([key]) => ['field', 'reason', 'expected', 'allowedKeys', 'issues'].includes(key))) : {};

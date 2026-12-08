@@ -1,12 +1,15 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { lstat, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import packageMetadata from '../../package.json' with { type: 'json' };
+import { updateModeSchema, updateStatusPath, type UpdateMode } from '../contracts/application-update.js';
 import { DesignError } from '../contracts/common.js';
 import { validateOrigins } from '../contracts/origins.js';
 import { isMissing, jsonText, replaceFile } from '../project/paths.js';
 import { tryAcquireFileLease } from '../project/file-lease.js';
+import { assertLegacyStateDirectories } from '../project/design-workspace.js';
 import { createService, type ServiceOptions } from './index.js';
 import { requestLoopback } from './loopback-http.js';
 
@@ -18,6 +21,7 @@ const ownerSchema = z.object({
   ipcToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 });
 const readySchema = ownerSchema.extend({ controlOrigin: z.string(), previewOrigin: z.string() });
+const updateModeResponse = z.object({ ok: z.literal(true), data: z.object({ mode: updateModeSchema }) });
 export type ReadyDaemon = z.infer<typeof readySchema>;
 
 const startupTimeoutMs = 15_000;
@@ -57,11 +61,28 @@ async function verify(lock: ReadyDaemon): Promise<boolean> {
   } catch { return false; }
 }
 
-export async function discoverDaemon(filename: string): Promise<ReadyDaemon | undefined> {
+export async function discoverDaemon(filename: string, expectedVersion = packageMetadata.version): Promise<ReadyDaemon | undefined> {
   const stored = await readLock(filename);
   if (!stored || !await verify(stored)) return undefined;
-  if (stored.version !== packageMetadata.version) throw new DesignError('service_unavailable', 'The running Helpra Design daemon uses a different version.');
+  if (stored.version !== expectedVersion) throw new DesignError('service_unavailable', 'The running Helpra Design daemon uses a different version.');
   return stored;
+}
+
+async function discoverDaemonForStart(filename: string, requested?: UpdateMode): Promise<ReadyDaemon | undefined> {
+  const running = await discoverDaemon(filename);
+  if (!running || requested === undefined) return running;
+
+  // The IPC agent can read the running mode without triggering a registry lookup.
+  const status = await requestLoopback(`${running.controlOrigin}${updateStatusPath}`, {
+    headers: { Authorization: `Bearer ${running.ipcToken}` }, signal: AbortSignal.timeout(1000),
+  }).then(async response => response.ok ? updateModeResponse.safeParse(await response.json()) : undefined).catch(() => undefined);
+  const mode = status?.success ? status.data.data.mode : undefined;
+  if (mode !== requested) {
+    const diagnostic = mode ? `The running Helpra Design daemon uses update mode ${mode}.`
+      : 'The running Helpra Design daemon did not report its update mode.';
+    throw new DesignError('service_unavailable', `${diagnostic} Stop it before starting with --update-mode=${requested}.`);
+  }
+  return running;
 }
 
 async function publish(filename: string, lock: ReadyDaemon): Promise<void> {
@@ -75,7 +96,7 @@ async function startDaemon(filename: string, options: ServiceOptions, release: (
   let service: Awaited<ReturnType<typeof createService>> | undefined;
   try {
     // A previous version may still own a healthy listener without a file lease.
-    const running = await discoverDaemon(filename);
+    const running = await discoverDaemonForStart(filename, options.updates?.mode);
     if (running) {
       release();
       return { descriptor: running };
@@ -106,13 +127,14 @@ export async function startOrJoinDaemon(filename: string, options: ServiceOption
   descriptor: ReadyDaemon;
   owned?: Awaited<ReturnType<typeof createService>>;
 }> {
+  await assertLegacyStateDirectories(path.dirname(filename), options.stateDir, options.registryDir, options.uiSessionsDir);
   const deadline = performance.now() + timeoutMs;
   while (performance.now() < deadline) {
     const release = await tryAcquireFileLease(`${filename}.lease`);
     if (release) return startDaemon(filename, options, release);
 
     // An active lease prevents a second writer even while the listener is starting or draining.
-    const running = await discoverDaemon(filename);
+    const running = await discoverDaemonForStart(filename, options.updates?.mode);
     if (running) return { descriptor: running };
     const remaining = deadline - performance.now();
     if (remaining > 0) await delay(Math.min(75, remaining));

@@ -11,6 +11,10 @@ for (const [address, bits] of [
   ['224.0.0.0', 3],
 ] as const) localAddresses.addSubnet(address, bits);
 
+export function isPublicGitIpv4(address: string): boolean {
+  return !localAddresses.check(address);
+}
+
 export async function publicGitOptions(repository: string) {
   const scp = /^([A-Za-z0-9_.-]+)@([A-Za-z0-9.-]+):([A-Za-z0-9_./-]+)$/.exec(repository);
   let url: URL;
@@ -24,7 +28,7 @@ export async function publicGitOptions(repository: string) {
   }
   const addresses = await lookup(hostname, { family: 4, all: true }).catch(() => []);
   const address = addresses[0]?.address;
-  if (!address || addresses.some(item => localAddresses.check(item.address))) {
+  if (!address || addresses.some(item => !isPublicGitIpv4(item.address))) {
     throw new DesignError('forbidden', 'Git repository resolved outside the public IPv4 network');
   }
   if (url.protocol === 'https:') {

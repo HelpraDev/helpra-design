@@ -1,3 +1,4 @@
+import { browserUuid } from '../shared/browser-uuid.js';
 import { localized } from "./localizedCopy.js";
 import { useEffect, useRef, useState } from "react";
 import type {
@@ -266,7 +267,7 @@ export function useCanvasAnnotations({
   ): AnnotationMutationInput {
     const common = {
       workingCopyId: project.workingCopyId,
-      operationId: crypto.randomUUID(),
+      operationId: browserUuid(),
       expectedRevision: revision,
       pageId: current.pageId,
     };
@@ -335,7 +336,7 @@ export function useCanvasAnnotations({
     if (readOnly || !editor?.selection || !available()) return false;
     return mutate({
       workingCopyId: project.workingCopyId,
-      operationId: crypto.randomUUID(),
+      operationId: browserUuid(),
       expectedRevision: editor.baseRevision,
       pageId: editor.pageId,
       kind: "delete",
@@ -396,7 +397,7 @@ export function useCanvasAnnotations({
         operationId:
           revision === previous.expectedRevision
             ? previous.operationId
-            : crypto.randomUUID(),
+            : browserUuid(),
       });
     return mutate(
       saveInput(editor, revision),

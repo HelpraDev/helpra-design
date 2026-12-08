@@ -1,3 +1,4 @@
+import { Details } from "@helpra/ui/primitives";
 import { localized } from "../localizedCopy.js";
 import type { CSSProperties } from "react";
 import type {
@@ -106,10 +107,9 @@ export function SystemTypography({
                     <div>
                       <code>{name}</code>
                       {text(style.usage) && (
-                        <details className="system-token-usage">
-                          <summary>{localized("Применение")}</summary>
+                        <Details className="system-token-usage" summary={localized("Применение")}>
                           <p>{text(style.usage)}</p>
-                        </details>
+                        </Details>
                       )}
                     </div>
                     <div className="system-type-example">

@@ -1,30 +1,20 @@
-.comment-textarea {
-  display: block;
-  width: 100%;
-  min-height: 80px;
-  height: 80px;
-  max-height: 220px;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 10px;
+.helpra-input.comment-textarea {
   background: var(--field-bg);
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: var(--font-weight-form-value);
-  line-height: 1.4;
-  resize: none;
-  overflow-y: auto;
+  min-height: 80px;
+  max-height: 220px;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
-  transition: height var(--motion-fast);
 }
 
-:root textarea.comment-textarea:focus-visible {
-  box-shadow: none;
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 0;
+.comment-textarea:is([data-sizing="draft"], [data-sizing="reply"]) {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .comment-textarea { transition: none; }
+@supports (field-sizing: content) {
+  .comment-textarea[data-sizing="draft"] {
+    field-sizing: content;
+    overflow-y: auto;
+    resize: none;
+  }
 }

@@ -5,7 +5,7 @@ import type { InspectDomInput, RenderRecord } from '../contracts/render.js';
 import type { ProjectContext, WorkspaceService } from '../contracts/project.js';
 import type { ReviewStore } from './storage.js';
 
-export async function inspectAnchorRender(evidence: ReviewEvidencePort, render: RenderRecord, selection?: Omit<InspectDomInput, 'renderId'>) {
+export async function inspectAnchorRender(evidence: Pick<ReviewEvidencePort, 'inspectDom'>, render: RenderRecord, selection?: Omit<InspectDomInput, 'renderId'>) {
   const inspection = await evidence.inspectDom({ ...selection, renderId: render.renderId });
   if (inspection.renderId !== render.renderId || inspection.contentRevision !== render.contentRevision) {
     throw new DesignError('anchor_unresolved', 'DOM inspection belongs to another render');

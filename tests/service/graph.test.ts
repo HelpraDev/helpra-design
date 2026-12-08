@@ -24,7 +24,7 @@ describe('saved semantic graph of one published store', () => {
  test('current graph is saved-only, without live scans, HTML/build/browser or usage analysis', async () => {
   const revision = vi.spyOn(service.workspace, 'revision').mockRejectedValue(new Error('Live scan forbidden'));
   const project = vi.spyOn(service.workspace, 'getProject').mockRejectedValue(new Error('Live project read forbidden'));
-  const browser = vi.spyOn(ReplayBrowser.prototype, 'open').mockRejectedValue(new Error('Browser forbidden'));
+  const browser = vi.spyOn(ReplayBrowser.prototype, 'withReplay').mockRejectedValue(new Error('Browser forbidden'));
   const usage = vi.spyOn(DesignService.prototype, 'findUsages').mockRejectedValue(new Error('Usage index forbidden'));
   const original = service.workspace.openSnapshot.bind(service.workspace), paths: string[] = [];
   const snapshot = vi.spyOn(service.workspace, 'openSnapshot').mockImplementation(async (...args) => {

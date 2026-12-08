@@ -17,13 +17,37 @@ export interface AgentCommentDispatchPayload {
   };
   comment: {
     threadId: string; threadVersion: number; text: string; anchor: Record<string, unknown>;
-    hasPencilDrawing: boolean; drawingGeometry?: unknown; screenshotPngBase64?: string; screenshotResourceUri?: string;
+    hasPencilDrawing: boolean; drawingGeometry?: unknown; drawingAttachmentId?: string; screenshotPngBase64?: string; screenshotResourceUri?: string;
     attachments?: readonly {
       attachmentId: string; fileName: string; mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
       width?: number; height?: number; url: string; resourceUri: string; dataBase64?: string;
     }[];
   };
   deepLink: string;
+  canvasTask?: { screens: { artboardId: string; pageId: string; canvasId: string; name: string }[] };
+  commentPool?: AgentCommentPool;
+}
+
+export interface AgentCommentPool {
+  canvasId: string;
+  artboards: {
+    artboard: AgentCommentDispatchPayload['artboard'];
+    threads: AgentPoolThread[];
+  }[];
+}
+
+export interface AgentPoolReply extends Pick<AgentCommentDispatchPayload['comment'], 'text' | 'attachments'> {
+  messageId: string;
+}
+
+export interface AgentPoolThread extends Omit<AgentCommentDispatchPayload['comment'], 'text'> {
+  messageId?: string;
+  text?: string;
+  replies?: AgentPoolReply[];
+  deepLink: string;
+  observedRevision: string;
+  viewport: { width: number; height: number };
+  scroll: { x: number; y: number };
 }
 
 export type EmbedContextMenuKind = 'empty_canvas' | 'artboard' | 'nav_page' | 'nav_canvas'

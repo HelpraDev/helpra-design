@@ -1,13 +1,35 @@
+import { systemSkillRead } from '../contracts/design-system-skill.js';
 import { DesignError } from '../contracts/common.js';
 import { PROJECT_BRIEF_MAX_BYTES, tokenCategories, type ProjectBrief } from '../contracts/project-brief.js';
 import { mcpTextBytes } from '../service/mcp-content.js';
 
-// Test the portable result AND its JSON-escaped text block. The MCP adapter
-// independently admits its optional structured copy against the same ceiling.
+// The MCP adapter independently admits its optional structured copy.
+function fitsBrief(brief: ProjectBrief): boolean {
+ return Buffer.byteLength(JSON.stringify({ ok: true, data: brief })) <= PROJECT_BRIEF_MAX_BYTES && mcpTextBytes(brief) <= PROJECT_BRIEF_MAX_BYTES;
+}
+
 export function boundBrief(brief: ProjectBrief) {
- function fits() {
-  return Buffer.byteLength(JSON.stringify({ ok: true, data: brief })) <= PROJECT_BRIEF_MAX_BYTES && mcpTextBytes(brief) <= PROJECT_BRIEF_MAX_BYTES;
+ if (fitsBrief(brief)) return brief;
+ const { designSystem, project } = brief;
+ const { skillMarkdown } = designSystem;
+ if (skillMarkdown !== undefined) {
+  if (mcpTextBytes({ skillMarkdown }) < PROJECT_BRIEF_MAX_BYTES) {
+   const withSkill = trimBrief(structuredClone(brief));
+   if (withSkill) return withSkill;
+  }
+  delete designSystem.skillMarkdown;
+  designSystem.skillDiagnostic = {
+   code: 'skill_legacy_response_limit', actualBytes: Buffer.byteLength(skillMarkdown),
+   limitBytes: PROJECT_BRIEF_MAX_BYTES, read: systemSkillRead(project.workingCopyId, project.contentRevision),
+  };
  }
+ const bounded = trimBrief(brief);
+ if (!bounded) throw new DesignError('resource_limit', 'Brief identity exceeds the response limit');
+ return bounded;
+}
+
+function trimBrief(brief: ProjectBrief) {
+ const fits = () => fitsBrief(brief);
  if (fits()) return brief;
  brief.warnings.push('The brief was shortened to fit the response limit. Use the pinned topology and system reads for omitted details.');
  brief.coverage.complete = false;
@@ -65,7 +87,8 @@ export function boundBrief(brief: ProjectBrief) {
   if (fits()) return brief;
  }
  for (const dir of brief.projectComponentDirs) {
-  if (dir.components.length) { dir.components = []; dir.partial = true; }
+  if (dir.kind === 'project_relative' && dir.components.length) { dir.components = []; dir.partial = true; }
+  if (dir.kind === 'shared_package' && dir.available && dir.components.length) { dir.components = []; delete dir.nextOffset; }
   if (fits()) return brief;
  }
  // Even one token per category can exceed the budget when each token lists many long theme IDs.
@@ -75,6 +98,5 @@ export function boundBrief(brief: ProjectBrief) {
   Reflect.deleteProperty(system.tokens, category);
   if (fits()) return brief;
  }
- if (!fits()) throw new DesignError('resource_limit', 'Brief identity exceeds the response limit');
- return brief;
+ return undefined;
 }

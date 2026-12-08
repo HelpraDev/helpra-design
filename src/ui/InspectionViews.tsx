@@ -1,3 +1,4 @@
+import { Button as UiButton, Selectable } from "@helpra/ui/primitives";
 import { localized } from "./localizedCopy.js";
 import { useMemo, useState } from "react";
 import type { DomNode } from "../contracts/render.js";
@@ -23,7 +24,7 @@ export function UsageList({
           {localized("Покрытие неполное:") + " "}{result.coverage.unknown} {localized("неизвестных связей.")}</Notice>
       )}
       {result.usages.map((usage) => (
-        <button key={usage.id} onClick={() => onArtboard(usage.artboardId)}>
+        <UiButton variant="ghost" size="sm" key={usage.id} onClick={() => onArtboard(usage.artboardId)}>
           <span>
             <Icon name="grid" />
             {usage.artboardId}
@@ -35,7 +36,7 @@ export function UsageList({
           <small>
             {usage.variant ?? usage.kind} · {usage.confidence}
           </small>
-        </button>
+        </UiButton>
       ))}
       {!result.usages.length && (
         <p className="muted">{localized("Использования не найдены.")}</p>
@@ -107,10 +108,10 @@ export function DomTree({
       }}
     >
       {nodes.slice(0, limit).map((node) => (
-        <button
+        <Selectable variant="block" ariaMode="selected"
           key={node.id}
           role="treeitem"
-          aria-selected={selected === node.id}
+          selected={selected === node.id}
           aria-level={depth(node) + 1}
           className={selected === node.id ? "selected" : ""}
           style={{ paddingLeft: 12 + depth(node) * 10 }}
@@ -121,7 +122,7 @@ export function DomTree({
           <Icon name={node.componentId ? "component" : "code"} size={13} />
           <span>{node.tag}</span>
           <small>{node.nodeId ?? node.text.slice(0, 24)}</small>
-        </button>
+        </Selectable>
       ))}
       {nodes.length > limit && (
         <Button onClick={() => setLimit(limit + 200)}>

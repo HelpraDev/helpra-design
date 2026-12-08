@@ -1,0 +1,41 @@
+.account-integration-dialog {
+  --dialog-surface: var(--overlay-bg);
+  width: min(520px, calc(100vw - 2 * var(--space-5)));
+}
+.account-integration-dialog > .helpra-modal__header { padding: var(--space-6) var(--space-6) 0; }
+.account-integration-dialog > .helpra-modal__header h2 { font-size: var(--font-size-title); font-weight: 650; }
+.account-integration-dialog .account-dialog { padding: var(--space-3) var(--space-6) var(--space-6); gap: var(--space-5); }
+.account-integration-dialog .account-field input { background: var(--input); }
+.account-integration-dialog .account-field small { color: var(--text-muted); font-weight: 400; }
+.account-integration-dialog footer { gap: var(--space-3); padding: 0; }
+.account-integration-dialog footer > .button { min-height: 40px; padding-inline: 14px; font-weight: var(--font-weight-action); }
+.git-profile-provider .helpra-segmented__item { min-width: 88px; }
+.git-profile-fields { display: grid; gap: var(--space-3); }
+
+.git-profile-dialog :is(.helpra-input, .helpra-segmented__item) {
+  border: 0;
+}
+.git-profile-dialog .helpra-input {
+  box-shadow: none;
+}
+.git-profile-dialog :is(.helpra-input, .helpra-segmented__item):focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+.git-profile-dialog .helpra-input:focus-visible {
+  outline-color: var(--field-focus-ring);
+}
+.git-profile-dialog .account-muted {
+  color: var(--text-muted);
+  font-size: var(--font-size-label);
+}
+
+@media (max-width: 700px) {
+  .account-integration-dialog > .helpra-modal__header { padding: var(--space-4) var(--space-4) 0; }
+  .account-integration-dialog .account-dialog { padding: var(--space-2) var(--space-4) var(--space-4); }
+}
+
+@media (max-width: 320px) {
+  .git-profile-provider .helpra-segmented__item { min-width: 0; padding-inline: 6px; }
+}

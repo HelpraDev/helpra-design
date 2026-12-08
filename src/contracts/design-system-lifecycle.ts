@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { hashSchema, idSchema, relativePathSchema, revisionSchema } from './common.js';
+import { MAX_DOCUMENT_BYTES } from './design-system-skill.js';
 import { dsHexColorSchema, dsTokenNameSchema } from './design-system-tokens.js';
 import type { DesignSystemCatalogItem } from './project.js';
 import { dsDocPathSchema, dsImportSpecifierSchema, dsThemeIdSchema, dsThemeSchema, dsThemesSchema } from './design-system-themes.js';
@@ -9,12 +10,18 @@ const slug = relativePathSchema.pipe(z.string().max(80).regex(/^[a-z0-9]+(?:-[a-
 const name = z.string().trim().min(1).max(200);
 const systemId = { systemId: idSchema };
 const write = { ...systemId, expectedRevision: revisionSchema };
-const text = z.string().max(256 * 1024);
+const text = z.string().max(MAX_DOCUMENT_BYTES);
 const doc = { ...systemId, docPath: dsDocPathSchema };
 const docWrite = { ...write, docPath: dsDocPathSchema, expectedSha256: hashSchema.nullable().optional() };
 
 export const dsTextHunkSchema = z.strictObject({
   oldText: text.min(1), newText: text, replaceAll: z.boolean().optional(),
+});
+
+export const dsDocSizeDetailsSchema = z.strictObject({
+  docPath: dsDocPathSchema,
+  actualBytes: z.number().int().gt(MAX_DOCUMENT_BYTES),
+  limitBytes: z.literal(MAX_DOCUMENT_BYTES),
 });
 
 export const dsDocMetadataSchema = z.strictObject({
@@ -31,9 +38,11 @@ export const dsDocSchema = dsDocMetadataSchema.extend({
   markdown: z.string(),
   headings: z.array(z.strictObject({ title: z.string(), level: z.number().int().min(1).max(6), line: z.number().int().positive() })),
 });
+export const dsUnavailableDocumentSchema = dsDocMetadataSchema.pick({ docPath: true, title: true, order: true, isDefaultOverview: true })
+  .extend({ unavailable: z.enum(['too_large', 'read_failed']) });
 export const dsOverviewSchema = z.strictObject({
   contentRevision: revisionSchema,
-  docs: z.array(dsDocSchema),
+  docs: z.array(z.union([dsDocSchema, dsUnavailableDocumentSchema])),
 });
 export type DesignSystemDocument = z.infer<typeof dsDocSchema>;
 export type DesignSystemOverview = z.infer<typeof dsOverviewSchema>;
@@ -54,6 +63,7 @@ const theme = { themeId: dsThemeIdSchema };
 export const dsLifecycleSchemas = {
   design_create_design_system: z.strictObject({
     name, slug: slug.optional(), preset: z.enum(['helpra-calm', 'minimal-dtcg', 'blank']).default('helpra-calm'),
+    description: z.string().trim().max(1000).optional(), rootPath: z.string().trim().min(1).max(4096).optional(),
     themes: dsThemesSchema.optional(), seedFonts: z.boolean().optional(), importSpecifier: dsImportSpecifierSchema.optional(),
   }).describe('Create a managed design system using a name and a helpra-calm, minimal-dtcg or blank preset, with at least two themes if customizing the starter set. Use the returned systemId and contentRevision for edits.'),
   design_manage_design_system_themes: z.discriminatedUnion('action', [

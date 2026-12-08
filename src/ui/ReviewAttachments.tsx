@@ -1,73 +1,31 @@
+import { Button as UiButton } from "@helpra/ui/primitives";
+import { useCanvasSurface } from './external/canvas-surface.js';
 import { localized } from "./localizedCopy.js";
-import { useCallback, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   MAX_REVIEW_ATTACHMENTS,
-  MAX_REVIEW_IMAGE_BYTES,
   reviewImageMimeSchema,
-  reviewImageSchema,
   type ReviewImage,
 } from "../contracts/review-image.js";
-import { DesignClient, errorMessage } from "./api.js";
-import { Icon } from "./primitives.js";
+import type { DesignClient } from "./api.js";
+import { Button, IconButton, Icon, Notice } from "./primitives.js";
+import { mergeRejectedReviewFiles, uploadReviewFiles, type RejectedReviewFile } from "./reviewAttachmentUpload.js";
 import "./review-attachments.css";
 
 const allowedMimes = new Set<string>(reviewImageMimeSchema.options);
 
-async function fileToBase64(file: File): Promise<string> {
-  const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
-
-export async function uploadReviewFiles(
-  client: DesignClient,
-  workingCopyId: string,
-  files: readonly File[],
-  existingCount: number,
-): Promise<{ uploaded: ReviewImage[]; error: string }> {
-  const uploaded: ReviewImage[] = [];
-  let error = "";
-  const slots = Math.max(0, MAX_REVIEW_ATTACHMENTS - existingCount);
-  const candidates = files.slice(0, slots);
-  if (files.length > slots) {
-    error = localized("Можно прикрепить не более %1 изображений.", MAX_REVIEW_ATTACHMENTS);
-  }
-  for (const file of candidates) {
-    if (!allowedMimes.has(file.type)) {
-      error = localized("Поддерживаются только изображения PNG, JPG и WebP.");
-      continue;
-    }
-    if (file.size <= 0 || file.size > MAX_REVIEW_IMAGE_BYTES) {
-      error = localized("Размер изображения не должен превышать 10 МБ.");
-      continue;
-    }
-    try {
-      const base64 = await fileToBase64(file);
-      const safeName = (file.name || `screenshot.${file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg"}`)
-        .replace(/[\\/]/g, "_")
-        .slice(0, 160);
-      const result = await client.operation(
-        "design_upload_review_attachment",
-        {
-          workingCopyId,
-          fileName: safeName,
-          mimeType: file.type,
-          base64,
-        },
-        reviewImageSchema,
-      );
-      uploaded.push(result);
-    } catch (reason) {
-      error = errorMessage(reason);
-    }
-  }
-  return { uploaded, error };
+export function AttachmentUploadProblems({ rejected, disabled, onRetry, onDiscard }: {
+  rejected: readonly RejectedReviewFile[]; disabled: boolean; onRetry(): void; onDiscard(): void;
+}) {
+  if (!rejected.length) return null;
+  return <Notice error>
+    <ul className="review-attachment-errors">
+      {rejected.map(({ file, message }, index) => <li key={`${file.name}-${index}`}>{file.name} — {message}</li>)}
+    </ul>
+    <Button variant="ghost" disabled={disabled} onClick={onRetry}>{localized("Повторить")}</Button>
+    <Button variant="ghost" disabled={disabled} onClick={onDiscard}>{localized("Продолжить без этих фото")}</Button>
+  </Notice>;
 }
 
 function extractClipboardFiles(event: ClipboardEvent): File[] {
@@ -88,53 +46,98 @@ function extractClipboardFiles(event: ClipboardEvent): File[] {
   return [...fromItems, ...extraFiles];
 }
 
-export function useReviewAttachments(client?: DesignClient, workingCopyId?: string) {
-  const [attachments, updateAttachments] = useState<ReviewImage[]>([]);
+export function useReviewAttachments(client?: DesignClient, workingCopyId?: string, {
+  initialAttachments = [], reservedSlots = 0, automaticImage, retainRejected = false,
+}: { initialAttachments?: ReviewImage[]; reservedSlots?: number; automaticImage?: ReviewImage; retainRejected?: boolean } = {}) {
+  const [attachments, updateAttachments] = useState(initialAttachments);
   const [uploadingCount, setUploadingCount] = useState(0);
   const [uploadError, setUploadError] = useState("");
-  const attachmentsRef = useRef<ReviewImage[]>([]);
+  const [rejected, setRejected] = useState<RejectedReviewFile[]>([]);
+  const attachmentsRef = useRef(attachments);
+  const automatic = useRef({ reservedSlots, image: automaticImage });
+  automatic.current = { reservedSlots, image: automaticImage };
+  const uploadCount = useRef(0);
   const uploadQueue = useRef(Promise.resolve());
-  const pastedImages = useRef(0);
-  const generationRef = useRef(0);
+  const lifecycle = useRef<AbortController>(undefined);
+
+  useLayoutEffect(() => () => lifecycle.current?.abort(), []);
 
   const setAttachments = useCallback((next: ReviewImage[]) => {
     attachmentsRef.current = next;
     updateAttachments(next);
   }, []);
 
-  const reset = useCallback(() => {
-    generationRef.current += 1;
-    uploadQueue.current = Promise.resolve();
-    pastedImages.current = 0;
-    setAttachments([]);
-    setUploadingCount(0);
-    setUploadError("");
-  }, [setAttachments]);
-
   const addFiles = useCallback(
     async (files: readonly File[]) => {
       if (!files.length || !client || !workingCopyId || !client.can("design_upload_review_attachment")) return;
-      const gen = generationRef.current;
-      setUploadingCount((count) => count + 1);
+      const { signal } = lifecycle.current ??= new AbortController();
+      setUploadingCount(++uploadCount.current);
       setUploadError("");
       const upload = uploadQueue.current.then(async () => {
         try {
-          if (generationRef.current !== gen) return;
-          const result = await uploadReviewFiles(client, workingCopyId, files, attachmentsRef.current.length);
-          if (generationRef.current !== gen) return;
+          if (signal.aborted) return;
+          const { image, reservedSlots } = automatic.current;
+          const existing = image ? [...attachmentsRef.current, image] : attachmentsRef.current;
+          const result = await uploadReviewFiles(client, workingCopyId, files, { existing, reservedSlots: image ? 0 : reservedSlots, signal,
+            keepDraftPreview: client.identity?.mode === "external" });
+          if (signal.aborted) return;
           const images = [...attachmentsRef.current, ...result.uploaded];
           setAttachments([...new Map(images.map(entry => [entry.attachmentId, entry])).values()]);
-          if (result.error) setUploadError(result.error);
+          setUploadError(result.rejected.at(-1)?.message ?? "");
+          if (retainRejected) setRejected(previous => mergeRejectedReviewFiles(previous, result.rejected,
+            image ? [...images, image] : images, files));
+        } catch (reason) {
+          if (!signal.aborted) throw reason;
         } finally {
-          if (generationRef.current === gen) setUploadingCount(count => count - 1);
+          if (!signal.aborted) setUploadingCount(--uploadCount.current);
         }
       });
       uploadQueue.current = upload;
       await upload;
     },
-    [client, workingCopyId, setAttachments],
+    [client, workingCopyId, setAttachments, retainRejected],
   );
+  const { onPaste, onDrop, resetPasteCounter } = useReviewAttachmentInput(client, addFiles);
+  const discardFailed = useCallback(() => {
+    setRejected([]);
+    setUploadError("");
+  }, []);
+  const cancelUploads = useCallback(() => {
+    lifecycle.current?.abort();
+    lifecycle.current = undefined;
+    uploadQueue.current = Promise.resolve();
+    uploadCount.current = 0;
+    setUploadingCount(0);
+  }, []);
+  const reset = useCallback(() => {
+    cancelUploads();
+    resetPasteCounter();
+    setAttachments([]);
+    discardFailed();
+  }, [cancelUploads, discardFailed, resetPasteCounter, setAttachments]);
 
+  return {
+    attachments,
+    setAttachments,
+    uploadingCount,
+    uploading: uploadingCount > 0,
+    hasPendingUploads: () => uploadCount.current > 0,
+    uploadError: rejected.at(-1)?.message || uploadError,
+    setUploadError,
+    rejected,
+    discardFailed,
+    retryFailed: () => { void addFiles(rejected.map(item => item.file)); },
+    addFiles,
+    onPaste,
+    onDrop,
+    reset,
+    cancelUploads,
+  };
+}
+
+export function useReviewAttachmentInput(client: DesignClient | undefined, addFiles: (files: readonly File[]) => Promise<void>) {
+  const pastedImages = useRef(0);
+  const resetPasteCounter = useCallback(() => { pastedImages.current = 0; }, []);
   const onPaste = useCallback(
     (event: ClipboardEvent) => {
       const files = extractClipboardFiles(event);
@@ -159,18 +162,7 @@ export function useReviewAttachments(client?: DesignClient, workingCopyId?: stri
     [addFiles],
   );
 
-  return {
-    attachments,
-    setAttachments,
-    uploadingCount,
-    uploading: uploadingCount > 0,
-    uploadError,
-    setUploadError,
-    addFiles,
-    onPaste,
-    onDrop,
-    reset,
-  };
+  return { onPaste, onDrop, resetPasteCounter };
 }
 
 export function AttachmentComposerStrip({
@@ -183,6 +175,9 @@ export function AttachmentComposerStrip({
   uploadError: externalError,
   disabled = false,
   compact = false,
+  showPreviews = true,
+  showFeedback = true,
+  reservedSlots = 0,
 }: {
   client: DesignClient;
   workingCopyId: string;
@@ -193,6 +188,9 @@ export function AttachmentComposerStrip({
   uploadError?: string;
   disabled?: boolean;
   compact?: boolean;
+  showPreviews?: boolean;
+  showFeedback?: boolean;
+  reservedSlots?: number;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [localUploadingCount, setLocalUploadingCount] = useState(0);
@@ -210,13 +208,13 @@ export function AttachmentComposerStrip({
     setLocalUploadingCount((count) => count + 1);
     setLocalError("");
     try {
-      const result = await uploadReviewFiles(client, workingCopyId, files, attachments.length);
+      const result = await uploadReviewFiles(client, workingCopyId, files, { existing: attachments });
       if (result.uploaded.length) {
         const deduped = new Map(attachments.map((item) => [item.attachmentId, item]));
         for (const item of result.uploaded) deduped.set(item.attachmentId, item);
         onChange([...deduped.values()].slice(0, MAX_REVIEW_ATTACHMENTS));
       }
-      if (result.error) setLocalError(result.error);
+      if (result.rejected.length) setLocalError(result.rejected.at(-1)?.message ?? "");
     } finally {
       setLocalUploadingCount((count) => Math.max(0, count - 1));
     }
@@ -238,42 +236,61 @@ export function AttachmentComposerStrip({
           void handleFiles(files);
         }}
       />
-      {attachments.length > 0 && (
-        <div className="review-attachment-thumbs" data-testid="review-attachment-drafts">
-          {attachments.map((item) => (
-            <div key={item.attachmentId} className="review-attachment-thumb">
-              <img src={item.url} alt={item.fileName} />
-              <button
-                type="button"
-                className="review-attachment-remove"
-                aria-label={localized("Удалить вложение %1", item.fileName)}
-                onClick={() => onChange(attachments.filter((entry) => entry.attachmentId !== item.attachmentId))}
-              >
-                <Icon name="close" size={11} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+      {showPreviews && <AttachmentDraftPreviews attachments={attachments} onChange={onChange} />}
       <div className="review-attachment-controls">
-        <button
+        <UiButton variant="ghost" size="sm"
           type="button"
           className="review-attach-btn"
           data-testid="review-attach-button"
           aria-label={localized("Прикрепить изображение")}
           data-tooltip={localized("Прикрепить PNG/JPG/WebP (или Ctrl+V)")}
-          disabled={disabled || uploading || attachments.length >= MAX_REVIEW_ATTACHMENTS}
+          disabled={disabled || uploading || attachments.length + reservedSlots >= MAX_REVIEW_ATTACHMENTS}
           onClick={() => inputRef.current?.click()}
         >
           <Icon name="paperclip" size={14} />
           {!compact && <span>{uploading ? localized("Загрузка…") : localized("Фото")}</span>}
-        </button>
-        {uploading && (
-          <span className="review-attachment-status" role="status" data-testid="review-attachment-uploading">
-            {localized("Загрузка изображения…")}</span>
-        )}
-        {error && <span className="review-attachment-error" role="alert">{error}</span>}
+        </UiButton>
+        {showFeedback && <ReviewAttachmentFeedback uploading={uploading} error={error} />}
       </div>
+    </div>
+  );
+}
+
+export function ReviewAttachmentFeedback({ uploading, error }: { uploading: boolean; error?: string }) {
+  return <>
+    {uploading && <span className="review-attachment-status" role="status" data-testid="review-attachment-uploading">
+      {localized("Загрузка изображения…")}</span>}
+    {error && <span className="review-attachment-error" role="alert">{error}</span>}
+  </>;
+}
+
+export function AttachmentDraftPreviews({ attachments, onChange, lockedId, pending, disabled }: {
+  attachments: ReviewImage[];
+  onChange(next: ReviewImage[]): void;
+  lockedId?: string;
+  pending?: string;
+  disabled?: boolean;
+}) {
+  const [lightbox, setLightbox] = useState<ReviewImage | null>(null);
+  if (!attachments.length && !pending) return null;
+  return (
+    <div className="review-attachment-thumbs" data-testid="review-attachment-drafts">
+      {pending && <span className="review-attachment-thumb review-attachment-pending" role="status" aria-label={pending}>…</span>}
+      {attachments.map((item) => (
+        <div key={item.attachmentId} className="review-attachment-thumb">
+          <UiButton variant="ghost" size="sm" type="button" className="review-attachment-preview-btn"
+            aria-label={localized("Открыть вложение %1", item.fileName)} onClick={() => setLightbox(item)}>
+            <img src={item.url} alt={item.fileName} />
+          </UiButton>
+          {item.attachmentId !== lockedId && <IconButton size="sm"
+            type="button"
+            className="review-attachment-remove"
+            aria-label={localized("Удалить вложение %1", item.fileName)}
+            disabled={disabled}
+            onClick={() => onChange(attachments.filter((entry) => entry.attachmentId !== item.attachmentId))} icon={<Icon name="close" size={11} />} />}
+        </div>
+      ))}
+      {lightbox && <AttachmentLightbox image={lightbox} onClose={() => setLightbox(null)} />}
     </div>
   );
 }
@@ -286,7 +303,7 @@ export function ReviewAttachmentGallery({ attachments }: { attachments?: readonl
     <>
       <div className="review-attachment-gallery" data-testid="review-attachment-gallery">
         {attachments.map((item) => (
-          <button
+          <UiButton variant="ghost" size="sm"
             key={item.attachmentId}
             type="button"
             className="review-attachment-preview-btn"
@@ -294,38 +311,36 @@ export function ReviewAttachmentGallery({ attachments }: { attachments?: readonl
             onClick={() => setLightbox(item)}
           >
             <img src={item.url} alt={item.fileName} />
-          </button>
+          </UiButton>
         ))}
       </div>
-      {lightbox &&
-        createPortal(
-          <div
-            className="review-lightbox"
-            role="dialog"
-            aria-label={lightbox.fileName}
-            data-canvas-overlay=""
-            onClick={() => setLightbox(null)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setLightbox(null);
-            }}
-          >
-            <div className="review-lightbox-inner" onClick={(event) => event.stopPropagation()}>
-              <header className="review-lightbox-head">
-                <span className="truncate">{lightbox.fileName}</span>
-                <button
-                  type="button"
-                  className="review-lightbox-close"
-                  aria-label={localized("Закрыть просмотр")}
-                  onClick={() => setLightbox(null)}
-                >
-                  <Icon name="close" size={16} />
-                </button>
-              </header>
-              <img src={lightbox.url} alt={lightbox.fileName} />
-            </div>
-          </div>,
-          document.body,
-        )}
+      {lightbox && <AttachmentLightbox image={lightbox} onClose={() => setLightbox(null)} />}
     </>
+  );
+}
+
+function AttachmentLightbox({ image, onClose }: { image: ReviewImage; onClose: () => void }) {
+  const { portal } = useCanvasSurface();
+  const previewButton = useRef(document.activeElement);
+  function close() {
+    onClose();
+    if (previewButton.current instanceof HTMLElement) previewButton.current.focus();
+  }
+  return createPortal(
+    <div className="review-lightbox" role="dialog" aria-label={image.fileName} data-canvas-overlay=""
+      onClick={close} onKeyDown={event => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        close();
+      }}>
+      <div className="review-lightbox-inner" onClick={event => event.stopPropagation()}>
+        <header className="review-lightbox-head">
+          <span className="truncate">{image.fileName}</span>
+          <IconButton size="sm" autoFocus type="button" className="review-lightbox-close" aria-label={localized("Закрыть просмотр")} onClick={close} icon={<Icon name="close" size={16} />} />
+        </header>
+        <img src={image.url} alt={image.fileName} />
+      </div>
+    </div>,
+    portal ?? document.body,
   );
 }

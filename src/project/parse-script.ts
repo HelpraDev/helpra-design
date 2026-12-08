@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { compileFunction } from 'node:vm';
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from './compilers.js';
 import type { ProjectReadBudget } from '../contracts/project-read.types.js';
 
 // The pinned TypeScript parser obtains all its node constructors from this
@@ -33,7 +34,7 @@ function createBudgetedParser() {
   activeBudget = budget;
   try {
    // TypeScript infers TS, TSX, JSX or JS from the filename, including .[cm][jt]s.
-   return compiler.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, kind);
+   return compiler.createSourceFile(filename, source, compiler.ScriptTarget.Latest, true, kind);
   } finally { activeBudget = undefined; }
  };
 }
@@ -41,7 +42,10 @@ function createBudgetedParser() {
 let idleParser: ReturnType<typeof createBudgetedParser> | undefined;
 
 export function parseScript(filename: string, source: string, budget?: ProjectReadBudget, kind?: ts.ScriptKind): ts.SourceFile {
- if (!budget) return ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, kind);
+ if (!budget) {
+  const ts = loadTypeScript();
+  return ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, kind);
+ }
  return budget.parseSource(source, () => {
   const parse = idleParser ?? createBudgetedParser();
   // A thrown limit or an interrupted VM must discard any unfinished parser state.

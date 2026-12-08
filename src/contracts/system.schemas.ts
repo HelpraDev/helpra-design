@@ -5,8 +5,10 @@ import { dsDocPathSchema, dsImportSpecifierSchema, dsThemesSchema, dsTokenLayers
 import { entryPointSchema } from './project.js';
 import { RULE_NAMES, VALIDATION_CHECK_NAMES } from './system.constants.js';
 
+import { systemUiLibraryRefSchema } from './system-ui-library.js';
+
 export const ruleSchema = z.strictObject({ path: relativePathSchema, status: z.enum(['draft', 'ready', 'not-applicable']), reason: z.string().min(1).optional() }).superRefine((value, ctx) => { if (value.status === 'not-applicable' && !value.reason) ctx.addIssue({ code: 'custom', path: ['reason'], message: 'A reason is required' }); });
-export const systemSchema = z.strictObject({ schemaVersion: z.literal(1), id: idSchema, name: z.string().min(1), tokenProfile: z.literal('dtcg-2025.10-core-v1'), tokens: dsTokenLayersSchema, themes: dsThemesSchema.optional(), importSpecifier: dsImportSpecifierSchema.optional(), docsOrder: z.array(dsDocPathSchema).max(1000).optional(), requiredRoles: z.array(z.string().min(1)), rules: z.record(z.enum(RULE_NAMES), ruleSchema), extensions: extensionsSchema }).superRefine((system, ctx) => {
+export const systemSchema = z.strictObject({ schemaVersion: z.literal(1), id: idSchema, name: z.string().min(1), tokenProfile: z.literal('dtcg-2025.10-core-v1'), uiLibrary: systemUiLibraryRefSchema.optional(), tokens: dsTokenLayersSchema, themes: dsThemesSchema.optional(), importSpecifier: dsImportSpecifierSchema.optional(), docsOrder: z.array(dsDocPathSchema).max(1000).optional(), requiredRoles: z.array(z.string().min(1)), rules: z.record(z.enum(RULE_NAMES), ruleSchema), extensions: extensionsSchema }).superRefine((system, ctx) => {
   if (system.themes && (system.themes.length !== Object.keys(system.tokens).length - 1 ||
     system.themes.some(theme => !Object.hasOwn(system.tokens, theme.id)))) {
     ctx.addIssue({ code: 'custom', path: ['themes'], message: 'Theme metadata must match the token layers' });

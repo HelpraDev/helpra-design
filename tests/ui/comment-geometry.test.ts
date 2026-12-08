@@ -3,12 +3,14 @@ import type { Artboard, Page } from '../../src/contracts/project.js';
 import type { Anchor, DrawingGeometry, Thread } from '../../src/contracts/review.js';
 import {
   commentAnchorGeometry,
+  commentFallbackPinGeometry,
   commentLiveArtboardPin,
   commentThreadGeometry,
   commentVerifiedLivePin,
   type CommentGeometry,
 } from '../../src/ui/commentGeometry.js';
 import { optimisticCommentEntry } from '../../src/ui/commentState.js';
+import { commentMarkerNodes, markerNodeKey, PreviewMarkerRects } from '../../src/ui/previewMarkerRects.js';
 import type { Comments } from '../../src/ui/models.js';
 import { node, render } from '../review/fixture.js';
 
@@ -61,6 +63,27 @@ function discussion(target: Anchor, drawingGeometry?: DrawingGeometry) {
 }
 
 describe('comment pin geometry', () => {
+  it('requests geometry once per visible authored anchor and ignores superseded replies', () => {
+    const catalog = discussion(anchor).comments;
+    const repeat = discussion({ ...anchor, instanceId: 'row-two' }).item;
+    const region = discussion({ ...anchor, kind: 'region' }).item;
+    catalog.threads.push(catalog.threads[0]!, repeat, region);
+    expect(commentMarkerNodes(catalog, false, '', null).size).toBe(0);
+    const targets = commentMarkerNodes(catalog, true, '', null).get(artboardId);
+    expect(targets?.size).toBe(2);
+    const markers = new PreviewMarkerRects();
+    markers.configure(targets);
+    const ids: string[] = [];
+    markers.refresh(id => ids.push(id));
+    markers.refresh(id => ids.push(id));
+    expect(ids).toHaveLength(4);
+    expect(markers.accept(ids[0]!, rect)).toBe(false);
+    expect(markers.accept(ids[2]!, rect)).toBe(true);
+    expect(markers.rects.get(markerNodeKey(anchor))).toEqual(rect);
+    markers.resetDocument();
+    expect(markers.accept(ids[3]!, rect)).toBe(false);
+    expect(markers.rects.size).toBe(0);
+  });
   it.each([
     { x: 66.5, y: 641.25, screen: { x: 200.75, y: 100.625 } },
     { x: 241.25, y: 689.5, screen: { x: 288.125, y: 124.75 } },
@@ -105,6 +128,50 @@ describe('comment pin geometry', () => {
       point: { x: 185, y: 90 },
       documentPoint: { x: 190, y: 670 },
     });
+  });
+
+  it('does not treat a retained card as having verified geometry', () => {
+    const { item, comments } = discussion(anchor);
+    const retained = { ...item, anchorPending: true };
+    expect(commentThreadGeometry(retained, comments, geometry)).toBeNull();
+    expect(commentVerifiedLivePin(retained, geometry.records, geometry.contexts)).toBeUndefined();
+    expect(commentVerifiedLivePin(item, geometry.records, geometry.contexts)).toBeDefined();
+  });
+
+  it.each([
+    { geometry: 'a saved rect', relativePoint: undefined },
+    { geometry: 'a saved rect and click point', relativePoint: { x: 66.5, y: 641.25 } },
+  ])('hides a missing node pin with $geometry', ({ relativePoint }) => {
+    const target = { ...anchor, nodeId: 'former-title', hints: relativePoint ? { relativePoint } : undefined };
+    const { item, comments } = discussion(target);
+    const missing = { ...item, anchorStatus: { ...item.anchorStatus, status: 'missing' as const } };
+    expect(commentThreadGeometry(missing, comments, geometry)).toBeNull();
+    expect(commentFallbackPinGeometry(missing, geometry)).toBeNull();
+    expect(commentFallbackPinGeometry({ ...missing, anchorPending: true }, geometry)).toEqual(commentFallbackPinGeometry(item, geometry));
+    expect(commentFallbackPinGeometry(item, geometry)).not.toBeNull();
+  });
+
+  it('keeps the saved point for a region whose live geometry is missing', () => {
+    const target: Anchor = { ...anchor, kind: 'region', hints: { relativePoint: { x: 66.5, y: 641.25 } } };
+    const { item } = discussion(target);
+    const missing = { ...item, anchorStatus: { ...item.anchorStatus, status: 'missing' as const } };
+    expect(commentFallbackPinGeometry(missing, geometry)?.point).toEqual({ x: 200.75, y: 100.625 });
+  });
+
+  it('centers the artboard for a confirmed missing node when there is no preview context', () => {
+    const relativePoint = { x: 66.5, y: 641.25 };
+    const target = { ...anchor, nodeId: 'former-title', hints: { relativePoint } };
+    const { item } = discussion(target);
+    const missing = { ...item, anchorStatus: { ...item.anchorStatus, status: 'missing' as const } };
+    const contexts: CommentGeometry['contexts'] = new Map();
+    expect(commentLiveArtboardPin(missing, geometry.records, contexts)).toBeNull();
+    expect(commentLiveArtboardPin({ ...missing, anchorPending: true }, geometry.records, contexts)?.point).toEqual(relativePoint);
+
+    const { item: region } = discussion({ ...target, kind: 'region' });
+    const missingRegion = { ...region, anchorStatus: { ...region.anchorStatus, status: 'missing' as const } };
+    expect(commentLiveArtboardPin(missingRegion, geometry.records, contexts)?.point).toEqual(relativePoint);
+    const { item: point } = discussion({ ...target, rect: undefined });
+    expect(commentLiveArtboardPin(point, geometry.records, contexts)?.point).toEqual(relativePoint);
   });
 
   it('renders and centers a drawing pin in the same frame pixels as its strokes', () => {

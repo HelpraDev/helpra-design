@@ -1,3 +1,4 @@
+import { Button as UiButton } from "@helpra/ui/primitives";
 import { localized } from "../localizedCopy.js";
 import { useEffect, useState } from "react";
 import { Button, Dialog, Icon } from "../primitives.js";
@@ -24,11 +25,11 @@ export function SystemFiles({
     <ul className="system-file-list">
       {files.map((file) => (
         <li key={file.path}>
-          <button type="button" onClick={() => onFile(file.path)}>
+          <UiButton variant="ghost" size="sm" type="button" onClick={() => onFile(file.path)}>
             <Icon name="file" />
             <code>{file.path.replace(/^design-system\//, "")}</code>
             <span>{fileSize(file.size)}</span>
-          </button>
+          </UiButton>
         </li>
       ))}
     </ul>

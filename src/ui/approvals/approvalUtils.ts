@@ -1,4 +1,3 @@
-import { currentLanguage } from "../workbenchI18n.js";
 import { localized } from "../localizedCopy.js";
 import type {
   ArtboardApproval,
@@ -8,13 +7,14 @@ import type {
 } from "../../contracts/artboard-approval.js";
 import type { Artboard } from "../../contracts/project.js";
 import type { Topology } from "../models.js";
+import type { ApprovalRowItem } from "../workflow/workflowPresentation.js";
 
 export interface ApprovalSections {
-  items: ArtboardApprovalItem[];
-  pending: ArtboardApprovalItem[];
-  inProgress: ArtboardApprovalItem[];
-  rework: ArtboardApprovalItem[];
-  approved: ArtboardApprovalItem[];
+  items: ApprovalRowItem[];
+  pending: ApprovalRowItem[];
+  inProgress: ApprovalRowItem[];
+  rework: ApprovalRowItem[];
+  approved: ApprovalRowItem[];
   counts: ArtboardApprovalCounts;
 }
 
@@ -36,12 +36,12 @@ export function approvalStatusLabel(status: ArtboardApprovalStatus | null | unde
   return APPROVAL_STATUS_LABELS[status ?? "in_progress"];
 }
 
-export type ApprovalOverrides = ReadonlyMap<string, ArtboardApprovalItem> | ArtboardApprovalItem;
+export type ApprovalOverrides = ReadonlyMap<string, ApprovalRowItem> | ApprovalRowItem;
 
-function overrideFor(artboardId: string, overrides?: ApprovalOverrides): ArtboardApprovalItem | undefined {
+export function overrideFor(artboardId: string, overrides?: ApprovalOverrides): ApprovalRowItem | undefined {
   if (!overrides) return undefined;
   if (overrides instanceof Map) return overrides.get(artboardId);
-  return (overrides as ArtboardApprovalItem).artboardId === artboardId ? (overrides as ArtboardApprovalItem) : undefined;
+  return "artboardId" in overrides && overrides.artboardId === artboardId ? overrides : undefined;
 }
 
 export function frameApproval(artboard: Artboard, overrides?: ApprovalOverrides): ArtboardApproval | null {
@@ -136,7 +136,8 @@ function compareByUpdatedDesc(left: ArtboardApprovalItem, right: ArtboardApprova
   return 0;
 }
 
-export function deriveApprovalSections(topology: Topology, overrides?: ApprovalOverrides): ApprovalSections {
+export function deriveApprovalSections(topology: Topology, overrides?: ApprovalOverrides,
+  workflow?: ReadonlyMap<string, ApprovalRowItem>): ApprovalSections {
   const canvasesById = new Map(topology.canvases.map(({ value }) => [value.id, value]));
   const pagesById = new Map(topology.pages.map(({ value }) => [value.id, value]));
   const sorted = [...topology.artboards].sort((left, right) => {
@@ -151,13 +152,15 @@ export function deriveApprovalSections(topology: Topology, overrides?: ApprovalO
     return left.value.order - right.value.order;
   });
 
-  const items: ArtboardApprovalItem[] = sorted.map(({ value: board }) => {
+  const items: ApprovalRowItem[] = sorted.map(({ value: board }) => {
     const page = pagesById.get(board.pageId);
     const canvas = page ? canvasesById.get(page.canvasId) : undefined;
-    const approval = frameApproval(board, overrides);
+    const projected = overrideFor(board.id, overrides) ?? workflow?.get(board.id);
+    const approval = projected ? projected.approval : board.approval ?? null;
     const pageName = page?.name ?? "";
-    const status: ArtboardApprovalStatus = approval?.status ?? "in_progress";
+    const status: ArtboardApprovalStatus = projected?.status ?? approval?.status ?? "in_progress";
     return {
+      ...projected,
       canvasId: canvas?.id ?? "",
       canvasName: canvas?.name ?? "",
       pageId: page?.id ?? board.pageId,
@@ -179,10 +182,10 @@ export function deriveApprovalSections(topology: Topology, overrides?: ApprovalO
     };
   });
 
-  const pending: ArtboardApprovalItem[] = [];
-  const inProgress: ArtboardApprovalItem[] = [];
-  const rework: ArtboardApprovalItem[] = [];
-  const approved: ArtboardApprovalItem[] = [];
+  const pending: ApprovalRowItem[] = [];
+  const inProgress: ApprovalRowItem[] = [];
+  const rework: ApprovalRowItem[] = [];
+  const approved: ApprovalRowItem[] = [];
 
   for (const item of items) {
     if (item.status === "pending_approval") pending.push(item);
@@ -212,31 +215,7 @@ export function deriveApprovalSections(topology: Topology, overrides?: ApprovalO
   };
 }
 
-export function formatRelativeTime(
-  iso: string | null | undefined,
-  nowMs = Date.now(),
-  language = currentLanguage(),
-): string {
-  if (!iso) return "";
-  const parsed = Date.parse(iso);
-  if (!Number.isFinite(parsed)) return "";
-  const diffSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
-  if (diffSec < 60) return language === "en" ? "now" : "сейчас";
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return language === "en" ? `${diffMin}m` : `${diffMin} мин`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return language === "en" ? `${diffHours}h` : `${diffHours} ч`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) return language === "en" ? `${diffDays}d` : `${diffDays} дн`;
-  try {
-    return new Intl.DateTimeFormat(language === "en" ? "en-US" : "ru-RU", {
-      day: "numeric",
-      month: "short",
-    }).format(new Date(parsed));
-  } catch {
-    return "";
-  }
-}
+export { formatRelativeTime } from "../formatRelativeTime.js";
 
 export function approvalSubtitle(item: ArtboardApprovalItem): string {
   const location = item.canvasName && item.pageName

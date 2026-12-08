@@ -1,56 +1,63 @@
-import { readFile, writeFile, copyFile, cp, mkdir } from "node:fs/promises";
+import { copyFile, cp, mkdir, writeFile } from "node:fs/promises";
 
 const source = new URL("../site/", import.meta.url);
 const output = new URL("../dist/site/", import.meta.url);
-const read = (path) => readFile(new URL(path, source), "utf8");
-const write = (path, content) => writeFile(new URL(path, output), content);
-const sandboxScript = '<script src="./sandbox.js" defer></script>';
+const ui = new URL("../src/ui/", import.meta.url);
+
 const offlinePolicy = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:", "font-src 'self' data:", "frame-src 'self'", "connect-src 'none'",
   "object-src 'none'", "base-uri 'none'", "form-action 'none'",
 ].join("; ");
-const policyTag = `<meta http-equiv="Content-Security-Policy" content="${offlinePolicy}">`;
-const sandboxStyles = '<link rel="stylesheet" href="./sandbox.css">';
-const shell = (title, head, body) => [
-  '<!DOCTYPE html>',
-  '<html lang="en"><head><meta charset="UTF-8">',
-  '<meta name="viewport" content="width=device-width, initial-scale=1">',
-  '<link rel="icon" href="./favicon.svg" type="image/svg+xml">',
-  '<title>' + title + '</title>',
-  policyTag, head,
-  '</head><body>' + body + '</body></html>',
-].join("\n");
 
-const [landing, landingScript, icons, tokens, font] = await Promise.all([
-  read("index.html"), read("app.js"), read("icons.svg"), read("tokens.css"),
-  readFile(new URL("fonts/inter-latin-wght-normal.woff2", source)),
-]);
-const socialMetadata = [...landing.matchAll(/<meta (?:property="og:|name="twitter:)[^>]+>/g)]
-  .map(([tag]) => tag).join("\n");
+const socialMetadata = `
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://design.helpra.app/">
+  <meta property="og:title" content="Helpra Design — Free &amp; Open-Source AI Design Studio">
+  <meta property="og:description" content="Design interfaces together with your AI agent. MCP tools, Open Design System, first-class Orca support. Try the interactive canvas live.">
+  <meta property="og:image" content="https://design.helpra.app/og-image.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Helpra Design — Free &amp; Open-Source AI Design Studio">
+  <meta name="twitter:description" content="Design interfaces together with your AI agent. MCP tools, Open Design System, first-class Orca support.">
+  <meta name="twitter:image" content="https://design.helpra.app/og-image.jpg">
+  <link rel="canonical" href="https://design.helpra.app/">
+`;
 
-await mkdir(new URL("fonts/", output), { recursive: true });
+function shell(view, title, metadata = "") {
+  return `<!doctype html>
+<html lang="en" data-sandbox="${view}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="${offlinePolicy}">
+  <title>${title}</title>
+  ${metadata}
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./assets/startup-theme.css">
+  <script src="./assets/startup-theme.js"></script>
+  <link rel="stylesheet" href="./sandbox.css">
+  <script src="./sandbox.js" defer></script>
+</head>
+<body>
+  <div id="root"></div>
+</body>
+</html>`;
+}
+
+const description = '<meta name="description" content="Explore the Helpra Design canvas with live artboards, comments, approvals, and interactive demo settings.">';
+const documents = [
+  ["index.html", "editor", "Helpra Design — Interactive Demo", description + socialMetadata],
+  ["landing.html", "landing", "Helpra Design — A local design workspace", description + socialMetadata],
+  ["preview.html", "preview", "Helpra Design — Artboard"],
+];
+
+await mkdir(new URL("assets/", output), { recursive: true });
 await Promise.all([
-  write("index.html", shell("Helpra Design — Interactive Demo",
-    '<meta name="description" content="Explore Helpra Design, the open-source AI-first design editor, in a live canvas with comments and approvals.">' +
-    socialMetadata + sandboxStyles + sandboxScript, '<div id="root"></div>')),
-  write("preview.html", shell("Helpra Design — Artboard", sandboxStyles + sandboxScript, '<div id="root"></div>')),
-  write("landing.html", landing
-    .replace("<head>", "<head>" + policyTag)
-    .replace(/<label class="helpra-checkbox hd-comment-check">[\s\S]*?<\/label>/, "")
-    .replace(/<div class="hd-agent-select" id="hero-agent-select">[\s\S]*?<\/div>/, "")
-    .replace("MCP · local", "Local comment")
-    .replace("an agent comment popover", "a comment popover")
-    .replace("Comment popover with Send to agent option", "Comment popover")
-    .replace("O03 · Send Comment to Agent", "O03 · Comment on an artboard")
-    .replace('<script type="module" src="./app.js"></script>', sandboxScript + '<script src="./app.js" defer></script>')
-    .replace('<body>', '<body>' + icons.replace('<svg ', '<svg style="display:none" aria-hidden="true" '))
-    .replaceAll('href="./icons.svg#', 'href="#')),
+  ...documents.map(([file, view, title, metadata]) => writeFile(new URL(file, output), shell(view, title, metadata))),
+  ...["startup-theme.css", "startup-theme.js"].map(file =>
+    copyFile(new URL(`public/assets/${file}`, ui), new URL(`assets/${file}`, output))),
+  copyFile(new URL("assets/helpra-mark.svg", ui), new URL("favicon.svg", output)),
+  copyFile(new URL("fonts/OFL.txt", import.meta.resolve("@helpra/ui/tokens.css")), new URL("assets/OFL.txt", output)),
+  copyFile(new URL("og-image.jpg", source), new URL("og-image.jpg", output)),
   cp(new URL("artboard-png/", source), new URL("artboard-png/", output), { recursive: true }),
-  write("tokens.css", tokens.replaceAll("./fonts/inter-latin-wght-normal.woff2", "data:font/woff2;base64," + font.toString("base64"))),
-  write("app.js", landingScript),
-  ...["styles.css", "primitives.css", "shell.css", "preview.css", "artboard.css",
-    "features.css", "quickstart.css", "mobile.css", "favicon.svg", "og-image.jpg", "fonts/OFL.txt"].map(path =>
-    copyFile(new URL(path, source), new URL(path, output)),
-  ),
 ]);

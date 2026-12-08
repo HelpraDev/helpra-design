@@ -39,6 +39,10 @@ jobs:
       - run: npm run build
       - run: npm run build:site
       - run: npm test -- --maxWorkers=3
+      - name: Verify delivery integrations in Chromium
+        run: npm run test:e2e -- tests/e2e/orca-delivery.spec.ts tests/e2e/t3code-delivery.spec.ts tests/e2e/agent-provider-picker.spec.ts tests/e2e/approval-agent-delivery.spec.ts
+      - name: Verify saved SVG comment images in Chromium
+        run: npm run test:e2e -- tests/e2e/comment-svg-capture.spec.ts
       - run: npm run pack:smoke
       - uses: actions/upload-artifact@v4
         with:

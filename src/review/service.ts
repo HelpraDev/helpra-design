@@ -1,21 +1,28 @@
-import { randomUUID, createHash } from 'node:crypto';
-import { DesignError, type ChangeScope, type Diagnostic } from '../contracts/common.js';
-import { assertEmptySketchDrawing, drawingGeometryAnchor, drawingObservation } from './drawing-observation.js';
+import { createHash } from 'node:crypto';
+import { DesignError, type Diagnostic } from '../contracts/common.js';
+import { drawingGeometryAnchor, visibleReviewThread } from './drawing-observation.js';
+import { commentListPage, commentQueryKey } from '../contracts/comment-list-page.js';
+import { commentMembershipHashes } from './comment-membership.js';
 import { readSnapshotTopology } from '../project/snapshot-topology.js';
 import { captureRefSchema } from '../contracts/render.js';
 import { artboardSchema } from '../contracts/project.js';
 import type { ProjectContext, WorkspaceService } from '../contracts/project.js';
-import { creationTopology, type CreationOptions } from './creation-topology.js';
+import type { CreationOptions } from './creation-topology.js';
 import { reviewProject, type ReviewProject } from './project.js';
+import { verifyCommentScope, withCommentScopeLease } from './comment-status-scope.js';
 import { compareComment } from './comparison.js';
-import { commentQuerySchema, createThreadInputSchema, deleteThreadInputSchema, markAddressedInputSchema, replyThreadInputSchema, setThreadStatusInputSchema, threadCoreSchema, type AnchorResolution, type CommentList, type CommentQuery, type CreateThreadInput, type DeleteThreadInput, type DeleteThreadResult, type MarkAddressedInput, type ReplyThreadInput, type ReviewActor, type ReviewEvidencePort, type ReviewService, type SetThreadStatusInput, type Thread } from '../contracts/review.js';
+import { commentQuerySchema, deleteThreadInputSchema, markAddressedInputSchema, setThreadStatusInputSchema, threadCoreSchema, type AnchorResolution, type CommentList, type CommentQuery, type DeleteThreadInput, type DeleteThreadResult, type MarkAddressedInput, type ReviewActor, type ReviewEvidencePort, type ReviewService, type SetThreadStatusInput, type Thread } from '../contracts/review.js';
 import { originalCaptures, originalUnavailable, portableReviewLease } from './original-captures.js';
 import { ReviewImages } from './review-images.js';
 import { Attachments } from './attachments.js';
 import { createAnchorResolver } from './anchors.js';
-import { observedCommentTarget } from './placement.js';
+import { createThreadWriter } from './thread-creation.js';
+import { markCreatedThreadDeleted } from './thread-creation-receipt.js';
+import { reactivateHistory, threadSnapshotRevisions } from './reactivate-history.js';
 import { validateAddressedEvidence } from './evidence.js';
 import { ReviewStore, validateId } from './storage.js';
+import { messageOwner } from './message-owner.js';
+import { writeThreadReply } from './thread-reply.js';
 
 export interface ReviewChangedNotification {
   workingCopyId: string;
@@ -26,39 +33,64 @@ export interface ReviewChangedNotification {
 }
 
 const threadSchema = threadCoreSchema.extend({ originalCapture: captureRefSchema.optional() });
-export function createReviewService(workspace: WorkspaceService, options: CreationOptions & { evidence: ReviewEvidencePort; serialReads?: boolean; allowRenderlessSketch?: boolean; onReviewChanged?: (event: ReviewChangedNotification) => void }): ReviewService & { drainOriginals(): Promise<void> } {
+const reviewMutationLock = 'review-mutations';
+export function createReviewService(workspace: WorkspaceService, options: CreationOptions & { evidence: ReviewEvidencePort; serialReads?: boolean;
+  allowRenderlessSketch?: boolean; hiddenArtboards?: (workingCopyId: string) => Promise<ReadonlySet<string>>;
+  onReviewChanged?: (event: ReviewChangedNotification) => void }): ReviewService & { drainOriginals(): Promise<void> } {
   const { evidence } = options;
   const mapReads = async <T, R>(values: T[], read: (value: T) => Promise<R>): Promise<R[]> => {
-    if (!options.serialReads) return Promise.all(values.map(read));
+    // A discussion page can otherwise start a render and DOM replay for every artboard at once.
+    const concurrency = options.serialReads ? 1 : 4;
     const result: R[] = [];
-    for (const value of values) result.push(await read(value));
+    for (let offset = 0; offset < values.length; offset += concurrency) {
+      result.push(...await Promise.all(values.slice(offset, offset + concurrency).map(read)));
+    }
     return result;
   };
   const store = new ReviewStore(workspace);
   const readSnapshot: WorkspaceService['getSnapshot'] = (workingCopyId, revision) => options.requireCurrentSavedSnapshot
-    ? workspace.getSnapshot(workingCopyId, revision) : workspace.ensureSnapshot(workingCopyId, revision);
+    ? workspace.getSnapshot(workingCopyId, revision) : workspace.ensureSnapshot(workingCopyId, revision, { transient: true });
   const images = new ReviewImages(workspace);
   const attachments = new Attachments(workspace, store, evidence, readSnapshot);
   const resolveAnchor = createAnchorResolver(workspace, store, evidence);
   const resolveThreadAnchor = (workingCopyId: string, thread: Thread, renderId: string, project?: ProjectContext, reader?: Pick<ReviewStore, 'optional'>) =>
     resolveAnchor({ workingCopyId, anchor: thread.target, renderId }, project, reader, thread.drawingGeometry || !thread.observed.renderId ? undefined : thread.observed);
 
-  async function getThread(workingCopyId: string, threadId: string, validatedProject?: ReviewProject, reader?: Pick<ReviewStore, 'optional'>): Promise<Thread> {
-    const project = validatedProject ?? await reviewProject(workspace, workingCopyId);
-    const raw = await (reader ?? store.forProject(project)).optional(workingCopyId, 'threads', `${validateId(threadId)}.json`);
+  async function readStoredThread(workingCopyId: string, threadId: string, project: ReviewProject,
+    reader: Pick<ReviewStore, 'optional'>): Promise<Thread> {
+    const raw = await reader.optional(workingCopyId, 'threads', `${validateId(threadId)}.json`);
     if (raw === undefined) throw new DesignError('missing_reference', 'Comment thread was not found');
     const parsed = threadSchema.safeParse(raw);
     if (project.workingCopyId !== workingCopyId || !parsed.success || parsed.data.id !== threadId || parsed.data.projectId !== project.projectId || parsed.data.target.projectId !== project.projectId) throw new DesignError('invalid_input', 'Stored comment thread failed validation');
-    return hydrateThread(workingCopyId, parsed.data);
+    return parsed.data;
+  }
+
+  async function getThread(workingCopyId: string, threadId: string, validatedProject?: ReviewProject, reader?: Pick<ReviewStore, 'optional'>,
+    hidden?: ReadonlySet<string> | null): Promise<Thread> {
+    const project = validatedProject ?? await reviewProject(workspace, workingCopyId);
+    const thread = await readStoredThread(workingCopyId, threadId, project, reader ?? store.forProject(project));
+    const unavailable = hidden === undefined ? await options.hiddenArtboards?.(workingCopyId) : hidden;
+    if (!visibleReviewThread(thread, unavailable)) throw new DesignError('missing_reference', 'Comment thread was not found');
+    return hydrateThread(workingCopyId, thread);
+  }
+
+  async function readThread(workingCopyId: string, threadId: string): Promise<Thread> {
+    if (threadId === reviewMutationLock) throw new DesignError('missing_reference', 'Comment thread was not found');
+    const project = await reviewProject(workspace, workingCopyId);
+    const reader = store.forProject(project);
+    return reader.locked(workingCopyId, threadId, () => getThread(workingCopyId, threadId, project, reader));
   }
 
   function hydrateThread(workingCopyId: string, thread: Thread): Thread {
     return thread.originalCapture ? { ...thread, originalCapture: attachments.hydrate(workingCopyId, thread.originalCapture) } : thread;
   }
 
-  async function save(workingCopyId: string, thread: Thread, project: ReviewProject): Promise<Thread> {
-    const portable = thread.originalCapture ? { ...thread, originalCapture: attachments.portable(thread.originalCapture) } : thread;
-    await store.forProject(project).write(workingCopyId, 'threads', `${thread.id}.json`, JSON.stringify(threadSchema.parse(portable), null, 2));
+  async function save(workingCopyId: string, thread: Thread, project: ReviewProject, reactivating = false): Promise<Thread> {
+    await store.forProject(project).write(workingCopyId, 'threads', `${thread.id}.json`, async root => {
+      if (reactivating) thread = await reactivateHistory(root, thread);
+      const portable = thread.originalCapture ? { ...thread, originalCapture: attachments.portable(thread.originalCapture) } : thread;
+      return JSON.stringify(threadSchema.parse(portable), null, 2);
+    }, thread.status === 'resolved' ? [] : threadSnapshotRevisions(thread));
     return hydrateThread(workingCopyId, thread);
   }
 
@@ -98,97 +130,54 @@ export function createReviewService(workspace: WorkspaceService, options: Creati
       if (thread.threadVersion !== expected) throw new DesignError('thread_conflict', 'Comment thread changed; reload before updating it', { currentThread: thread });
       const updated = await action(thread);
       await reviewProject(workspace, workingCopyId);
-      return save(workingCopyId, updated, project);
+      return save(workingCopyId, updated, project, thread.status === 'resolved' && updated.status !== 'resolved');
     });
   }
 
-  async function createThread(raw: CreateThreadInput, actor: ReviewActor): Promise<Thread> {
-    assertActor(actor);
-    const parsed = createThreadInputSchema.safeParse(raw);
-    if (!parsed.success) throw new DesignError('invalid_input', 'Invalid comment input', parsed.error.flatten());
-    const input = parsed.data;
-    const observed = input.observed;
-    if (!observed.renderId && (!options.allowRenderlessSketch || options.requireCurrentSavedSnapshot)) {
-      throw new DesignError('validation_stale', 'Comments in this service require a ready render');
-    }
-    const render = observed.renderId ? await evidence.getRender(observed.renderId) : undefined;
-    if (render && (render.projectId !== input.target.projectId || render.workingCopyId !== input.workingCopyId || render.artboardId !== input.target.artboardId || render.contentRevision !== observed.contentRevision || render.theme !== observed.theme || render.scenario !== observed.scenario || render.viewport.width !== observed.viewport.width || render.viewport.height !== observed.viewport.height || render.status === 'failed')) throw new DesignError('invalid_input', 'Comment observation must match the render actually shown');
-    if (options.requireCurrentSavedSnapshot && render && render.status !== 'ready') throw new DesignError('validation_stale', 'Comments on published source require a current ready render');
-    const { project, current: currentArtboardsById, observed: artboardsById } = await creationTopology(workspace, input, options);
-    if (project.projectId !== input.target.projectId) throw new DesignError('invalid_input', 'Comment project differs from the registered working copy');
-    if (render) input.target = await observedCommentTarget(input, render, evidence);
-    let observedAudited = false;
-    const auditObserved = async () => {
-      await readSnapshot(input.workingCopyId, observed.contentRevision);
-      observedAudited = true;
-    };
-    const currentBoard = currentArtboardsById.get(input.target.artboardId);
-    if (!currentBoard) {
-      throw new DesignError('missing_reference', 'Target artboard or page no longer exists in the current revision', { targetId: input.target.artboardId });
-    }
-    const savedObservation = drawingObservation(input, currentBoard, artboardsById, currentArtboardsById);
-    if (!render) await assertEmptySketchDrawing(workspace, input, artboardsById);
-    const changeScope = input.changeScope ?? await defaultScope(input);
-    const warnings: Diagnostic[] = [];
-    let originalCapture: Thread['originalCapture'];
-    if (input.originalCaptureId && render) {
-      try {
-        const capture = await attachments.put({ workingCopyId: input.workingCopyId, captureId: input.originalCaptureId }, project, { render, audit: auditObserved });
-        if (capture.renderId !== observed.renderId || capture.contentRevision !== observed.contentRevision || capture.artboardId !== input.target.artboardId || capture.theme !== observed.theme || capture.scenario !== observed.scenario) throw new DesignError('invalid_input', 'Original image belongs to another observed render');
-        originalCapture = capture;
-      } catch (error) {
-        if (!(error instanceof DesignError) || !['capture_unavailable', 'original_capture_unavailable', 'render_not_found', 'missing_reference'].includes(error.code)) throw error;
-        warnings.push({ code: 'original_capture_unavailable', message: 'The requested original image was unavailable; this comment was saved without it', severity: 'warning' });
-      }
-    } else if (!input.captureOriginal && observed.renderId) warnings.push({ code: 'original_capture_unavailable', message: 'No original image was saved with this comment', severity: 'warning' });
-    if (!observedAudited) await auditObserved();
-    const now = new Date().toISOString();
-    const reviewImages = await images.resolve(project, input.attachmentIds, input.inlineAttachments);
-    const thread: Thread = { schemaVersion: 1, id: `thread_${randomUUID()}`, projectId: project.projectId, target: input.target, changeScope, threadVersion: 1, status: 'open', messages: [{ id: `message_${randomUUID()}`, author: actor, body: input.body, createdAt: now, ...(reviewImages.length ? { attachments: reviewImages } : {}) }], createdAt: now, updatedAt: now, observed: savedObservation, ...(input.requirements ? { requirements: input.requirements } : {}), ...(input.drawingGeometry ? { drawingGeometry: input.drawingGeometry } : {}), ...(input.captureOriginal ? { originalCapturePending: true } : {}), ...(originalCapture ? { originalCapture } : {}), ...(warnings.length ? { warnings } : {}) };
-    // The project mutation lease already serializes creation. The new UUID has no existing thread writer.
-    await workspace.readManifest?.(input.workingCopyId);
-    const saved = await save(input.workingCopyId, thread, project);
-    originals.schedule(input.workingCopyId, saved);
-    changed(input.workingCopyId, saved, 'created');
-    return saved;
-  }
+  const { prepareThread, probeSubmission, readSubmission, rejectSubmission } = createThreadWriter({
+    workspace, options, evidence, readSnapshot, images, attachments, store, withLease, save,
+    getThread: (copy, id) => getThread(copy, id, undefined, undefined, null),
+    onCreated: (workingCopyId, thread) => {
+      originals.schedule(workingCopyId, thread);
+      changed(workingCopyId, thread, 'created');
+    },
+  });
 
-  async function defaultScope(input: CreateThreadInput): Promise<ChangeScope> {
-    if (input.target.kind === 'node' && input.observed.renderId) {
-      const inspection = await evidence.inspectDom({ renderId: input.observed.renderId, nodeId: input.target.nodeId, instanceId: input.target.instanceId });
-      const nodes = inspection.nodes.filter((node) => node.nodeId === input.target.nodeId && (input.target.instanceId === undefined || node.instanceId === input.target.instanceId));
-      const node = nodes.length === 1 ? nodes[0] : undefined;
-      if (node?.componentId && node.mapping === 'explicit' && node.source) return node.variant ? { kind: 'variant', componentId: node.componentId, variant: node.variant } : { kind: 'component', componentId: node.componentId };
-    }
-    return { kind: 'artboard', artboardId: input.target.artboardId };
-  }
-
-  async function replyThread(raw: ReplyThreadInput, actor: ReviewActor, project: ReviewProject): Promise<Thread> {
-    assertActor(actor);
-    const parsed = replyThreadInputSchema.safeParse(raw);
-    if (!parsed.success) throw new DesignError('invalid_input', 'Invalid reply input');
-    const input = parsed.data;
-    const saved = await mutate(input.workingCopyId, input.threadId, input.expectedThreadVersion, project, async (thread) => {
-      const now = new Date().toISOString();
-      const reviewImages = await images.resolve(project, input.attachmentIds, input.inlineAttachments);
-      const { addressed: _previousEvidence, ...rest } = thread;
-      return { ...rest, threadVersion: thread.threadVersion + 1, status: 'open', updatedAt: now, ...(input.requirements ? { requirements: input.requirements } : {}), messages: [...thread.messages, { id: `message_${randomUUID()}`, author: actor, body: input.body, createdAt: now, ...(reviewImages.length ? { attachments: reviewImages } : {}) }] };
+  const editMessage: NonNullable<ReviewService['editMessage']> = (input, editor) => withLease(input.workingCopyId, async () => {
+    const project = await reviewProject(workspace, input.workingCopyId);
+    const saved = await mutate(input.workingCopyId, input.threadId, input.expectedThreadVersion, project, async thread => {
+      const message = thread.messages.find(message => message.id === input.editMessageId);
+      if (!message) throw new DesignError('missing_reference', 'Message is unavailable');
+      if (!editor.admin && messageOwner(thread, message.id) !== editor.userId) throw new DesignError('forbidden', 'Only the author can edit this message');
+      if (!input.body && !message.attachments?.length) throw new DesignError('invalid_input', 'A message requires text or an attachment');
+      const { addressed: _evidence, ...rest } = thread;
+      return { ...rest, threadVersion: thread.threadVersion + 1, updatedAt: new Date().toISOString(), status: 'open',
+        messages: thread.messages.map(item => item.id === message.id ? { ...item, body: input.body } : item) };
     });
-    changed(input.workingCopyId, saved, 'replied');
+    changed(input.workingCopyId, saved, 'updated');
     return saved;
-  }
+  });
 
-  async function setThreadStatus(raw: SetThreadStatusInput, actor: ReviewActor, project: ReviewProject): Promise<Thread> {
+  async function setThreadStatus(raw: SetThreadStatusInput, actor: ReviewActor): Promise<Thread> {
     if (actor !== 'human') throw new DesignError('forbidden', 'Only a human can resolve or reopen a comment');
     const parsed = setThreadStatusInputSchema.safeParse(raw);
     if (!parsed.success) throw new DesignError('invalid_input', 'Invalid comment status input');
     const input = parsed.data;
-    const saved = await mutate(input.workingCopyId, input.threadId, input.expectedThreadVersion, project, async (thread) => {
-      const { addressed: previousEvidence, ...rest } = thread;
-      return { ...rest, ...(input.status === 'resolved' && previousEvidence ? { addressed: previousEvidence } : {}), threadVersion: thread.threadVersion + 1, status: input.status, updatedAt: new Date().toISOString() };
+    const { workingCopyId, threadId, expectedThreadVersion, scope } = input;
+    const update = (lockedRoot?: string) => withLease(workingCopyId, async () => {
+      const project = await reviewProject(workspace, workingCopyId);
+      if (lockedRoot && lockedRoot !== project.rootPath) throw new DesignError('source_conflict', 'Review working copy moved');
+      const saved = await mutate(workingCopyId, threadId, expectedThreadVersion, project, async (thread) => {
+        if (scope) await verifyCommentScope(workspace, workingCopyId, scope, thread.target.artboardId, options);
+        const { addressed: previousEvidence, ...rest } = thread;
+        return { ...rest, ...(input.status === 'resolved' && previousEvidence ? { addressed: previousEvidence } : {}), threadVersion: thread.threadVersion + 1, status: input.status, updatedAt: new Date().toISOString() };
+      });
+      changed(workingCopyId, saved, 'updated');
+      return saved;
     });
-    changed(input.workingCopyId, saved, 'updated');
-    return saved;
+    if (!scope) return update();
+    const root = await store.root(workingCopyId);
+    return withCommentScopeLease(root, () => update(root));
   }
 
   async function removeOrphanAttachment(workingCopyId: string, attachmentId: string, project: ReviewProject): Promise<void> {
@@ -232,6 +221,7 @@ export function createReviewService(workspace: WorkspaceService, options: Creati
           throw new DesignError('thread_conflict', 'Comment thread changed; reload before deleting it', { currentThread: thread });
         }
         targetArtboardId = thread.target.artboardId;
+        await markCreatedThreadDeleted(projectStore, input.workingCopyId, thread);
         attemptedRemove = true;
         await projectStore.remove(input.workingCopyId, 'threads', `${thread.id}.json`);
         const outcome: DeleteThreadResult = {
@@ -303,6 +293,7 @@ export function createReviewService(workspace: WorkspaceService, options: Creati
       let attemptedRemove = false;
       try {
         await projectStore.locked(workingCopyId, thread.id, async () => {
+          await markCreatedThreadDeleted(projectStore, workingCopyId, thread);
           attemptedRemove = true;
           await projectStore.remove(workingCopyId, 'threads', `${thread.id}.json`);
           threadDeleted = true;
@@ -365,22 +356,24 @@ export function createReviewService(workspace: WorkspaceService, options: Creati
       : (await workspace.getProjectRevision(input.workingCopyId)).project;
     const { contentRevision } = project;
     const reader = store.forProject(project);
-    const pageArtboards = input.pageId ? await artboardsForPage(input.workingCopyId, input.pageId, contentRevision) : undefined;
-    const threads = input.threadId
-      ? await getThread(input.workingCopyId, input.threadId, project, reader).then(value => [value], (error: unknown) => {
-        if (error instanceof DesignError && error.code === 'missing_reference') return [];
-        throw error;
-      }) : await mapReads(await reader.names(input.workingCopyId, 'threads'), name => getThread(input.workingCopyId, name.slice(0, -5), project, reader));
-    const filtered = threads.filter((thread) => (!input.artboardId || thread.target.artboardId === input.artboardId) && (!pageArtboards || pageArtboards.has(thread.target.artboardId)) && (!input.status || thread.status === input.status)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-    const fingerprint = queryFingerprint(input);
-    const after = decodeCursor(input.cursor, fingerprint);
-    const offset = after === undefined ? 0 : filtered.findIndex((thread) => thread.id === after) + 1;
-    if (after !== undefined && offset === 0) throw new DesignError('invalid_input', 'Comment cursor is no longer present');
-    const slice = filtered.slice(offset, offset + (input.limit ?? 50));
+    const scopeArtboards = await artboardsForCommentScope(input, contentRevision);
+    const hidden = await options.hiddenArtboards?.(input.workingCopyId);
+    const read = (id: string) => readStoredThread(input.workingCopyId, id, project, reader).catch((error: unknown) => {
+      if (error instanceof DesignError && error.code === 'missing_reference') return undefined;
+      throw error;
+    });
+    const threads = input.threadId ? [await read(input.threadId)] :
+      await mapReads(await reader.names(input.workingCopyId, 'threads'), name => read(name.slice(0, -5)));
+    const visible = threads.filter((thread): thread is Thread => Boolean(thread &&
+      visibleReviewThread(thread, hidden) && (!input.artboardId || thread.target.artboardId === input.artboardId) &&
+      (!scopeArtboards || scopeArtboards.has(thread.target.artboardId))));
+    const fingerprint = createHash('sha256').update(commentQueryKey(input)).digest('hex');
+    const { page, total, nextCursor, resolvedCount } = commentListPage(input, visible, fingerprint);
     const renders = new Map<string, Promise<Awaited<ReturnType<ReviewEvidencePort['getRender']>> | undefined>>();
     const warnings: Diagnostic[] = [];
     let drawingTopology: ReturnType<typeof readSnapshotTopology> | undefined;
-    const items = await mapReads(slice, async (thread) => {
+    const items = await mapReads(page, async (stored) => {
+      const thread = hydrateThread(input.workingCopyId, stored);
       if (!thread.observed.renderId) {
         drawingTopology ??= workspace.openSnapshot(input.workingCopyId, contentRevision, { readOnly: true, requireSaved: options.requireCurrentSavedSnapshot }).then(readSnapshotTopology);
         const { topology } = await drawingTopology;
@@ -400,12 +393,22 @@ export function createReviewService(workspace: WorkspaceService, options: Creati
       }
       return { thread, anchorStatus: resolution };
     });
-    const last = slice.at(-1);
-    return { projectId: project.projectId, workingCopyId: input.workingCopyId, contentRevision, threads: items, coverage: { complete: warnings.length === 0, known: filtered.length, unknown: warnings.length, warnings }, warnings, ...(offset + slice.length < filtered.length && last ? { nextCursor: Buffer.from(JSON.stringify({ fingerprint, after: last.id })).toString('base64url') } : {}) };
+    return { projectId: project.projectId, workingCopyId: input.workingCopyId, contentRevision, threads: items,
+      coverage: { complete: warnings.length === 0, known: total, unknown: warnings.length, warnings }, warnings,
+      ...(nextCursor ? { nextCursor } : {}), ...commentMembershipHashes(visible, resolvedCount) };
   }
 
-  async function artboardsForPage(workingCopyId: string, pageId: string, revision: string): Promise<Set<string>> {
-    const record = await workspace.ensureSnapshot(workingCopyId, revision);
+  async function artboardsForCommentScope({ workingCopyId, pageId, canvasId }: CommentQuery, revision: string): Promise<Set<string> | undefined> {
+    if (!pageId && !canvasId) return undefined;
+    if (canvasId || workspace.workflowView?.()) {
+      const reader = await workspace.openSnapshot(workingCopyId, revision, { requireSaved: options.requireCurrentSavedSnapshot });
+      const { topology } = await readSnapshotTopology(reader);
+      const pages = new Set(topology.pages.filter(({ value }) =>
+        (!canvasId || value.canvasId === canvasId) && (!pageId || value.id === pageId),
+      ).map(({ value }) => value.id));
+      return new Set(topology.artboards.filter(({ value }) => pages.has(value.pageId)).map(({ value }) => value.id));
+    }
+    const record = await workspace.ensureSnapshot(workingCopyId, revision, { transient: true });
     const ids = new Set<string>();
     for (const file of record.files.filter((file) => file.path.endsWith('/artboard.json'))) {
       const parsed = artboardSchema.safeParse(JSON.parse((await workspace.readFile(workingCopyId, file.path, revision)).content) as unknown);
@@ -415,16 +418,20 @@ export function createReviewService(workspace: WorkspaceService, options: Creati
   }
 
   const acquireMutationLease: ReviewService['acquireMutationLease'] = (workingCopyId, portable) => {
-    const acquire = () => store.acquire(workingCopyId, 'review-mutations');
+    const acquire = () => store.acquire(workingCopyId, reviewMutationLock);
     if (!portable) return acquire();
     return portableReviewLease(acquire, async checked => {
       const project = await reviewProject(workspace, workingCopyId);
       const reader = store.forProject(project);
       const ids: string[] = [];
+      const hidden = await options.hiddenArtboards?.(workingCopyId);
       for (const filename of await reader.names(workingCopyId, 'threads')) {
         portable.checkDeadline();
         const id = filename.slice(0, -5);
-        if (!checked.has(id) && (await getThread(workingCopyId, id, project, reader)).originalCapturePending) ids.push(id);
+        if (!checked.has(id)) {
+          const thread = await getThread(workingCopyId, id, project, reader, null);
+          if (thread.originalCapturePending && !hidden?.has(thread.target.artboardId)) ids.push(id);
+        }
       }
       return ids;
     }, async id => originals.read(workingCopyId, await getThread(workingCopyId, id)), portable.checkDeadline);
@@ -434,11 +441,16 @@ export function createReviewService(workspace: WorkspaceService, options: Creati
     try { return await action(); } finally { await release(); }
   }
   return {
-    acquireMutationLease, listComments, getThread, resolveAnchor, resolveThreadAnchor,
+    acquireMutationLease, listComments, getThread: readThread, resolveAnchor, resolveThreadAnchor,
     ensureOriginal: originals.read, drainOriginals: originals.drain,
-    createThread: (input, actor) => withLease(input.workingCopyId, () => createThread(input, actor)),
-    replyThread: (input, actor) => withLease(input.workingCopyId, async () => replyThread(input, actor, await reviewProject(workspace, input.workingCopyId))),
-    setThreadStatus: (input, actor) => withLease(input.workingCopyId, async () => setThreadStatus(input, actor, await reviewProject(workspace, input.workingCopyId))),
+    probeSubmission, readSubmission, rejectSubmission, prepareThread: (input, actor, ownerId, signal) => prepareThread(input, actor, undefined, ownerId, signal, true),
+    createThread: async (input, actor, ownerId, signal) => (await prepareThread(input, actor, undefined, ownerId, signal))(),
+    createThreadOnce: async (input, identity, ownerId) => (await prepareThread(input, 'human', identity, ownerId))(),
+    replyThread: (input, actor, ownerId) => withLease(input.workingCopyId, () => writeThreadReply(input, actor, ownerId, {
+      workspace, store, images, getThread, save, onReplied: (copy, thread) => changed(copy, thread, 'replied'),
+    })),
+    editMessage,
+    setThreadStatus,
     deleteThread: (input, actor) => withLease(input.workingCopyId, async () => deleteThread(input, actor, await reviewProject(workspace, input.workingCopyId))),
     purgeArtboardThreads: (workingCopyId, artboardIds, actor) => withLease(workingCopyId, async () => purgeArtboardThreads(workingCopyId, artboardIds, actor, await workspace.getProject(workingCopyId))),
     markAddressed: async (input, actor) => {
@@ -455,23 +467,19 @@ export function createReviewService(workspace: WorkspaceService, options: Creati
     openThreads: async workingCopyId => {
       const project = await reviewProject(workspace, workingCopyId);
       const scoped = store.forProject(project);
-      const threads = await mapReads(await scoped.names(workingCopyId, 'threads'), name => getThread(workingCopyId, name.slice(0, -5), project, scoped));
+      const hidden = await options.hiddenArtboards?.(workingCopyId);
+      const threads = (await mapReads(await scoped.names(workingCopyId, 'threads'), name => getThread(workingCopyId, name.slice(0, -5), project, scoped, null)))
+        .filter(thread => visibleReviewThread(thread, hidden));
       return threads.filter(thread => thread.status === 'open');
     },
-    uploadReviewImage: (input) => withLease(input.workingCopyId, async () => images.put(await reviewProject(workspace, input.workingCopyId), input)),
+    uploadReviewImage: (input, signal) => withLease(input.workingCopyId, async () => {
+      signal?.throwIfAborted();
+      const project = await reviewProject(workspace, input.workingCopyId);
+      signal?.throwIfAborted();
+      return images.put(project, input);
+    }),
     resolveReviewImages: async (workingCopyId, ids, inline) => withLease(workingCopyId, async () =>
       images.resolve(await reviewProject(workspace, workingCopyId), ids, inline)),
     readResource: (id) => id.startsWith('review_image_') ? images.readResource(id) : attachments.readResource(id),
   };
-}
-
-function assertActor(actor: ReviewActor): void { if (actor !== 'human' && actor !== 'agent') throw new DesignError('forbidden', 'A trusted author role is required'); }
-function queryFingerprint(input: CommentQuery): string { return createHash('sha256').update(JSON.stringify([input.workingCopyId, input.artboardId, input.pageId, input.status, ...(input.threadId ? [input.threadId] : [])])).digest('hex'); }
-function decodeCursor(cursor: string | undefined, fingerprint: string): string | undefined {
-  if (!cursor) return undefined;
-  try {
-    const value: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-    if (typeof value === 'object' && value !== null && 'fingerprint' in value && value.fingerprint === fingerprint && 'after' in value && typeof value.after === 'string') return validateId(value.after);
-  } catch { /* Invalid cursors are client errors. */ }
-  throw new DesignError('invalid_input', 'Comment cursor does not match this query');
 }

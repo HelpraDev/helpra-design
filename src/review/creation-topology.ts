@@ -20,7 +20,8 @@ interface CreationTopology {
   observed: Map<string, Artboard>;
 }
 
-export async function creationTopology(workspace: WorkspaceService, input: CreateThreadInput, options: CreationOptions): Promise<CreationTopology> {
+export async function creationTopology(workspace: WorkspaceService, input: CreateThreadInput, options: CreationOptions,
+  requireObservedSnapshot: boolean): Promise<CreationTopology> {
   const { workingCopyId, observed: { contentRevision } } = input;
   const published = await options.currentProject?.(workingCopyId);
   if (options.requireCurrentSavedSnapshot && published && published.contentRevision !== contentRevision) {
@@ -31,10 +32,10 @@ export async function creationTopology(workspace: WorkspaceService, input: Creat
     const project = published ?? await reviewProject(workspace, workingCopyId);
     const observed = new Map<string, Artboard>();
     const files = new Map<string, Uint8Array>();
-    const reader = await workspace.openSnapshot(workingCopyId, contentRevision, { requireSaved: options.requireCurrentSavedSnapshot });
+    const reader = await workspace.openSnapshot(workingCopyId, contentRevision, { requireSaved: requireObservedSnapshot || options.requireCurrentSavedSnapshot });
     for (const id of ids) {
       const location = await options.selectionLocation(workingCopyId, id, contentRevision);
-      if (!location) break;
+      if (!location && !requireObservedSnapshot) break;
       const selection = await readRenderSelection(reader, id, location);
       if (selection.manifest.projectId !== project.projectId) throw new DesignError('source_conflict', 'Observed project identity differs');
       observed.set(id, selection.artboard);
@@ -53,8 +54,18 @@ export async function creationTopology(workspace: WorkspaceService, input: Creat
     return new Map(topology.artboards.map(({ value }) => [value.id, value]));
   };
   const current = await boards(project.contentRevision);
+  if (requireObservedSnapshot) {
+    const reader = await workspace.openSnapshot(workingCopyId, contentRevision, { requireSaved: true });
+    const observed = new Map<string, Artboard>();
+    for (const id of ids) {
+      const selection = await readRenderSelection(reader, id, await options.selectionLocation?.(workingCopyId, id, contentRevision));
+      if (selection.manifest.projectId !== project.projectId) throw new DesignError('source_conflict', 'Observed project identity differs');
+      observed.set(id, selection.artboard);
+    }
+    return { project, current, observed };
+  }
   if (project.contentRevision !== contentRevision) {
-    await (options.requireCurrentSavedSnapshot ? workspace.getSnapshot(workingCopyId, project.contentRevision) : workspace.ensureSnapshot(workingCopyId, project.contentRevision));
+    await (options.requireCurrentSavedSnapshot ? workspace.getSnapshot(workingCopyId, project.contentRevision) : workspace.ensureSnapshot(workingCopyId, project.contentRevision, { transient: true }));
   }
   return { project, current, observed: input.drawingGeometry && project.contentRevision !== contentRevision ? await boards(contentRevision) : current };
 }

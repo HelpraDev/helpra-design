@@ -1,7 +1,6 @@
 import { assertExportBytes, type RenderBudget } from './budgets.js';
 import { randomUUID } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
-import { PDFDocument } from 'pdf-lib';
 import { DesignError, type Diagnostic } from '../contracts/common.js';
 import type { Artboard, ProjectTopology, WorkspaceService } from '../contracts/project.js';
 import { defaultArtboardScene, exportInputSchema, type AnnotationSnapshot, type CaptureRef, type ExportInput, type ExportResult, type RenderRecord, type RenderRequest, type ResourceData, type ResourceRef, type ScreenshotArtboardInput } from '../contracts/render.js';
@@ -12,6 +11,7 @@ import type { BuiltOutput } from './build.types.js';
 import { offlinePackage } from './offline.js';
 
 export interface ExportPorts {
+ external?: boolean;
  budget?: RenderBudget;
  workspace: WorkspaceService;
  annotations?: AnnotationSnapshot;
@@ -48,11 +48,23 @@ function sourceAllowed(filename: string): boolean {
 }
 async function sourceFile(input: ExportInput, revision: string, ports: ExportPorts, warnings: Diagnostic[]): Promise<ExportFile> {
  const files: Record<string, Uint8Array> = Object.create(null) as Record<string, Uint8Array>;
- for (const file of await ports.workspace.exportFiles(input.workingCopyId, revision, ports.budget?.exportBytes)) if (sourceAllowed(file.path)) files[file.path] = file.bytes;
+ if (ports.external) {
+  const reader = await ports.workspace.openSnapshot(input.workingCopyId, revision, { requireSaved: true, readOnly: true });
+  let bytes = 0;
+  for (const file of reader.record.files) {
+   if (file.path.startsWith('.system/') || !sourceAllowed(file.path)) continue;
+   bytes += file.size;
+   assertExportBytes(bytes, ports.budget?.exportBytes);
+   files[file.path] = await reader.readBytes(file.path);
+  }
+ } else {
+  for (const file of await ports.workspace.exportFiles(input.workingCopyId, revision, ports.budget?.exportBytes)) if (sourceAllowed(file.path)) files[file.path] = file.bytes;
+ }
  if (input.scope.kind !== 'project') warnings.push({ code: 'export_source_project_scope', message: 'Source export includes the whole portable project to preserve the shared system, references and discussions.', severity: 'warning' });
  return { name: 'project-source.zip', mimeType: 'application/zip', bytes: zipSync(files) };
 }
 async function rasterPdf(captures: { capture: CaptureRef; bytes: Uint8Array }[], mapping: Mapping, warnings: Diagnostic[]): Promise<ExportFile> {
+ const { PDFDocument } = await import('pdf-lib');
  const pdf = await PDFDocument.create();
  pdf.setSubject('Raster design export. Text is not selectable.');
  const pointsPerCssPixel = 0.75;
@@ -135,10 +147,12 @@ export async function exportProject(rawInput: ExportInput, ports: ExportPorts): 
  }
  assertExportBytes(output.bytes.length, ports.budget?.exportBytes);
  const id = `export-${randomUUID()}`;
- await ports.workspace.writeExport(input.workingCopyId, `${id}/${output.name}`, output.bytes);
+ if (!ports.external) await ports.workspace.writeExport(input.workingCopyId, `${id}/${output.name}`, output.bytes);
  const resource = await ports.persistResource(output.bytes, output.mimeType, output.name);
  const result: ExportResult = { id, format: input.format, contentRevision, files: [{ name: output.name, mimeType: output.mimeType, resource, sha256: hashBytes(output.bytes), ...(output.artboardId ? { artboardId: output.artboardId } : {}) }], mapping, warnings };
- await ports.workspace.writeExport(input.workingCopyId, `${id}/mapping.json`, strToU8(JSON.stringify({ contentRevision, mapping }, null, 2)));
- await ports.workspace.writeExport(input.workingCopyId, `${id}/export.json`, strToU8(JSON.stringify(result, null, 2)));
+ if (!ports.external) {
+  await ports.workspace.writeExport(input.workingCopyId, `${id}/mapping.json`, strToU8(JSON.stringify({ contentRevision, mapping }, null, 2)));
+  await ports.workspace.writeExport(input.workingCopyId, `${id}/export.json`, strToU8(JSON.stringify(result, null, 2)));
+ }
  return result;
 }

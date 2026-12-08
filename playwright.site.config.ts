@@ -8,7 +8,7 @@ export default defineConfig({
   outputDir: "./test-results/site",
   use: { baseURL: url, viewport: { width: 1440, height: 1000 } },
   webServer: {
-    command: `python3 -m http.server ${Number(new URL(url).port)} --bind 127.0.0.1 --directory dist/site`,
+    command: `python3 tests/site/serve-static.py ${Number(new URL(url).port)}`,
     url,
   },
 });

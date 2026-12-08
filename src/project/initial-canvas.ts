@@ -1,10 +1,16 @@
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Manifest, ProjectTopology } from '../contracts/project.js';
 import { atomicProjectWrite, jsonText } from './paths.js';
 import type { BatchTopologyInput } from './topology.js';
 
 export const firstCanvasName = 'Canvas 1';
 export const firstPageName = 'Page 1';
+const deferredInitialization = new AsyncLocalStorage<boolean>();
+
+export function withoutInitialCanvas<T>(register: () => Promise<T>): Promise<T> {
+  return deferredInitialization.run(true, register);
+}
 
 export async function seedInitialCanvas(root: string, manifest: Manifest, options: {
   name?: string;
@@ -25,6 +31,7 @@ export async function seedInitialCanvas(root: string, manifest: Manifest, option
 }
 
 export function missingCanvasSteps(topology: ProjectTopology): BatchTopologyInput['steps'] {
+  if (deferredInitialization.getStore()) return [];
   if (!topology.canvases.length) return [{ kind: 'create', entity: 'canvas', value: { name: firstCanvasName } }];
   return topology.canvases.filter(({ value }) => !value.pagePaths.length).map(({ value }) =>
     ({ kind: 'create', entity: 'page', parentId: value.id, value: { name: firstPageName } }));

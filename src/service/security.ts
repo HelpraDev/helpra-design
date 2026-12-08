@@ -96,6 +96,7 @@ export function authenticate(
   publisherToken?: string,
   options: AuthenticateOptions = {},
 ): OperationActor {
+  if (mode === 'external') throw new DesignError('unauthorized', 'External authentication is unavailable.');
   const authorization = request.headers.authorization;
   if (request.rawHeaders.filter((value, index) => index % 2 === 0 && value.toLowerCase() === 'authorization').length > 1) throw new DesignError('unauthorized', 'Duplicate authorization is not allowed.');
   if (authorization === undefined) {

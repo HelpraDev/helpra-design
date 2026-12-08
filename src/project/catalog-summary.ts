@@ -1,16 +1,25 @@
-import type { z } from 'zod';
+import { lstat } from 'node:fs/promises';
+import path from 'node:path';
 import { DesignError } from '../contracts/common.js';
-import { artboardSchema, canvasSchema, pageSchema } from '../contracts/project.js';
-import type { DesignSystemRegistryEntry, Manifest, ProjectTopology, RegistryEntry } from '../contracts/project.js';
+import type { DesignSystemRegistryEntry, Manifest, Page, ProjectTopology, RegistryEntry } from '../contracts/project.js';
 import type { ProjectCanvasSummary } from '../contracts/operations.js';
-import type { RecentItem, TouchRecentInput } from '../contracts/recents.js';
-import { parseDescriptor } from './format.js';
+import type { SnapshotTopology } from '../contracts/project-read.types.js';
+import { recentItemKey, type RecentItem, type TouchRecentInput } from '../contracts/recents.js';
+import type { ConcurrencyLimiter } from '../shared/concurrency.js';
+import type { FileCache } from './file-cache.js';
+import { isDesignSystemPath, isForbiddenSourcePath, isMissing, readProjectFile, resolveProjectPath } from './paths.js';
+import { readTopologyDescriptors } from './snapshot-topology.js';
 import type { LocalRecents } from './recents.js';
 
 export interface ProjectCatalogSummary {
   manifest: Manifest;
   canvases: ProjectCanvasSummary[];
   pendingApprovalCount: number;
+  updatedAt?: string | undefined;
+  projectFolder?: string | undefined;
+  selectableIds: ReadonlySet<string>;
+  pageIds: ReadonlySet<string>;
+  pagesById: ReadonlyMap<string, Page>;
 }
 
 export function summarizeTopologyCanvases(topology: ProjectTopology): {
@@ -53,91 +62,112 @@ export function summarizeTopologyCanvases(topology: ProjectTopology): {
   return { canvases, pendingApprovalCount };
 }
 
-async function readJsonDescriptor<T>(
-  readBytes: (relativePath: string) => Promise<Uint8Array>,
-  file: string,
-  schema: z.ZodType<T>,
-): Promise<T> {
-  const bytes = await readBytes(file);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(bytes).toString('utf8'));
-  } catch {
-    throw new DesignError('invalid_input', `Project descriptor "${file}" is invalid JSON`);
-  }
-  return parseDescriptor(parsed, file, schema);
+export async function readLiveCatalogTopology(root: string, cache: FileCache, sharedLimiter: ConcurrencyLimiter) {
+  const modified = new Map<string, number>();
+  const read = <T>(file: string, key: string, parse: (content: string) => T) =>
+    readProjectFile(root, file, {
+      requireCanonicalRoot: true,
+      memo: { cache, key },
+      onStat: (_filename, stat) => {
+        if (!stat) throw new DesignError('source_conflict', 'Catalog descriptor changed while it was being read', { path: file });
+        modified.set(file, Math.round(Number(stat.mtimeNs) / 1e6));
+      },
+    }, bytes => parse(bytes.toString('utf8')));
+  const source = await readTopologyDescriptors({
+    readFile: file => read(file, 'catalog:raw', content => ({ content })),
+    readDescriptor: (file, tag, parse) => read(file, `catalog:${tag}`, parse),
+  }, { sharedLimiter });
+  return { source, modified };
 }
 
-export async function readProjectCatalogSummary(
-  manifest: Manifest,
-  readBytes: (relativePath: string) => Promise<Uint8Array>,
-): Promise<ProjectCatalogSummary> {
-  const canvases: ProjectCanvasSummary[] = [];
-  for (const canvasPath of manifest.canvases) {
-    const canvas = await readJsonDescriptor(readBytes, canvasPath, canvasSchema);
-    let pageCount = 0;
-    let artboardCount = 0;
-    let pendingApprovalCount = 0;
-    for (const pagePath of canvas.pagePaths) {
-      const page = await readJsonDescriptor(readBytes, pagePath, pageSchema);
-      pageCount += 1;
-      for (const artboardPath of page.artboardPaths) {
-        const artboard = await readJsonDescriptor(readBytes, artboardPath, artboardSchema);
-        artboardCount += 1;
-        if (artboard.approval?.status === 'pending_approval') pendingApprovalCount += 1;
-      }
+/** Catalog discovery stats explicit artboard inputs without opening the source or asset files. */
+export async function liveCatalogUpdatedAt(root: string, { manifest, topology }: SnapshotTopology,
+  modified: ReadonlyMap<string, number>,
+  limit: ConcurrencyLimiter,
+): Promise<string | undefined> {
+  const descriptors = ['design.manifest.json', ...topology.canvases.map(row => row.path),
+    ...topology.pages.map(row => row.path), ...topology.artboards.map(row => row.path)];
+  let latest = -Infinity;
+  for (const file of descriptors) latest = Math.max(latest, modified.get(file) ?? -Infinity);
+  const inputs = [...new Set(['design.lock.json', ...topology.artboards.flatMap(({ value }) =>
+    [value.entrypoint.path, ...(value.scenario.fixturePath ? [value.scenario.fixturePath] : [])])])];
+  await Promise.all(inputs.map(file => limit(async () => {
+    if (modified.has(file) || isForbiddenSourcePath(file) || file === 'exports' || file.startsWith('exports/') ||
+      /\.(?:log|tmp|swp)$/.test(file) || manifest.designSystemRef && isDesignSystemPath(file)) return;
+    try {
+      const filename = await resolveProjectPath(root, file);
+      if (filename !== path.join(root, file)) return;
+      const stat = await lstat(filename);
+      if (stat.isFile()) latest = Math.max(latest, stat.mtime.getTime());
+    } catch (error) {
+      // A missing or unsafe draft input cannot contribute to the catalog date.
+      if (!(error instanceof DesignError) && !isMissing(error)) throw error;
     }
-    canvases.push({
-      id: canvas.id,
-      name: canvas.name,
-      pageCount,
-      artboardCount,
-      pendingApprovalCount,
-    });
-  }
-  const pendingApprovalCount = canvases.reduce((sum, item) => sum + item.pendingApprovalCount, 0);
-  return { manifest, canvases, pendingApprovalCount };
+  })));
+  return Number.isFinite(latest) ? new Date(latest).toISOString() : undefined;
 }
 
 export async function listValidatedRecents(
-  recents: LocalRecents,
+  recents: readonly RecentItem[],
   copies: RegistryEntry[],
-  systems: DesignSystemRegistryEntry[],
+  readSystem: (systemId: string) => Promise<{ name: string } | undefined>,
   summarize: (workingCopyId: string) => Promise<ProjectCatalogSummary>,
-  limit = 12,
+  limit?: number,
+  onDeferred?: (item: RecentItem) => void,
 ): Promise<RecentItem[]> {
   const validCopies = new Set(copies.map((entry) => entry.workingCopyId));
-  const validSystems = new Map(systems.map((entry) => [entry.systemId, entry]));
-  const summaryCache = new Map<string, ProjectCatalogSummary | null>();
-  const results: RecentItem[] = [];
-  for (const item of recents.list()) {
+  const summaryCache = new Map<string, ProjectCatalogSummary | 'missing' | 'deferred'>();
+  const results = new Map<string, RecentItem>();
+  for (const item of recents) {
+    const key = recentItemKey(item);
+    if (results.has(key)) continue;
     if (item.kind === 'design_system') {
-      const system = validSystems.get(item.systemId);
+      const system = await readSystem(item.systemId).catch(() => {
+        onDeferred?.(item);
+        return undefined;
+      });
       if (!system) continue;
-      results.push({ ...item, name: system.name });
+      results.set(key, { ...item, name: system.name });
     } else {
       if (!validCopies.has(item.workingCopyId)) continue;
       let summary = summaryCache.get(item.workingCopyId);
       if (summary === undefined) {
-        try { summary = await summarize(item.workingCopyId); } catch { summary = null; }
+        try {
+          summary = await summarize(item.workingCopyId);
+        } catch (error) {
+          // A descriptor read can fail midway through a concurrent change.
+          summary = error instanceof DesignError && error.code === 'not_found' ? 'missing' : 'deferred';
+        }
         summaryCache.set(item.workingCopyId, summary);
       }
-      if (!summary) continue;
-      const canvas = summary.canvases.find((c) => c.id === item.canvasId);
+      if (summary === 'deferred') onDeferred?.(item);
+      if (typeof summary === 'string') continue;
+      const canvas = recentCanvasLocation(summary, item.canvasId, item.pageId);
       if (!canvas) continue;
-      results.push({
+      const resolved = {
         ...item,
         projectId: summary.manifest.projectId,
         projectName: summary.manifest.name,
-        canvasName: canvas.name,
-        pageCount: canvas.pageCount,
-        artboardCount: canvas.artboardCount,
+        ...canvas,
         ...(summary.manifest.designSystemRef?.systemId ? { designSystemId: summary.manifest.designSystemRef.systemId } : {}),
-      });
+      };
+      const resolvedKey = recentItemKey(resolved);
+      if (!results.has(resolvedKey)) results.set(resolvedKey, resolved);
     }
-    if (results.length >= limit) break;
+    if (results.size === limit) break;
   }
-  return results;
+  return [...results.values()];
+}
+
+export function recentCanvasLocation(summary: ProjectCatalogSummary, canvasId: string, pageId?: string) {
+  const canvas = summary.canvases.find(item => item.id === canvasId);
+  if (!canvas) return;
+  const page = pageId && summary.pagesById.get(pageId);
+  return {
+    canvasId, canvasName: canvas.name, pageCount: canvas.pageCount, artboardCount: canvas.artboardCount,
+    pageId: pageId === '*' ? pageId : page && page.canvasId === canvasId ? page.id : undefined,
+    pageName: page && page.canvasId === canvasId ? page.name : undefined,
+  };
 }
 
 export async function recordRecentVisit(
@@ -152,18 +182,15 @@ export async function recordRecentVisit(
     return recents.touch({ kind: 'design_system', systemId: system.systemId, name: system.name, openedAt });
   }
   const summary = await summarize(input.workingCopyId);
-  const canvas = summary.canvases.find((item) => item.id === input.canvasId);
+  const canvas = recentCanvasLocation(summary, input.canvasId, input.pageId);
   if (!canvas) throw new DesignError('missing_reference', 'Canvas does not exist in this project');
   return recents.touch({
     kind: 'canvas',
     workingCopyId: input.workingCopyId,
     projectId: summary.manifest.projectId,
     projectName: summary.manifest.name,
-    canvasId: canvas.id,
-    canvasName: canvas.name,
+    ...canvas,
     openedAt,
-    pageCount: canvas.pageCount,
-    artboardCount: canvas.artboardCount,
     ...(summary.manifest.designSystemRef?.systemId ? { designSystemId: summary.manifest.designSystemRef.systemId } : {}),
   });
 }

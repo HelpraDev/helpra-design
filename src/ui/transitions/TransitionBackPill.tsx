@@ -1,5 +1,6 @@
+import { Button as UiButton, FloatingPill } from "@helpra/ui/primitives";
 import { localized } from "../localizedCopy.js";
-import { Icon } from "../primitives.js";
+import { IconButton, Icon } from "../primitives.js";
 import type { TransitionHistoryEntry } from "./transitionUtils.js";
 import "./transitions.css";
 
@@ -16,14 +17,16 @@ export function TransitionBackPill({
   if (!previous) return null;
 
   return (
-    <div
+    <FloatingPill
+      surface="float"
+      elevation="lift"
       className="transition-back-pill"
       role="region"
       aria-label={localized("Навигация по переходам")}
       data-canvas-overlay
       data-testid="transition-back-pill"
     >
-      <button
+      <UiButton variant="ghost" size="sm"
         type="button"
         className="transition-back-btn"
         aria-label={localized("Назад: %1", previous.artboardName)}
@@ -39,16 +42,13 @@ export function TransitionBackPill({
             {history.length}
           </span>
         )}
-      </button>
-      <button
+      </UiButton>
+      <IconButton size="sm"
         type="button"
         className="transition-back-dismiss"
         aria-label={localized("Скрыть кнопку возврата")}
         data-tooltip={localized("Скрыть")}
-        onClick={onDismiss}
-      >
-        <Icon name="close" size={12} />
-      </button>
-    </div>
+        onClick={onDismiss} icon={<Icon name="close" size={12} />} />
+    </FloatingPill>
   );
 }

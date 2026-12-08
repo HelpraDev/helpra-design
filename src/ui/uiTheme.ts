@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from "react";
+import { motion, reducedMotionQuery } from './motion.js';
 
 export type UiTheme = "dark" | "light";
 
 const STORAGE_KEY = "helpra-design-ui-theme";
 const listeners = new Set<() => void>();
+let transitionTimer: ReturnType<typeof setTimeout> | undefined;
 
-export function readUiTheme(): UiTheme {
+export function readUiTheme(fallback: UiTheme = "dark"): UiTheme {
   if (typeof document !== "undefined") {
     const attr = document.documentElement.dataset.theme;
     if (attr === "light" || attr === "dark") return attr;
@@ -16,20 +18,24 @@ export function readUiTheme(): UiTheme {
   } catch {
     // Ignore storage access restrictions in sandboxed environments.
   }
-  return "dark";
+  return fallback;
 }
 
-export function applyStoredUiTheme(): UiTheme {
-  const theme = readUiTheme();
-  if (typeof document !== "undefined") {
-    document.documentElement.dataset.theme = theme;
-  }
+export function applyStoredUiTheme(fallback?: UiTheme): UiTheme {
+  const theme = readUiTheme(fallback);
+  if (typeof document !== 'undefined') document.documentElement.dataset.theme = theme;
   return theme;
 }
 
 export function setUiTheme(theme: UiTheme): void {
   if (typeof document !== "undefined") {
-    document.documentElement.dataset.theme = theme;
+    const root = document.documentElement;
+    if (root.dataset.theme !== theme && !matchMedia(reducedMotionQuery).matches) {
+      root.dataset.themeChanging = '';
+      clearTimeout(transitionTimer);
+      transitionTimer = setTimeout(() => delete root.dataset.themeChanging, motion.base);
+    }
+    root.dataset.theme = theme;
   }
   try {
     localStorage.setItem(STORAGE_KEY, theme);

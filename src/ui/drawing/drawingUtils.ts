@@ -1,10 +1,12 @@
 import type { Rect } from "../../contracts/common.js";
+import { DEFAULT_DRAWING_STROKE_WIDTH, DRAWING_TEXT_SIZES, drawingTextBounds } from "../../contracts/review.js";
 import type {
   DrawingArtboardLayer,
   DrawingColorToken,
   DrawingGeometry,
   DrawingPoint,
   DrawingStroke,
+  DrawingText,
 } from "../../contracts/review.js";
 import type { SceneFrame } from "../scene.js";
 
@@ -13,6 +15,20 @@ export interface DraftStroke {
   colorToken: DrawingColorToken;
   width: number;
   points: DrawingPoint[];
+}
+export type DraftDrawingItem = DraftStroke | DrawingText;
+
+export const DRAWING_WIDTHS = [2, DEFAULT_DRAWING_STROKE_WIDTH, 8, 14] as const;
+export function drawingFontSize(width: number): DrawingText["fontSize"] {
+  return DRAWING_TEXT_SIZES[DRAWING_WIDTHS.findIndex(value => value === width)] ?? 18;
+}
+
+export function drawingWidthForFontSize(fontSize: DrawingText["fontSize"]): number {
+  return DRAWING_WIDTHS[DRAWING_TEXT_SIZES.indexOf(fontSize)] ?? DEFAULT_DRAWING_STROKE_WIDTH;
+}
+
+export function eraserRadiusForWidth(width: number): number {
+  return 8 + width * 2;
 }
 
 export const DRAWING_COLORS: readonly {
@@ -58,34 +74,6 @@ export function smoothStrokePath(points: readonly DrawingPoint[]): string {
   const last = points[points.length - 1];
   if (last) d += ` L ${last.x} ${last.y}`;
   return d;
-}
-
-function pointToSegmentDist(p: DrawingPoint, a: DrawingPoint, b: DrawingPoint): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return Math.hypot(p.x - a.x, p.y - a.y);
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-}
-
-export function hitTestStroke(
-  stroke: DraftStroke,
-  point: DrawingPoint,
-  tolerance: number,
-): boolean {
-  const pts = stroke.points;
-  const first = pts[0];
-  if (!first) return false;
-  if (pts.length === 1) {
-    return Math.hypot(point.x - first.x, point.y - first.y) <= tolerance;
-  }
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    if (a && b && pointToSegmentDist(point, a, b) <= tolerance) return true;
-  }
-  return false;
 }
 
 function round1(value: number): number {
@@ -215,21 +203,24 @@ export interface BuiltDrawingPayload {
 
 /** Projects canvas-world draft strokes into strictly viewport-clipped per-artboard DrawingGeometry layers. */
 export function buildDrawingPayload(
-  strokes: readonly DraftStroke[],
+  items: readonly DraftDrawingItem[],
   frames: readonly SceneFrame[],
   preferredArtboardId?: string,
 ): BuiltDrawingPayload | null {
-  if (strokes.length === 0 || frames.length === 0) return null;
+  if (items.length === 0 || frames.length === 0) return null;
 
   const layers: DrawingArtboardLayer[] = [];
   const boundsByArtboard = new Map<string, Rect>();
   let primaryFrame: SceneFrame | null = null;
   let primaryScore = -1;
+  const textsByArtboard = projectDrawingTexts(items, frames, preferredArtboardId);
 
   for (const frame of frames) {
     const { width, height } = frame.artboard.viewport;
     const clippedStrokes: DrawingStroke[] = [];
-    for (const stroke of strokes) {
+    const texts = textsByArtboard.get(frame.artboard.id) ?? [];
+    for (const stroke of items) {
+      if ("text" in stroke) continue;
       const localPoints = stroke.points.map((pt) => ({
         x: pt.x - frame.position.x,
         y: pt.y - frame.position.y,
@@ -245,17 +236,22 @@ export function buildDrawingPayload(
         });
       }
     }
-    if (clippedStrokes.length === 0) continue;
+    if (!clippedStrokes.length && !texts.length) continue;
     const allPoints = clippedStrokes.flatMap((s) => s.points);
-    const clampedBounds = clampRectToViewport(strokeBounds(allPoints), width, height);
+    const textPoints = texts.flatMap(text => {
+      const rect = drawingTextBounds(text, frame.artboard.viewport);
+      return [text.position, { x: rect.x + rect.width, y: rect.y + rect.height }];
+    });
+    const clampedBounds = clampRectToViewport(strokeBounds([...allPoints, ...textPoints]), width, height);
     boundsByArtboard.set(frame.artboard.id, clampedBounds);
     layers.push({
       artboardId: frame.artboard.id,
       viewport: { width, height },
       strokes: clippedStrokes,
+      ...(texts.length ? { texts } : {}),
     });
     const score =
-      allPoints.length +
+      allPoints.length + textPoints.length +
       (frame.artboard.id === preferredArtboardId ? 0.5 : 0);
     if (score > primaryScore) {
       primaryScore = score;
@@ -291,4 +287,26 @@ export function buildDrawingPayload(
       layers,
     },
   };
+}
+
+function projectDrawingTexts(items: readonly DraftDrawingItem[], frames: readonly SceneFrame[], preferredArtboardId?: string) {
+  const result = new Map<string, DrawingText[]>();
+  for (const item of items) {
+    if (!("text" in item)) continue;
+    const frame = drawingTextFrame(item.position, frames, preferredArtboardId);
+    if (!frame) continue;
+    const { id } = frame.artboard;
+    const texts = result.get(id) ?? [];
+    if (texts.length >= 200) continue;
+    texts.push({ ...item, position: { x: item.position.x - frame.position.x, y: item.position.y - frame.position.y } });
+    result.set(id, texts);
+  }
+  return result;
+}
+
+export function drawingTextFrame(point: DrawingPoint, frames: readonly SceneFrame[], preferredArtboardId?: string) {
+  const containing = frames.filter(({ position, artboard: { viewport } }) =>
+    point.x >= position.x && point.y >= position.y &&
+    point.x < position.x + viewport.width && point.y < position.y + viewport.height);
+  return containing.find(({ artboard }) => artboard.id === preferredArtboardId) ?? containing.at(-1);
 }

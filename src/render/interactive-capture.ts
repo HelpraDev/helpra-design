@@ -1,5 +1,4 @@
 import type { Page } from '@playwright/test';
-import sharp from 'sharp';
 import { DesignError } from '../contracts/common.js';
 import type { CaptureComparison, CaptureInteractions, VisualDiff } from '../contracts/visual-replay.js';
 
@@ -24,6 +23,7 @@ export async function replayInteractions(page: Page, interactions: CaptureIntera
 }
 
 export async function visualDiff(current: Uint8Array, baseline: Uint8Array, options: CaptureComparison, maximumPixels: number): Promise<{ diff: VisualDiff; mask?: Uint8Array }> {
+  const { default: sharp } = await import('sharp');
   const decode = (image: Uint8Array) => sharp(image, { limitInputPixels: maximumPixels }).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const [a, b] = await Promise.all([decode(current), decode(baseline)]);
   const width = Math.min(a.info.width, b.info.width), height = Math.min(a.info.height, b.info.height);

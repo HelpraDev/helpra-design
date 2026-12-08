@@ -20,7 +20,7 @@ vi.mock('../../src/project/watch.js', () => ({ watchProject: () => ({ markWritte
 
 const located = <T>(schema: z.ZodType<T>) => z.object({ path: relativePathSchema, value: schema });
 const topologyResult = z.object({ ok: z.literal(true), data: z.object({
- contentRevision: revisionSchema, manifest: manifestSchema, coverage: coverageSchema, warnings: z.array(diagnosticSchema), total: z.number(), nextCursor: z.string().optional(),
+ contentRevision: revisionSchema, manifest: manifestSchema, coverage: coverageSchema, warnings: z.array(diagnosticSchema), total: z.number(), topologyIncomplete: z.literal(true).optional(), nextCursor: z.string().optional(),
  topology: z.object({ canvases: z.array(located(canvasSchema)), pages: z.array(located(pageSchema)), artboards: z.array(located(artboardSchema)) }),
 }) });
 
@@ -137,7 +137,7 @@ describe('descriptor-only paginated topology context', () => {
   const revisionReads = vi.spyOn(service.workspace, 'revision').mockRejectedValue(new Error('Invalid cursor must not scan live state'));
   for (const invalid of [
    cursor + '=', cursor + '!', Buffer.from('topology:{broken').toString('base64url'), 'not-a-cursor',
-   encode({ ...payload, offset: -1 }), encode({ ...payload, offset: 1.5 }), encode({ ...payload, offset: Number.MAX_SAFE_INTEGER + 1 }),
+   encode({ ...payload, live: true }), encode({ ...payload, offset: -1 }), encode({ ...payload, offset: 1.5 }), encode({ ...payload, offset: Number.MAX_SAFE_INTEGER + 1 }),
    encode({ ...payload, offset: 999999 }), encode({ ...payload, contentRevision: '../../outside' }),
    encode({ ...payload, operation: 'design_list_projects' }), encode({ ...payload, detail: 'files' }),
    encode({ ...payload, workingCopyId: 'wc-other' }), encode({ ...payload, manifest: {} }),
@@ -175,12 +175,9 @@ describe('descriptor-only paginated topology context', () => {
   } finally { await writeFile(manifestPath, original); }
  });
 
- it('accepts legacy context offsets and retains files-detail pagination', async () => {
+ it('rejects unbound topology offsets and retains files-detail pagination', async () => {
   const cursor = Buffer.from('context:1').toString('base64url');
-  const first = topologyResult.parse(await (await context({ detail: 'topology', limit: 1 })).json()).data;
-  const legacy = topologyResult.parse(await (await context({ detail: 'topology', limit: 1, cursor })).json()).data;
-  expect(legacy.contentRevision).toBe(first.contentRevision);
-  expect(legacy.topology.canvases[0]?.value.id).not.toBe(first.topology.canvases[0]?.value.id);
+  expect((await context({ detail: 'topology', limit: 1, cursor })).status).toBe(400);
   const response = await context({ detail: 'files', limit: 1, cursor });
   expect(response.status).toBe(200);
   const files = z.object({ ok: z.literal(true), data: z.object({ files: z.array(z.object({ path: relativePathSchema })), nextCursor: z.string() }) }).parse(await response.json()).data;

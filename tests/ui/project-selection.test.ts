@@ -74,6 +74,12 @@ const topology: Topology = {
 };
 
 describe('projectSelection explicit deselection', () => {
+  it('waits for the linked canvas when a partial result only contains a different canvas', () => {
+    const selection = { artboardId: '', canvasId: 'canvas-later', pageId: 'page-later' };
+    expect(projectSelection(topology, selection, undefined, false)).toBeNull();
+    expect(projectSelection(topology, selection, undefined, true)?.canvasId).toBe('canvas-main');
+  });
+
   it('keeps an explicitly deselected page cleared during refresh', () => {
     const resolved = projectSelection(
       topology,

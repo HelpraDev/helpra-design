@@ -1,4 +1,4 @@
-import { transform } from 'lightningcss';
+import { cssCompiler } from './compilers.js';
 import type { Selector, SelectorComponent } from 'lightningcss';
 import postcss, { type Rule } from 'postcss';
 import type { DefaultTreeAdapterTypes as Tree } from 'parse5';
@@ -6,7 +6,7 @@ import { tokens } from '../search/query.js';
 
 function selectorNodes(selector: string): Selector[] {
   let selectors: Selector[] = [];
-  transform({
+  cssCompiler().transform({
     filename: 'selector.css',
     code: Buffer.from(`${selector}{--helpra-impact:0}`),
     visitor: { Rule: { style(rule) { selectors = rule.value.selectors; } } },

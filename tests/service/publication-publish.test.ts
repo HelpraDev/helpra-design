@@ -134,8 +134,8 @@ describe.runIf(process.platform !== 'win32')('publisher capability over actual S
  }, 30000);
  afterAll(async () => { await read?.close(); await publish?.close(); await service?.close(); await status?.close(); if (f) await rm(f.directory, { recursive: true, force: true }); });
  test('listing and execution enforce derived capability; strict schema denies actor/path/command injection', async () => {
-  expect((await read.listTools()).tools).toHaveLength(25);
-  const tools = (await publish.listTools()).tools; expect(tools).toHaveLength(27);
+  expect((await read.listTools()).tools).toHaveLength(26);
+  const tools = (await publish.listTools()).tools; expect(tools).toHaveLength(28);
   expect(tools.find(item => item.name === 'design_get_system_catalog')?.annotations).toMatchObject({ readOnlyHint: true });
   expect(tools.find(item => item.name === 'design_get_publication_status')?.annotations).toMatchObject({ readOnlyHint: true });
   expect(tools.find(item => item.name === 'design_publish_changes')?.annotations).toBeUndefined();
@@ -156,7 +156,7 @@ describe.runIf(process.platform !== 'win32')('publisher capability over actual S
  test('URL capabilities retain scope and reject a conflicting bearer credential', async () => {
   const publisher = await connect('', `/mcp/a/${publisherToken}`, false), reader = await connect('', `/mcp/a/${f.agentToken}`, false);
   try {
-   expect((await publisher.listTools()).tools).toHaveLength(27); expect((await reader.listTools()).tools).toHaveLength(25);
+   expect((await publisher.listTools()).tools).toHaveLength(28); expect((await reader.listTools()).tools).toHaveLength(26);
    expect(await call(publisher, { ...input, operationId: 'url-capability-publish' })).toMatchObject({ ok: true, data: { job: { state: 'queued' } } });
    expect(await call(reader, input)).toMatchObject({ ok: false, error: { code: 'forbidden' } });
   }
@@ -293,8 +293,8 @@ describe.runIf(process.platform !== 'win32')('publisher capability over actual S
   await publish.close(); await read.close(); await service.close();
   const restarted = await connect('', `/mcp/a/${publisherToken}`, false), reader = await connect('', `/mcp/a/${f.agentToken}`, false);
   try {
-   expect((await restarted.listTools()).tools).toHaveLength(27);
-   expect((await reader.listTools()).tools).toHaveLength(25);
+   expect((await restarted.listTools()).tools).toHaveLength(28);
+   expect((await reader.listTools()).tools).toHaveLength(26);
    expect(await callStatus(restarted, queued.operationId)).toMatchObject({ ok: true, data: { job: { state: 'running' }, currentPublication: { state: 'unknown' } } });
    expect(await callStatus(reader, queued.operationId)).toMatchObject({ ok: false, error: { code: 'forbidden' } });
   } finally { await restarted.close(); await reader.close(); }

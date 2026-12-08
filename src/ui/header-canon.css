@@ -1,0 +1,154 @@
+:root {
+  --header-fade-depth: 18px;
+  --canvas-toolbar-surface: var(--panel);
+  --canvas-toolbar-hover: var(--card-bg);
+  --brand-layout-width: 1200px;
+  --brand-header-gutter: max(36px, (100vw - var(--brand-layout-width)) / 2);
+  --brand-header-padding: var(--space-5);
+}
+
+:root[data-theme="light"] {
+  --canvas-toolbar-surface: var(--panel-strong);
+  --canvas-toolbar-hover: var(--card-in);
+}
+
+@media (max-width: 640px) {
+  :root {
+    --brand-header-gutter: var(--space-4);
+    --brand-header-padding: var(--space-4);
+  }
+}
+
+:is(.home-topbar, .account-topbar) {
+  --header-control-surface: transparent;
+  min-height: calc(40px + 2 * var(--brand-header-padding));
+  padding: var(--brand-header-padding) var(--brand-header-gutter);
+}
+
+[data-page-header] {
+  position: relative;
+  background: var(--bg);
+  box-shadow: none;
+}
+
+[data-page-header]::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--hairline);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms cubic-bezier(.2, 0, 0, 1);
+}
+
+[data-page-header][data-header-line="always"]::after {
+  opacity: 1;
+}
+
+:is(.home-picker, .ds-shell, .account-shell, [data-scroll-shell]):has([data-header-scroll][data-content-above]) > [data-page-header]::after {
+  opacity: 1;
+}
+
+/* These containers remain opaque while the content below the header fades. */
+:is(.home-picker, .ds-workspace, .account-shell) {
+  background: var(--bg);
+}
+
+[data-header-scroll] {
+  scroll-padding-block-start: var(--header-fade-depth);
+  overscroll-behavior: contain;
+}
+
+:is([data-header-scroll][data-content-above], .canvas-view .workspace) {
+  --header-mask: linear-gradient(to bottom, transparent, var(--ink) var(--header-fade-depth), var(--ink)),
+    linear-gradient(var(--ink), var(--ink));
+  -webkit-mask-image: var(--header-mask);
+  mask-image: var(--header-mask);
+  mask-mode: alpha, alpha;
+  mask-size: 100% 100%, var(--fade-scrollbar-width, 0px) 100%;
+  mask-position: left, right;
+  mask-repeat: no-repeat;
+}
+
+.canvas-view .workspace {
+  mask-size: 100% 100%, 0 100%;
+}
+
+[data-page-header] .header-split-control {
+  background-color: var(--header-control-surface, var(--canvas-toolbar-surface));
+}
+
+[data-page-header] :is(.project-switch, .home-lang-switch) {
+  --header-control-surface: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.header-preferences {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.header-icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius-control-sm);
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+
+.header-icon-btn:hover { color: var(--ink); }
+.header-icon-btn:focus-visible { outline: 1px solid var(--focus-ring); outline-offset: 2px; }
+.header-github-link { text-decoration: none; }
+
+/* Keep menu items and dialog actions on their own surfaces. */
+[data-page-header] :is(button, .button, .header-github-link):not(:disabled, [aria-disabled="true"]):not(:where(
+  [popover] *, [role="menu"] *, .popover-panel *, .external-account-popover *, .ide-picker-popover *
+)) {
+  --button-bg: var(--header-control-surface, var(--canvas-toolbar-surface));
+  background-color: var(--button-bg);
+
+  &:hover {
+    --header-hover-overlay: var(--header-control-hover, var(--button-hover-overlay));
+    background-color: var(--button-bg);
+    background-image: linear-gradient(var(--header-hover-overlay), var(--header-hover-overlay));
+  }
+
+  &:is(:active, [aria-pressed="true"], [aria-expanded="true"]) {
+    background-image: linear-gradient(var(--button-active-overlay), var(--button-active-overlay));
+  }
+}
+
+.home-topbar .home-mcp-btn {
+  --header-control-surface: var(--card-in);
+}
+
+:is(.app-header, .canvas-loading-header) .brand-link,
+.ds-shell-header :is(.ds-shell-brand, .ds-shell-trigger) {
+  --header-control-surface: transparent;
+}
+
+.ds-shell-header .ds-shell-trigger {
+  border: 0;
+  box-shadow: none;
+}
+
+.home-topbar .home-account-trigger,
+[data-page-header] :is(.language-trigger, .header-icon-btn, .ide-status-dot-btn,
+  .header-approvals-btn:not([aria-expanded="true"], :has(> .header-approvals-count))) {
+  --header-control-surface: transparent;
+  --header-control-hover: var(--selectable-row-hover-bg);
+  border: 0;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-page-header]::after {
+    transition: none;
+  }
+}

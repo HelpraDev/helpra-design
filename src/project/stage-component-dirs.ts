@@ -1,3 +1,4 @@
+import { localComponentDirs } from '../contracts/project-component-dirs.js';
 import { lstat } from 'node:fs/promises';
 import { DesignError } from '../contracts/common.js';
 import { manifestSchema, type ApplyChangesInput, type Manifest, type RevisionRecord } from '../contracts/project.js';
@@ -9,7 +10,7 @@ import { atomicProjectWrite, isForbiddenSourcePath, isMissing, projectEntries, r
 export async function stageComponentDirs(root: string, staging: string, before: RevisionRecord, next: Manifest, changes: ApplyChangesInput['changes']) {
   if (!next.componentDirs?.length) return;
   const current = await parseFile(root, 'design.manifest.json', manifestSchema);
-  const directories = next.componentDirs.filter(directory => !current.componentDirs?.includes(directory));
+  const directories = localComponentDirs(next.componentDirs).filter(directory => !current.componentDirs?.includes(directory));
   if (!directories.length) return;
   const staged = new Set([...before.files.map(file => file.path), ...changes.map(change => change.path)]);
   let entries = 0;
@@ -31,7 +32,7 @@ export async function stageComponentDirs(root: string, staging: string, before: 
   };
   for (const directory of directories) await visit(directory);
   if (discovered.length) {
-    const dependencies = await collectLocalDependencies(root, discovered, undefined, [], undefined, undefined, next.componentDirs);
+    const dependencies = await collectLocalDependencies(root, discovered, undefined, [], undefined, undefined, localComponentDirs(next.componentDirs));
     for (const dependency of dependencies) if (!staged.has(dependency)) await visit(dependency);
   }
 }

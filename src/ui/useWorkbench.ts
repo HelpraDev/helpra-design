@@ -1,8 +1,10 @@
+import { browserUuid } from '../shared/browser-uuid.js';
 import { nodeAnchor } from "./commentState.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Anchor, Thread } from "../contracts/review.js";
 import type { ChangeScope, Rect } from "../contracts/common.js";
 import type { DomNode, PreviewMode } from "../contracts/render.js";
+import type { Artboard } from "../contracts/project.js";
 import type { DesignClient } from "./api.js";
 import type { OpenProject, Panel } from "./models.js";
 import type { useProject } from "./useProject.js";
@@ -10,18 +12,26 @@ import { useCanvasRenders } from "./useCanvasRenders.js";
 import type { PreviewContext, SelectRequest } from "./Preview.js";
 import { useInspection } from "./useInspection.js";
 import { canvasForArtboard, layoutCanvas } from "./scene.js";
-import { resolveCanvasNavigation, type CanvasNavigationIntent } from "./canvasNavigation.js";
+import type { CanvasNavigationIntent } from "./canvasNavigation.js";
+import { useCanvasNavigationFocus } from "./useCanvasNavigationFocus.js";
 import { matchRepeatNode, type RepeatOccurrence } from "./structuralRepeats.js";
 import type { LiveTree } from "./useLiveInspection.js";
 import type { SelectionTransitionMeta } from "./transitions/transitionUtils.js";
+import type { ApprovalOverrides } from "./approvals/approvalUtils.js";
+import { useCanvasSurface } from './external/canvas-surface.js';
 
 interface CommentPlacement {
-  point: NonNullable<PreviewContext["commentPoint"]>;
+  id: string;
+  record: PreviewContext["record"];
+  target: Anchor;
+  pick?: PreviewContext["commentPick"];
+  regionScreenshot?: boolean;
   scroll: PreviewContext["scroll"];
 }
 
-function commentPlacement(context: PreviewContext): CommentPlacement | undefined {
-  return context.commentPoint ? { point: context.commentPoint, scroll: context.scroll } : undefined;
+export function commentPlacement(target: Anchor, context: Pick<PreviewContext, "record" | "scroll" | "commentPoint" | "commentPick">): CommentPlacement {
+  return { id: context.commentPick?.id ?? browserUuid(), record: context.record, pick: context.commentPick, scroll: context.scroll, target: context.commentPoint
+    ? { ...target, hints: { ...target.hints, relativePoint: context.commentPoint } } : target };
 }
 
 export function useWorkbench(
@@ -30,7 +40,11 @@ export function useWorkbench(
   state: ReturnType<typeof useProject>,
   liveTree: LiveTree | null,
   onPageFocus: (artboardId: string | null, instant?: boolean) => void,
+  onNavigate: () => void,
+  fullscreenArtboard?: Artboard,
 ) {
+  const canvasNavigation = useCanvasNavigationFocus(state, onPageFocus);
+  const { visible } = useCanvasSurface();
   const [mode, setMode] = useState<PreviewMode>("inspect");
   const [panel, setPanel] = useState<Panel>("inspect");
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -55,9 +69,14 @@ export function useWorkbench(
   const [threadId, setThreadId] = useState(
     new URLSearchParams(location.search).get("threadId") ?? "",
   );
+  const visibleThreadId = useRef("");
+  const { clearClosedThreadError, selectedThreadError } = state;
+  useEffect(() => { clearClosedThreadError(threadId); }, [clearClosedThreadError, threadId]);
+  const projectError = [state.error, selectedThreadError?.threadId === threadId && selectedThreadError.message].filter(Boolean).join(" ");
   const activeThreadItem = threadId
     ? state.comments?.threads.find(({ thread }) => thread.id === threadId)
     : undefined;
+  const activeThreadIsClosed = Boolean(activeThreadItem && activeThreadItem.thread.status !== "open");
   const threadTarget = activeThreadItem
     ? activeThreadItem.anchorStatus.status === "exact"
       ? activeThreadItem.anchorStatus.anchor
@@ -77,7 +96,7 @@ export function useWorkbench(
     state.allPages
       ? ""
       : (canvasPages.find((item) => item.id === (selectedArtboard?.pageId ?? state.selectedPageId))?.id ??
-        (!state.selectedId ? canvasPages[0]?.id : undefined) ??
+        (state.topologyStatus === "ready" && !state.selectedId ? canvasPages[0]?.id : undefined) ??
         "");
   const page = canvasPages.find((item) => item.id === selectedPageId);
   const artboard =
@@ -94,13 +113,14 @@ export function useWorkbench(
     [state.topology, state.selectedCanvasId, selectedPageId, state.allPages],
   );
   const current = useCanvasRenders(
-    client, project, scene, state.selectedId, state.camera, true,
-    state.renderRevision, state.pendingArtboardId, state.pendingArtboardEdits,
+    client, project, scene, state.selectedId, state.cameraStore, visible,
+    state.renderRevision, state.sourceChanges, state.pendingArtboardId, state.pendingArtboardEdits,
+    fullscreenArtboard,
   );
   const inspected = useInspection(
     client,
     project.workingCopyId,
-    current.record,
+    placement?.record ?? current.record,
     mode === "comment" && !node?.nodeId && !node?.componentId ? null : node,
     setScope,
     // Anonymous comment targets are regions; source mapping is not needed to save them.
@@ -108,6 +128,7 @@ export function useWorkbench(
     mode === "comment" ? placement?.scroll ?? scroll : undefined,
   );
   useEffect(() => {
+    if (placement && mode === "comment") return;
     if (
       selection.current?.artboardId === state.selectedId &&
       selection.current.renderId === current.record?.renderId
@@ -123,6 +144,7 @@ export function useWorkbench(
     if (state.selectedId) setScope({ kind: "artboard", artboardId: state.selectedId });
   }, [state.selectedId, current.record?.renderId]);
   useEffect(() => {
+    if (placement && mode === "comment") return;
     // An inactive frame can become selected from a gesture that already selected its node.
     if (selection.current?.artboardId === state.selectedId &&
       selection.current.renderId === current.record?.renderId) return;
@@ -147,8 +169,9 @@ export function useWorkbench(
       const canvasId = canvasForArtboard(state.topology, threadArtboardId);
       const pageId = state.topology.artboards.find(({ value }) => value.id === threadArtboardId)?.value.pageId;
       if (canvasId && pageId) {
+        canvasNavigation.cancel();
         state.setAllPages(false);
-        state.selectArtboardSelection(threadArtboardId, canvasId, pageId);
+        state.selectArtboardSelection(threadArtboardId, canvasId, pageId, { leavingAllPages: state.allPages, followingThreadId: threadId });
       }
       if (threadNodeId)
         setSelectRequest({
@@ -160,6 +183,8 @@ export function useWorkbench(
     }
   }, [threadId, threadArtboardId, threadNodeId, threadInstanceId]);
   function selectArtboard(id: string) {
+    canvasNavigation.cancel();
+    onNavigate();
     selection.current = null;
     pendingRepeat.current = null;
     closeComment();
@@ -171,23 +196,23 @@ export function useWorkbench(
     if (nextCanvasId !== state.selectedCanvasId) state.setAllPages(false);
     state.selectArtboardSelection(id, nextCanvasId, nextPageId);
   }
-  function navigateCanvas(intent: CanvasNavigationIntent) {
-    const target = resolveCanvasNavigation(state.topology, intent);
+  function navigateCanvas(intent: CanvasNavigationIntent, approvals: ApprovalOverrides) {
+    onNavigate();
     closeComment();
-    state.setAllPages(false);
-    state.selectArtboardSelection(target.artboardId, target.canvasId, target.pageId);
-    onPageFocus(target.artboardId || null, true);
+    canvasNavigation.navigate(intent, approvals);
   }
-  function selectPage(id: string) {
+  function selectPage(id: string, approvals: ApprovalOverrides) {
     if (!id) {
+      canvasNavigation.cancel();
+      onNavigate();
       closeComment();
       state.setAllPages(true);
       return;
     }
-    navigateCanvas({ canvasId: state.selectedCanvasId, pageId: id });
+    navigateCanvas({ canvasId: state.selectedCanvasId, pageId: id }, approvals);
   }
-  function selectCanvas(id: string) {
-    if (id !== state.selectedCanvasId) navigateCanvas({ canvasId: id });
+  function selectCanvas(id: string, approvals: ApprovalOverrides) {
+    if (id !== state.selectedCanvasId) navigateCanvas({ canvasId: id }, approvals);
   }
   function selectNode(value: DomNode | null, artboardId = state.selectedId, comment?: CommentPlacement) {
     setNode(value);
@@ -220,9 +245,9 @@ export function useWorkbench(
   }
   function activatePreview(context: PreviewContext) {
     const { record } = context;
-    const mounted = current.frames.get(record.artboardId)?.record;
-    // A frame can be rendered at a newer source revision than its neighbours.
-    if (mounted?.renderId !== record.renderId || mounted.channelId !== record.channelId) return false;
+    // The presented preview can finish a gesture while its replacement is still staged.
+    if (record.workingCopyId !== project.workingCopyId || record.projectId !== project.projectId ||
+      !current.frames.get(record.artboardId)?.record) return false;
     if (record.artboardId !== state.selectedId)
       selectArtboard(record.artboardId);
     selection.current = {
@@ -242,13 +267,9 @@ export function useWorkbench(
         y: Math.min(point.y, scroll.y + viewport.height - 1),
         width: 1,
         height: 1,
-      }, context);
+      }, context, false);
     }
-    const sameDraftNode = placement && !context.commentPoint && value?.nodeId &&
-      value.nodeId === node?.nodeId && value.instanceId === node.instanceId &&
-      selection.current?.artboardId === context.record.artboardId &&
-      selection.current.renderId === context.record.renderId;
-    if (sameDraftNode) return true;
+    if (placement && mode === "comment" && !context.commentPoint) return false;
     if (!activatePreview(context)) return false;
     setSelectionMeta(
       value
@@ -259,7 +280,9 @@ export function useWorkbench(
           }
         : null,
     );
-    selectNode(value, context.record.artboardId, commentPlacement(context));
+    const { projectId, artboardId } = context.record;
+    selectNode(value, artboardId, value && context.commentPoint
+      ? commentPlacement(nodeAnchor(projectId, artboardId, value), context) : undefined);
     return true;
   }
   function chooseNode(value: DomNode) {
@@ -304,22 +327,24 @@ export function useWorkbench(
     const matched = matchRepeatNode(nodes, pending, { treeTruncated: false });
     if (matched) chooseNode(matched);
   }, [artboard?.id, treeSettled, liveTree?.complete, nodes]);
-  function chooseRegion(value: Rect, context: PreviewContext) {
+  function chooseRegion(value: Rect, context: PreviewContext, dragged = true) {
     if (!activatePreview(context)) return false;
     setScope({ kind: "artboard", artboardId: context.record.artboardId });
     const url = new URL(location.href);
     url.searchParams.delete("nodeId");
     url.searchParams.delete("instanceId");
     url.searchParams.delete("threadId");
-    history.replaceState(null, "", url);
+    if (url.href !== location.href) history.replaceState(null, "", url);
     setRegion(value);
-    setPlacement(commentPlacement(context));
+    const { projectId, artboardId } = context.record;
+    setPlacement({ ...commentPlacement({ projectId, artboardId, kind: "region", rect: value }, context),
+      regionScreenshot: dragged && (value.width > 1 || value.height > 1) });
     setNode(null);
     setThreadId("");
     setRegionMode(false);
     return true;
   }
-  function chooseThread(thread: Thread | null) {
+  function chooseThread(thread: Thread | null, { preserveCanvas = false } = {}) {
     const matchedItem = thread
       ? state.comments?.threads.find((entry) => entry.thread.id === thread.id)
       : undefined;
@@ -334,9 +359,17 @@ export function useWorkbench(
         ...(effectiveTarget.instanceId ? { instanceId: effectiveTarget.instanceId } : {}),
         serial: Date.now(),
       });
-    suppressThreadNavigation.current = false;
+    suppressThreadNavigation.current = preserveCanvas;
     if (thread && effectiveTarget) {
-      state.setSelectedId(effectiveTarget.artboardId);
+      if (preserveCanvas) {
+        setMode("comment");
+        setPanMode(false);
+        setRegionMode(false);
+        setSelectRequest(undefined);
+      } else {
+        canvasNavigation.cancel();
+        state.setSelectedId(effectiveTarget.artboardId);
+      }
       setNode(null);
       setRegion(null);
       setPlacement(undefined);
@@ -361,21 +394,19 @@ export function useWorkbench(
     if (!keepThread) url.searchParams.delete("threadId");
     history.replaceState(null, "", url);
   }, []);
-  function clearCanvasSelection() {
+  useLayoutEffect(() => {
+    if (activeThreadItem) visibleThreadId.current = threadId;
+    else if (threadId && (state.deletedCommentIds.has(threadId) || (state.commentListComplete && visibleThreadId.current === threadId))) {
+      visibleThreadId.current = "";
+      closeComment();
+    }
+  }, [threadId, activeThreadItem, state.commentListComplete, state.deletedCommentIds, closeComment]);
+  function clearCanvasSelection(dismissThread = false) {
+    canvasNavigation.cancel();
     pendingRepeat.current = null;
-    closeComment(Boolean(threadId));
+    closeComment(!dismissThread && Boolean(threadId) && !activeThreadIsClosed);
     state.clearArtboardSelection(selectedPageId);
   }
-  const changeMode = useCallback((value: PreviewMode, openPanel = inspectorOpen) => {
-    setMode(value);
-    setPanMode(false);
-    setRegionMode(false);
-    if (value === "view") setInspectorOpen(false);
-    if (value !== "view") {
-      setPanel(value === "comment" ? "comments" : "inspect");
-      setInspectorOpen(openPanel);
-    }
-  }, [inspectorOpen]);
   let target: Anchor | null = null;
   if (artboard && node)
     target = nodeAnchor(project.projectId, artboard.id, node);
@@ -386,8 +417,20 @@ export function useWorkbench(
       kind: "region",
       rect: region,
     };
-  if (target && placement)
-    target = { ...target, hints: { ...target.hints, relativePoint: placement.point } };
+  if (placement) target = placement.target;
+  const changeMode = useCallback((value: PreviewMode, openPanel = inspectorOpen) => {
+    if (value === "comment" && !placement && target && current.record) {
+      setPlacement(commentPlacement(target, { record: current.record, scroll }));
+    } else if (value !== "comment") setPlacement(undefined);
+    setMode(value);
+    setPanMode(false);
+    setRegionMode(false);
+    if (value === "view") setInspectorOpen(false);
+    if (value !== "view") {
+      setPanel(value === "comment" ? "comments" : "inspect");
+      setInspectorOpen(openPanel);
+    }
+  }, [inspectorOpen, placement, target, current.record, scroll]);
   return {
     mode,
     setMode,
@@ -401,6 +444,10 @@ export function useWorkbench(
     setPanMode,
     regionMode,
     setRegionMode,
+    draftObservation: placement?.record,
+    draftId: placement?.id,
+    regionScreenshot: placement?.regionScreenshot,
+    commentPick: placement?.pick,
     commentScroll: placement?.scroll ?? scroll,
     setScroll,
     node,
@@ -411,6 +458,9 @@ export function useWorkbench(
     scope,
     setScope,
     threadId,
+    activeThreadPresent: Boolean(activeThreadItem),
+    projectError,
+    activeThreadIsClosed,
     threadArtboardId,
     selectRequest,
     notice,

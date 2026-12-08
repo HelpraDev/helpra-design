@@ -1,0 +1,37 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test, expect } from './fixture.js';
+import { writeSharedPackageFixture } from '../fixtures/shared-package.js';
+
+test('Home connects a registered component package alongside the project folder and keeps both on reload', async ({ design, page }) => {
+  await writeSharedPackageFixture(design.root, design.stateDir);
+  await mkdir(join(design.projectRoot, 'project-components'));
+  await writeFile(join(design.projectRoot, 'project-components', 'local.fragment.html'), '<button>Local fragment</button>');
+  const file = join(design.projectRoot, 'design.manifest.json');
+  await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), componentDirs: ['project-components'] }));
+  await design.restart();
+  await page.goto(design.controlOrigin);
+  await expect(page.getByRole('heading', { name: 'Ваши проекты' })).toBeVisible();
+  const project = page.locator(`[data-working-copy-id="${design.workingCopyId}"]`);
+  const components = project.locator('[data-project-section="components"]');
+  await project.locator('.project-row-trigger').click();
+  await expect(components.getByText('project-components', { exact: true })).toBeVisible();
+  await components.getByTestId('add-component-folder-btn').click();
+  const dialog = page.getByRole('dialog', { name: 'Добавить папку компонентов' });
+  await dialog.getByRole('combobox', { name: 'Источник компонентов' }).click();
+  await page.getByRole('option', { name: /@helpra\/ui/ }).click();
+  await dialog.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(components.getByText('@helpra/ui', { exact: true })).toBeVisible();
+  await page.reload();
+  await project.locator('.project-row-trigger').click();
+  const shared = components.locator('[data-component-dir="helpra-ui"]');
+  await shared.getByText('@helpra/ui', { exact: true }).click();
+  await expect(shared.getByText('Button', { exact: true })).toBeVisible();
+  await expect(shared.getByText('AppShell', { exact: true })).toBeVisible();
+  await expect(shared.getByText('ApprovalCard', { exact: true })).toBeVisible();
+  await expect(components.getByText('project-components', { exact: true })).toBeVisible();
+  await shared.getByRole('button', { name: 'Удалить папку: @helpra/ui' }).click();
+  await expect(shared).toHaveCount(0);
+  await expect(components.getByText('project-components', { exact: true })).toBeVisible();
+});

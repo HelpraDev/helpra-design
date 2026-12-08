@@ -1,110 +1,76 @@
 import { dsThemeIdSchema } from '../contracts/design-system-themes.js';
-import { uiStateSchema } from '../contracts/ui-session.js';
+import { workflowVersionSchema } from '../contracts/workflow.js';
 import { z } from "zod";
 import { artboardEditSchema } from "./projectArtboardEdits.js";
 export { initialCamera, type Camera } from "./camera.js";
 import {
   artboardSchema,
   canvasSchema,
-  designSystemRefSchema,
   manifestSchema,
   pageSchema,
 } from "../contracts/project.js";
 import {
   coverageSchema,
   diagnosticSchema,
+  hashSchema,
   idSchema,
   rectSchema,
+  relativePathSchema,
   viewportSchema,
 } from "../contracts/common.js";
 import { componentSchema, systemSchema } from "../contracts/system.js";
 import { threadCoreSchema, anchorSchema } from "../contracts/review.js";
-import { publicationMetadataSchema } from "../contracts/publication.schemas.js";
-import {
-  listRecentsOutputSchema,
-  recentItemSchema,
-  touchRecentOutputSchema,
-  type RecentItem,
-} from "../contracts/recents.js";
 import {
   setDesignSystemTokensOutputSchema,
   type DesignSystemTokenPatch,
   type SetDesignSystemTokensOutput,
 } from "../contracts/design-system-tokens.js";
+import {
+  designSystemCatalogItemSchema,
+  designSystemsListSchema,
+  jsonSchema,
+  listRecentsOutputSchema,
+  mutationSchema,
+  projectCanvasSummarySchema,
+  projectComponentDirsResultSchema,
+  projectSchema,
+  publicationField,
+  recentItemSchema,
+  registrySchema,
+  summaryContextSchema,
+  touchRecentOutputSchema,
+  workingCopySchema,
+  type DesignSystemCatalogItem,
+  type OpenProject,
+  type ProjectCanvasSummary,
+  type RecentItem,
+  type WorkingCopy,
+} from "./homeModels.js";
 
 export {
+  designSystemCatalogItemSchema,
+  designSystemsListSchema,
+  jsonSchema,
   listRecentsOutputSchema,
+  mutationSchema,
+  projectCanvasSummarySchema,
+  projectComponentDirsResultSchema,
+  projectSchema,
   recentItemSchema,
+  registrySchema,
   setDesignSystemTokensOutputSchema,
+  summaryContextSchema,
   touchRecentOutputSchema,
+  workingCopySchema,
+  type DesignSystemCatalogItem,
   type DesignSystemTokenPatch,
+  type OpenProject,
+  type ProjectCanvasSummary,
   type RecentItem,
   type SetDesignSystemTokensOutput,
+  type WorkingCopy,
 };
 
-const publicationField = import.meta.env.HELPRA_PUBLIC_SANDBOX === "true"
-  ? z.never().optional()
-  : publicationMetadataSchema.optional();
-
-export const projectCanvasSummarySchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  pageCount: z.number().int().min(0),
-  artboardCount: z.number().int().min(0),
-  pendingApprovalCount: z.number().int().min(0),
-});
-export type ProjectCanvasSummary = z.infer<typeof projectCanvasSummarySchema>;
-
-const workingCopySchema = z.object({
-  workingCopyId: z.string(),
-  projectId: z.string(),
-  name: z.string().optional(),
-  description: z.string().optional(),
-  designSystemRef: designSystemRefSchema.optional(),
-  componentDirs: z.array(z.string()).optional(),
-  pendingApprovalCount: z.number().int().min(0).optional(),
-  canvases: z.array(projectCanvasSummarySchema).optional(),
-  lastOpenedAt: z.string(),
-  publication: publicationField,
-  uiState: uiStateSchema.optional(),
-});
-export const registrySchema = z.object({
-  projects: z.array(workingCopySchema),
-});
-export type WorkingCopy = z.infer<typeof workingCopySchema>;
-export const designSystemCatalogItemSchema = z.object({
-  systemId: z.string(),
-  name: z.string(),
-  rootPath: z.string().optional(),
-  gitRoot: z.string().optional(),
-  remote: z.string().optional(),
-  branch: z.string().optional(),
-  gitCommit: z.string().optional(),
-  lastOpenedAt: z.string(),
-  available: z.boolean(),
-  error: z.string().optional(),
-  connectedProjects: z.array(
-    z.object({
-      workingCopyId: z.string(),
-      projectId: z.string(),
-      name: z.string(),
-    }),
-  ),
-});
-export const designSystemsListSchema = z.object({
-  systems: z.array(designSystemCatalogItemSchema),
-});
-export type DesignSystemCatalogItem = z.infer<typeof designSystemCatalogItemSchema>;
-export const projectSchema = z.object({
-  projectId: z.string(),
-  workingCopyId: z.string(),
-  manifest: manifestSchema,
-  contentRevision: z.string(),
-  gitCommit: z.string().optional(),
-  diagnostics: z.array(diagnosticSchema).default([]),
-  publication: publicationField,
-});
-export type OpenProject = z.infer<typeof projectSchema>;
 const located = <T extends z.ZodType>(schema: T) =>
   z.object({ path: z.string(), value: schema });
 export const topologySchema = z.object({
@@ -118,10 +84,12 @@ export const contextSchema = z.object({
   projectId: z.string(),
   workingCopyId: z.string(),
   contentRevision: z.string(),
+  visibilityVersion: workflowVersionSchema.optional(),
   reviewSequence: z.number().int().nonnegative().optional(),
   publication: publicationField,
   manifest: manifestSchema.optional(),
   topology: topologySchema.optional(),
+  topologyIncomplete: z.literal(true).optional(),
   sketchArtboards: z.array(z.object({ artboardId: idSchema, isEmptySketch: z.literal(true) })).optional(),
   navigationSelection: z.object({ artboardId: idSchema, pageId: idSchema, canvasId: idSchema }).optional(),
   components: z.array(componentSchema).optional(),
@@ -222,15 +190,19 @@ export const renderSchema = z.object({
   artboardId: z.string(),
   contentRevision: z.string(),
   requestedRevision: z.string().optional(),
+  visibilityVersion: workflowVersionSchema.optional(),
   gitCommit: z.string().optional(),
   theme: dsThemeIdSchema,
   scenario: z.string(),
   viewport: viewportSchema,
   rendererVersion: z.string(),
   dependencyDigest: z.string(),
+  dependencyPaths: z.array(relativePathSchema).optional(),
   emptySketch: z.literal(true).optional(),
   status: z.enum(["ready", "stale", "failed"]),
   previewUrl: z.string().url().optional(),
+  previewExpiresAt: z.iso.datetime().optional(),
+  displayLeaseKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
   channelId: z.string(),
   previousRenderId: z.string().optional(),
   diagnostics: z.array(diagnosticSchema),
@@ -278,8 +250,14 @@ export const commentsSchema = z.object({
   coverage: coverageSchema,
   warnings: z.array(diagnosticSchema),
   nextCursor: z.string().optional(),
+  resolvedCount: z.number().int().nonnegative().optional(),
+  resolvedMembershipHash: hashSchema.optional(),
+  groupMembershipHash: hashSchema.optional(),
 });
-export type Comments = z.infer<typeof commentsSchema>;
+type CommentResponse = z.infer<typeof commentsSchema>;
+export type Comments = Omit<CommentResponse, "threads"> & {
+  threads: (CommentResponse["threads"][number] & { anchorPending?: boolean; anchorOptimistic?: boolean; anchorReadSeq?: number })[];
+};
 export const exportResultSchema = z.object({
   id: z.string(),
   format: z.enum(["png", "pdf", "html", "source"]),
@@ -302,20 +280,13 @@ export const exportResultSchema = z.object({
   ),
   warnings: z.array(diagnosticSchema),
 });
-export const mutationSchema = z.object({ contentRevision: z.string() });
 export const artboardMutationSchema = artboardEditSchema.partial({ previousRevision: true }).extend({
   artboardId: z.string(),
-});
-export const projectComponentDirsResultSchema = z.object({
-  contentRevision: z.string().optional(),
-  componentDirs: z.array(z.string()),
-  defaultWriteTarget: z.string().optional(),
 });
 export const annotationMutationSchema = mutationSchema.extend({
   pageId: idSchema,
   annotationId: idSchema,
 });
-export const jsonSchema = z.json();
 export type Panel = "inspect" | "comments";
 export function shortRevision(revision: string): string {
   return revision.replace(/^sha256:/, "").slice(0, 8);

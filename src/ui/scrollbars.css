@@ -1,0 +1,26 @@
+@import "../shared/scrollbar-appearance.css";
+
+/* Reserve the same inline space whether a vertical scrollbar is needed or not. */
+:is(
+  .account-candidates, .account-nav, .approval-delivery-history, .approvals-scroll,
+  .canvas-nav-menu, .canvas-nav-scroll, .canvas-thread-popup,
+  .dialog, .ds-leading-sample, .ds-nav, .export-selection,
+  .helpra-context-menu, .helpra-select__listbox, .helpra-tooltip, .ide-picker-popover,
+  .import-file-list, .inline-approval-popover, .inspector-scroll, .library-view,
+  .popover-panel, .project-shared-exports, .review-evidence pre, .source-comparison pre,
+  .system-file-dialog, .system-navigation-panel, .system-preview-viewport,
+  .system-table-region, .transition-picker-list, .workflow-feed
+) {
+  scrollbar-gutter: stable;
+}
+
+:is(.home-main, .account-main, .ds-feed, .system-reader) {
+  scrollbar-gutter: stable both-edges;
+}
+
+/* Settings uses the document scrollbar in its compact layout. */
+@media (max-width: 700px) {
+  :root:has(.account-shell) {
+    scrollbar-gutter: stable;
+  }
+}

@@ -1,22 +1,26 @@
+import { MAX_DOCUMENT_BYTES, SNAPSHOT_SKILL_PATH } from '../contracts/design-system-skill.js';
 import type { SnapshotReader } from '../contracts/project-read.types.js';
 import { z } from 'zod';
 import { DesignError, type Diagnostic } from '../contracts/common.js';
 import { artboardSchema, canvasSchema, manifestSchema, pageSchema, type Manifest, type ProjectTopology, type WorkspaceService } from '../contracts/project.js';
 import { componentSchema, systemSchema, type Component, type System } from '../contracts/system.js';
 import { verifyProjectScreens } from '../project/screen-policy.js';
+import { tryAutomaticSnapshot } from '../project/snapshot-capacity.js';
 import { buildUsageIndex } from './usage-index.js';
 import { compileDesignTokens, type SourceFiles } from './tokens.js';
+import { oversizedMetadataRules } from './rules.js';
 
-export interface DesignSnapshot { projectId: string; workingCopyId: string; contentRevision: string; files: SourceFiles; manifest: Manifest; system?: System; components: Component[]; componentPaths: Record<string, string>; topology: ProjectTopology; diagnostics: Diagnostic[] }
+export interface DesignSnapshot { projectId: string; workingCopyId: string; contentRevision: string; files: SourceFiles; manifest: Manifest; system?: System; components: Component[]; componentPaths: Record<string, string>; topology: ProjectTopology; diagnostics: Diagnostic[]; omittedRules: ReadonlySet<string> }
 
-export async function readDesignSnapshot(workspace: WorkspaceService, workingCopyId: string, revision?: string, options: { requireSaved?: boolean; verifyScreenSources?: boolean } = {}): Promise<DesignSnapshot> {
+export async function readDesignSnapshot(workspace: WorkspaceService, workingCopyId: string, revision?: string, options: { requireSaved?: boolean; verifyScreenSources?: boolean; boundedMetadata?: boolean } = {}): Promise<DesignSnapshot> {
   const registered = (await workspace.listWorkingCopies()).find((entry) => entry.workingCopyId === workingCopyId);
   if (!registered) throw new DesignError('missing_reference', 'Working copy is no longer registered');
   const current = revision ?? (await workspace.revision(workingCopyId)).contentRevision;
   if (options.requireSaved) await workspace.getSnapshot(workingCopyId, current);
+  else if (options.boundedMetadata) await tryAutomaticSnapshot(workspace, workingCopyId, current, undefined, true);
   else await workspace.ensureSnapshot(workingCopyId, current);
-  const reader = await workspace.openSnapshot(workingCopyId, current, options);
-  const snapshot = await designSnapshotFromReader(reader, workingCopyId, registered.projectId);
+  const reader = await workspace.openSnapshot(workingCopyId, current, { requireSaved: options.requireSaved, readOnly: true });
+  const snapshot = await designSnapshotFromReader(reader, workingCopyId, registered.projectId, options);
   if (options.verifyScreenSources) {
     try { await verifyProjectScreens(reader, snapshot.manifest, snapshot.topology); }
     catch (error) {
@@ -29,15 +33,14 @@ export async function readDesignSnapshot(workspace: WorkspaceService, workingCop
   return snapshot;
 }
 
-export async function designSnapshotFromReader(reader: SnapshotReader, workingCopyId: string, projectId: string): Promise<DesignSnapshot> {
+export async function designSnapshotFromReader(reader: SnapshotReader, workingCopyId: string, projectId: string,
+  { boundedMetadata = false } = {}): Promise<DesignSnapshot> {
+  const skipSkill = boundedMetadata && (reader.members.get(SNAPSHOT_SKILL_PATH)?.size ?? 0) > MAX_DOCUMENT_BYTES;
   const snapshot = reader.record;
   const contents: Record<string, string> = {};
-  for (let offset = 0; offset < snapshot.files.length; offset += 16) {
-    const batch = snapshot.files.slice(offset, offset + 16);
-    await Promise.all(batch.map(async (file) => {
-      contents[file.path] = /\.(?:json|md|html?|[cm]?[jt]sx?|css|svg|txt)$/.test(file.path) ? (await reader.readFile(file.path)).content : '';
-    }));
-  }
+  const loadText = async (file: string) => {
+    if (reader.members.has(file)) contents[file] = /\.(?:json|md|html?|[cm]?[jt]sx?|css|svg|txt)$/.test(file) ? (await reader.readFile(file)).content : '';
+  };
   const files: SourceFiles = contents;
   const diagnostics: Diagnostic[] = [];
   const parse = <T>(file: string, schema: z.ZodType<T>): T | undefined => {
@@ -50,10 +53,20 @@ export async function designSnapshotFromReader(reader: SnapshotReader, workingCo
     diagnostics.push(...result.error.issues.map(issue => ({ code: 'invalid_input', message: issue.message, severity: 'error' as const, path: file, pointer: issue.path.join('.') })));
     return undefined;
   };
+  await loadText('design.manifest.json');
   const manifest = parse('design.manifest.json', manifestSchema);
   if (!manifest) throw new DesignError('invalid_input', 'The saved project manifest is missing or invalid', { diagnostics });
   if (manifest.projectId !== projectId) throw new DesignError('source_conflict', 'Manifest projectId differs from the registered working copy');
+  await loadText(manifest.designSystem);
   const system = parse(manifest.designSystem, systemSchema);
+  const omittedRules = boundedMetadata ? oversizedMetadataRules(system, reader) : new Set<string>();
+  for (let offset = 0; offset < snapshot.files.length; offset += 16) {
+    await Promise.all(snapshot.files.slice(offset, offset + 16).map(async ({ path }) => {
+      if (Object.hasOwn(contents, path)) return;
+      if (omittedRules.has(path) || skipSkill && path === SNAPSHOT_SKILL_PATH) contents[path] = '';
+      else await loadText(path);
+    }));
+  }
   const components: Component[] = [];
   const componentPaths: Record<string, string> = {};
   const topology: ProjectTopology = { canvases: [], pages: [], artboards: [] };
@@ -82,7 +95,7 @@ export async function designSnapshotFromReader(reader: SnapshotReader, workingCo
     if (seen.has(item.id)) diagnostics.push({ code: 'duplicate_id', message: 'Descriptor ID is used more than once', severity: 'error', targetId: item.id });
     seen.add(item.id);
   }
-  return { projectId: manifest.projectId, workingCopyId, contentRevision: snapshot.contentRevision, files, manifest, system, components, componentPaths, topology, diagnostics };
+  return { projectId: manifest.projectId, workingCopyId, contentRevision: snapshot.contentRevision, files, manifest, system, components, componentPaths, topology, diagnostics, omittedRules };
 }
 
 export function requireSystem(snapshot: Pick<DesignSnapshot, 'system' | 'diagnostics'>): System {

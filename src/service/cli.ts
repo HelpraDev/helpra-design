@@ -2,21 +2,30 @@ import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureDesignWorkspace } from '../project/design-workspace.js';
-import { closeOnSignals, ensureLocalDaemon, launchLocalDaemon, openLocalUi } from './local-cli.js';
-import { runStdio } from './stdio.js';
 import { createServiceClient } from './client.js';
-import { createDemoProject } from '../project/index.js';
 import { DesignError } from '../contracts/common.js';
-import { cliOperationActor } from './operation-policy.js';
 import { failure } from './results.js';
 
 const HELP = `Helpra Design local editor
 
-  helpra-design [start] [--state-dir DIR] [--port 4310] [--preview-port 4311]
+  helpra-design [start] [--state-dir DIR] [--port 4310] [--preview-port 4311] [--no-skills]
+  helpra-design [start] --external [--public-origin HTTPS_URL [--preview-origin HTTPS_URL]] [--state-dir DIR]
+  helpra-design external print-systemd [--user USER] [--state-dir DIR] [--bin PATH] [proxy options]
+  helpra-design external print-caddyfile [proxy options]
+  helpra-design admin init [--state-dir DIR] [--bootstrap-admin-file FILE]
+  helpra-design admin recover [--state-dir DIR]
+  helpra-design admin rotate-key [--state-dir DIR]
   helpra-design --mode remote [--control-origin URL] [--preview-origin URL]
   helpra-design orca-bridge [--origin URL]
-  helpra-design mcp
-  helpra-design demo [--state-dir DIR] [--project DIR] [--port 4310]
+  helpra-design bridge [--origin HTTPS_URL [--pat-env NAME] [--device-name NAME]]
+  helpra-design bridge bind --origin HTTPS_URL --working-copy ID --root LOCAL_DIR [--thread T3_ID] [--pat-env NAME]
+  helpra-design login HTTPS_URL [--device] [--device-name NAME]
+  helpra-design login HTTPS_URL --pat-stdin|--pat-env NAME
+  helpra-design whoami|logout HTTPS_URL
+  helpra-design mcp [--origin HTTPS_URL [--pat-env NAME]]
+  helpra-design skills install [--agents agents,claude,codex,antigravity] [--uninstall | --status]
+  helpra-design setup|connect [--state-dir DIR] [--no-skills]
+  helpra-design demo [--state-dir DIR] [--project DIR] [--port 4310] [--no-skills]
   helpra-design open ROOT [--create] [--name NAME] [--design-system ID]
   helpra-design clone REPOSITORY DESTINATION [--branch NAME] [--design-subdir DIR]
   helpra-design design-systems list|register|clone|update|remove ...
@@ -29,12 +38,25 @@ const HELP = `Helpra Design local editor
 Use npx @helpra/design in place of helpra-design to run from npm.
 Start opens the local editor and prints its origins. Loopback opens without login.
 Use HELPRA_DESIGN_HOME to choose a workspace or --state-dir for a legacy registry.
+Use --update-mode=kubernetes or set HELPRA_DESIGN_UPDATE_MODE=kubernetes for an externally updated deployment.
 Local commands discover or start the daemon for the same workspace.
 Set DESIGN_CONTROL_ORIGIN and the appropriate token to select a service explicitly.
 The mcp command discovers or starts the same local service without configuration.
+Skills install uses detected agent environments unless you select them with --agents.
+Use --status to inspect the skill or --uninstall to remove managed copies.
+Use --no-skills to skip the optional skill prompt on local startup, setup, or connect.
+Use --origin with mcp or call to use personal credentials saved for that HTTPS server.
+External mode prompts once in a terminal for HTTPS and the first Admin.
+For unattended setup use --tls-mode proxy|pem|acme and --bootstrap-admin-file FILE.
+For the generators, set --public-origin and optionally --preview-origin, --proxy-control-port and --proxy-preview-port.
+Proxy uses --proxy-control-port (4310), --proxy-preview-port (4311) and --proxy-client-ip socket|x-real-ip.
+PEM uses --tls-cert-file and --tls-key-file. ACME uses --acme-email and --accept-acme-terms.
+It defaults to .helpra/design-external/state/external under the user home.
+Use --state-dir for a private directory on a local disk, outside any design workspace or Git tree.
+External preview defaults to the preview.<public-host> hostname and requires a different HTTPS host.
 Use --server with an exact HTTPS DESIGN_CONTROL_ORIGIN for an explicitly configured
 server connection; DESIGN_AGENT_TOKEN must be the separate publisher credential
-for design_publish_changes. The local stdio bridge remains loopback-only.
+for design_publish_changes.
 `;
 
 function parse(args: string[]) {
@@ -44,6 +66,11 @@ function parse(args: string[]) {
     const arg = args[i];
     if (!arg) continue;
     if (!arg.startsWith('--')) { positional.push(arg); continue; }
+    if (arg === '--no-skills') { flags.set('no-skills', true); continue; }
+    if (arg.startsWith('--update-mode=')) {
+      flags.set('update-mode', arg.slice('--update-mode='.length));
+      continue;
+    }
     const next = args[i + 1];
     if (next && !next.startsWith('--')) { flags.set(arg.slice(2), next); i++; }
     else flags.set(arg.slice(2), true);
@@ -67,6 +94,30 @@ function port(input: string | undefined): number | undefined {
 
 export async function main(args = process.argv.slice(2)): Promise<void> {
   if (args.includes('--help') || args.includes('-h') || args[0] === 'help') { process.stdout.write(HELP); return; }
+  if (args[0] === 'skills') {
+    const { runSkillsCommand } = await import('./cli/skill-command.js');
+    return runSkillsCommand(args.slice(1));
+  }
+  if (args[0] === 'external') {
+    const { printProxyConfig } = await import('./cli/proxy-config.js');
+    process.stdout.write(printProxyConfig(args.slice(1)));
+    return;
+  }
+  if (args.some(arg => arg === '--external' || arg.startsWith('--external='))) {
+    const { parseExternalStart } = await import('./external/config.js');
+    const { runExternal } = await import('./external/entry.js');
+    return runExternal(parseExternalStart(args), args);
+  }
+  if (args[0] === 'admin') {
+    const { parseExternalAdmin } = await import('./external/config.js');
+    const { runExternalAdminInit, runExternalAdminRecovery, runExternalKeyRotation } = await import('./external/entry.js');
+    const options = parseExternalAdmin(args);
+    if (options.action === 'rotate-key') return runExternalKeyRotation(options.stateDir);
+    return options.action === 'recover' ? runExternalAdminRecovery(options) : runExternalAdminInit(options);
+  }
+  if (args.some(arg => /^--(?:public-origin|tls-mode|tls-cert-file|tls-key-file|acme-email|accept-acme-terms|proxy-control-port|proxy-preview-port|proxy-client-ip|bootstrap-admin-file)(?:=|$)/.test(arg))) {
+    throw new DesignError('invalid_input', 'External setup options require --external.');
+  }
   const { flags, positional } = parse(args);
   const command = positional.shift() ?? 'start';
   const legacyDirectory = value(flags, 'state-dir');
@@ -82,6 +133,24 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
   if (mode === 'publication' && command === 'start') { await import('./server.js'); return; }
   if (mode && mode !== 'local') throw new DesignError('invalid_input', 'Unknown service mode or incompatible command');
+  if (command === 'setup' || command === 'connect') {
+    if (positional.length || [...flags.keys()].some(flag => flag !== 'state-dir' && flag !== 'no-skills')) {
+      throw new DesignError('invalid_input', 'Use helpra-design setup or helpra-design connect with --state-dir or --no-skills.');
+    }
+    const { offerAgentSkills } = await import('./cli/skill-command.js');
+    const layout = await ensureDesignWorkspace(legacyDirectory);
+    await offerAgentSkills(layout.state, { disabled: flags.has('no-skills'), explicit: true });
+    process.stdout.write('Configure your agent to launch MCP with npx -y @helpra/design mcp.\n');
+    return;
+  }
+  if (command === 'login' || command === 'logout' || command === 'whoami') {
+    const { runCredentialCommand } = await import('./external/client/cli.js');
+    return runCredentialCommand(command, positional, flags);
+  }
+  if (command === 'bridge') {
+    const { runBridgeCommand } = await import('./external/bridge/cli.js');
+    return runBridgeCommand(positional, flags);
+  }
   if (command === 'orca-bridge') {
     const { runOrcaBridge } = await import('./agent/orca-bridge.js');
     const origin = value(flags, 'origin') ?? process.env.DESIGN_CONTROL_ORIGIN;
@@ -94,17 +163,39 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     process.once('SIGTERM', () => controller.abort());
     return runOrcaBridge({ directory: layout.state, origin, token, signal: controller.signal, allowPrivateHttp });
   }
-  if (command === 'mcp') return runStdio(legacyDirectory);
+  if (command === 'mcp') {
+    const origin = value(flags, 'origin');
+    if (origin) {
+      const { runPersonalMcp } = await import('./external/client/cli.js');
+      return runPersonalMcp(origin, positional, flags);
+    }
+    if (flags.has('pat-env') || flags.has('pat-stdin')) throw new DesignError('invalid_input', 'Personal MCP credentials require --origin.');
+    const { runStdio } = await import('./stdio.js');
+    return runStdio(legacyDirectory);
+  }
   if (command === 'start' || command === 'demo') {
+    const { announceApplicationReady, readUpdateMode } = await import('./application-update.js');
+    const updateMode = readUpdateMode(value(flags, 'update-mode'));
+    const { closeOnSignals, launchLocalDaemon, openLocalUi } = await import('./local-cli.js');
+    const { startInstalledApplication } = await import('./installed-application.js');
     const layout = await ensureDesignWorkspace(legacyDirectory);
+    const controlPort = port(value(flags, 'port'));
+    const previewPort = port(value(flags, 'preview-port'));
+    if (!process.env.DESIGN_EMBED_PARENT_ORIGIN && await startInstalledApplication(layout.state, updateMode, { entry: 'cli', args })) return;
+    const { offerAgentSkills } = await import('./cli/skill-command.js');
+    await offerAgentSkills(layout.state, { disabled: flags.has('no-skills') });
     let demoRoot: string | undefined;
     if (command === 'demo') {
       demoRoot = path.resolve(value(flags, 'project') ?? path.join(layout.projects, 'demo-project'));
       await mkdir(path.dirname(demoRoot), { recursive: true });
       try { await readFile(path.join(demoRoot, 'design.manifest.json')); }
-      catch (error) { if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') await createDemoProject(demoRoot); else throw error; }
+      catch (error) {
+        if (!(error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT')) throw error;
+        const { createDemoProject } = await import('../project/index.js');
+        await createDemoProject(demoRoot);
+      }
     }
-    const { descriptor, owned } = await launchLocalDaemon(layout, port(value(flags, 'port')), port(value(flags, 'preview-port')));
+    const { descriptor, owned } = await launchLocalDaemon(layout, controlPort, previewPort, updateMode);
     if (owned) closeOnSignals(owned.close);
     try {
       if (demoRoot) {
@@ -116,7 +207,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const { controlOrigin, previewOrigin } = descriptor;
     const legacyCredentials = legacyDirectory && owned ? { token: owned.token, agentToken: owned.agentToken } : {};
     process.stdout.write(`${JSON.stringify({ event: 'ready', service: 'helpra-design', controlOrigin, previewOrigin, ...legacyCredentials })}\n`);
-    if (args.length === 0) openLocalUi(controlOrigin);
+    if (owned) announceApplicationReady();
+    if (args.every(arg => arg === '--no-skills')) openLocalUi(controlOrigin);
     return;
   }
   let operation: string, input: unknown;
@@ -169,18 +261,25 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     try { input = JSON.parse(await readFile(filename, 'utf8')) as unknown; }
     catch { throw new DesignError('invalid_input', 'The input file must contain valid JSON.'); }
   }
+  const { cliOperationActor } = await import('./operation-policy.js');
   const expectedActor = cliOperationActor(operation);
   const remote = flags.has('server');
+  const externalOrigin = value(flags, 'origin');
   const origin = process.env.DESIGN_CONTROL_ORIGIN;
   const key = expectedActor === 'human' ? 'DESIGN_HUMAN_TOKEN' : 'DESIGN_AGENT_TOKEN';
   const token = process.env[key];
   let client: ReturnType<typeof createServiceClient>;
-  if (remote || origin || token) {
+  if (externalOrigin) {
+    if (remote) throw new DesignError('invalid_input', 'Choose either --origin or --server.');
+    const { personalServiceClient } = await import('./external/client/cli.js');
+    client = await personalServiceClient(externalOrigin);
+  } else if (remote || origin || token) {
     if (!origin || !token && (remote || expectedActor !== 'human')) {
       throw new DesignError('service_unavailable', `Set DESIGN_CONTROL_ORIGIN and ${key} for the selected service.`);
     }
     client = createServiceClient({ origin, token, expectedActor, remote });
   } else {
+    const { ensureLocalDaemon } = await import('./local-cli.js');
     const daemon = await ensureLocalDaemon(await ensureDesignWorkspace(legacyDirectory));
     client = createServiceClient({
       origin: daemon.controlOrigin,

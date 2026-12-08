@@ -1,7 +1,8 @@
 import type { ResourceRef } from './render.js';
 import { dsImportSpecifierSchema, dsThemeIdSchema } from './design-system-themes.js';
-import { projectComponentDirsSchema } from './project-component-dirs.js';
+import { projectComponentDirsSchema, sharedPackageDirectorySchema, type ComponentDirectoryEntry } from './project-component-dirs.js';
 import { z } from 'zod';
+import { designSystemSkillFieldsSchema, type DesignSystemSkillFields, type SystemSkillRead } from './design-system-skill.js';
 import { idSchema, relativePathSchema, revisionSchema, viewportSchema } from './common.js';
 import { screenCompositionBriefSchema } from './project-brief-screen-pool.js';
 import {
@@ -16,7 +17,7 @@ export const MAX_REFERENCE_IMAGES = 5;
 export const projectBriefInputSchema = z.strictObject({
   workingCopyId: idSchema,
   contentRevision: revisionSchema.optional(),
-  view: z.enum(['authoring', 'legacy']).default('authoring'),
+  view: z.enum(['authoring', 'legacy', 'components']).default('authoring'),
   canvasId: idSchema.optional(), pageId: idSchema.optional(),
   maxReferenceImages: z.number().int().min(0).max(MAX_REFERENCE_IMAGES).default(MAX_REFERENCE_IMAGES),
   focus: z.string().trim().min(1).max(200).optional(),
@@ -49,12 +50,12 @@ const sample = z.strictObject({
 const referenceScreen = sample.omit({ nextSteps: true, approval: true, approvalStatus: true, compositionPath: true }).extend({
   referenceNote: z.string().max(280).optional(), previewResourceUri: z.string().optional(), codeExcerpt: z.string().max(8192),
 });
-const projectComponentDir = z.strictObject({
+const projectComponentDir = z.union([sharedPackageDirectorySchema, z.strictObject({
   dirId: idSchema, label: z.string(), kind: z.literal('project_relative'), relativePath: relativePathSchema,
   importPrefix: z.string(), virtualWritePrefix: z.string(), isDefaultWriteTarget: z.boolean(),
   componentCount: count, partial: z.boolean().optional(),
   components: z.array(z.strictObject({ name: z.string(), exports: z.array(z.string()), virtualPath: z.string(), importSpecifier: z.string() })),
-});
+})]);
 export const tokenCategories = ['surface', 'text', 'border', 'accent', 'radius', 'shadow', 'spacing', 'typography'] as const;
 const tokenValue = z.string().max(512).nullable();
 const token = z.strictObject({
@@ -77,6 +78,7 @@ export const projectBriefOutputSchema = z.strictObject({
   projectComponentDirs: z.array(projectComponentDir), defaultWriteTarget: z.string(),
  screenComposition: screenCompositionBriefSchema,
   designSystem: z.strictObject({
+    ...designSystemSkillFieldsSchema.shape,
     tokens: z.partialRecord(z.enum(tokenCategories), z.array(token).max(12)).optional(),
     components: z.array(component).max(64).optional(), usageScope: z.literal('sampled-entrypoints').optional(),
     documents: z.array(z.strictObject({ title: label, path: relativePathSchema })).max(64),
@@ -89,12 +91,24 @@ export type BriefSystem = ProjectBrief['designSystem'];
 export interface AuthoringProjectBrief {
   view: 'authoring';
   project: { projectId: string; workingCopyId: string; name: string; contentRevision: string };
-  designSystem: { id: string; name: string; themes: string[]; tokenFiles: string[];
+  designSystem: DesignSystemSkillFields & { id: string; name: string; themes: string[]; tokenFiles: string[];
     tokens?: { path: string; content: string }[]; cssByTheme?: Record<string, string>;
     documents: { path: string; content: string }[]; additionalDocs: string[] };
   components: { designSystem: { name: string; path: string; variants: string[]; props: string[] }[];
     project: { name: string; path: string; exports: string[]; props: string[] }[] };
+  componentDirs?: ComponentDirectoryEntry[];
+  projectComponentDirs?: import('../project/project-component-dirs.js').ProjectComponentDirs['projectComponentDirs'];
   referenceScreens: { artboardId: string; name: string; theme: string; canvasId: string; pageId: string;
     width: number; height: number; captureId: string; resource: ResourceRef }[];
   remainingReferenceIds: string[];
+}
+
+export interface ComponentProjectBrief {
+  view: 'components';
+  project: { projectId: string; workingCopyId: string; name: string; contentRevision: string };
+  skillRead: SystemSkillRead;
+  componentDirs: ComponentDirectoryEntry[];
+  projectComponentDirs: import('../project/project-component-dirs.js').ProjectComponentDirs['projectComponentDirs'];
+  defaultWriteTarget: string;
+  warnings?: string[];
 }

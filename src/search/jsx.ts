@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from '../project/compilers.js';
 import { parseScript } from '../project/parse-script.js';
 import { parseFragment } from 'parse5';
 import { excludedTag } from './html.js';
@@ -12,6 +13,7 @@ function decodeMarkup(text: string): string {
  return fragment.childNodes.map(n => 'value' in n ? n.value : '').join('');
 }
 function literal(node?: ts.Node) {
+ const ts = loadTypeScript();
  if (node && (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node))) return node.text;
  return undefined;
 }
@@ -27,6 +29,7 @@ function jsxText(text: string) {
 // opaque holes in the syntax tree. The parser receives no expression source.
 const htmHole = '__helpra_htm_hole__';
 function templateFragment(template: ts.TemplateLiteral, budget: SearchBudget) {
+ const ts = loadTypeScript();
  const pieces = ts.isNoSubstitutionTemplateLiteral(template) ? [template.text] : [template.head.text, ...template.templateSpans.map(s => s.literal.text)];
  if (pieces.some(piece => piece.includes(htmHole) || /[{}]/u.test(piece))) return undefined;
  const markup = pieces.join('{' + htmHole + '}');
@@ -40,6 +43,7 @@ function templateFragment(template: ts.TemplateLiteral, budget: SearchBudget) {
  return undefined;
 }
 function parseElementScript(filename: string, source: string, budget: SearchBudget) {
+ const ts = loadTypeScript();
  const file = parseScript(filename, source, budget);
  function account(node: ts.Node, depth: number) {
   budget.nodes(1, depth);
@@ -55,6 +59,7 @@ function hasSyntaxErrors(file: ts.SourceFile) {
 /** Only follow the selected local export to its direct return expression.
  * Imported components, control flow, calls, spreads and computed values are opaque. */
 export function parseReact(source: string, filename: string, exportName: string, budget: SearchBudget, observeOpening?: (node: ts.JsxOpeningElement | ts.JsxSelfClosingElement) => void): ParsedSource {
+ const ts = loadTypeScript();
  const file = parseElementScript(filename, source, budget);
  const declarations = new Map<string, ts.Node>(), exported = new Map<string, ts.Node>();
  const roots: SourceNode[] = [];

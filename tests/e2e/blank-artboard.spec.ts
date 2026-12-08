@@ -7,10 +7,11 @@ test("reselects a new artboard, persists appearance, and saves a sketch while it
     localStorage.setItem("helpra-design-ui-theme", "dark");
   });
   await page.goto(design.controlOrigin);
-  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New project", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Project name", { exact: true }).fill("Sketch fixture");
-  await dialog.getByLabel("Project folder · optional", { exact: true }).fill(design.root + "/sketch-fixture");
+  await dialog.getByLabel("Folder on this device", { exact: true }).fill(design.root + "/sketch-fixture");
   await dialog.getByRole("button", { name: "Create project" }).click();
   await expect(page.locator(".project-switch strong")).toHaveText("Sketch fixture");
 
@@ -59,15 +60,15 @@ test("reselects a new artboard, persists appearance, and saves a sketch while it
     await expect(board).toHaveClass(/\bactive\b/);
     await expect(hex).toHaveValue("#683dab");
     await clearSelection();
-    await page.getByTestId("canvas-breadcrumb").getByRole("button").click();
+    await page.locator(".canvas-breadcrumb-trigger").click();
     await page.getByTestId("canvas-nav-panel").getByRole("button", { name: "New artboard", exact: true }).click();
     await expect(board).toHaveClass(/\bactive\b/);
     await expect(width).toHaveValue("1260");
-    await page.getByTestId("canvas-breadcrumb").getByRole("button").click();
+    await page.locator(".canvas-breadcrumb-trigger").click();
 
     const composer = await drawOnArtboard(page, board);
     await composer.getByRole("textbox", { name: "Drawing comment text" }).fill("Change the chart layout");
-    await composer.getByRole("button", { name: "Add", exact: true }).click();
+    await composer.getByRole("button", { name: "Save", exact: true }).click();
     await expect(composer).toHaveCount(0);
     await expect(page.locator("[data-drawing-thread-id]")).toHaveCount(1);
     await expect(page.getByRole("region", { name: "Comment discussion" }).getByRole("paragraph").filter({ hasText: "Change the chart layout" })).toBeVisible();

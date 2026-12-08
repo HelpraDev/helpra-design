@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { DrawingObservation, DrawingArtboardLayer } from "../../contracts/review.js";
+import { type DrawingObservation, type DrawingArtboardLayer } from "../../contracts/review.js";
+import { drawTextImage } from "./drawingTextImage.js";
 import { backgroundCss, withArtboardColors } from "../artboardBackground.js";
 import { useWorkbenchLanguage } from "../workbenchI18n.js";
 import { drawingColorCss, smoothStrokePath } from "./drawingUtils.js";
@@ -27,14 +28,16 @@ export function DrawingSnapshot({ observation, layer }: { observation: DrawingOb
         context.stroke(new Path2D(smoothStrokePath(stroke.points)));
       }
     });
-    const reader = new FileReader();
     let disposed = false;
-    reader.onload = () => {
-      if (!disposed && typeof reader.result === "string") setPng(reader.result);
-    };
-    canvas.toBlob(blob => {
-      if (blob && !disposed) reader.readAsDataURL(blob);
-    }, "image/png");
+    setPng(undefined);
+    void drawTextImage(context, layer.texts ?? [], observation.viewport, observation.theme).then(
+      () => {
+        if (!disposed) setPng(canvas.toDataURL("image/png"));
+      },
+      () => {
+        if (!disposed) setPng(undefined);
+      },
+    );
     return () => { disposed = true; };
   }, [layer, observation]);
   return png ? (

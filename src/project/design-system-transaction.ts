@@ -3,10 +3,10 @@ import { lstat, mkdir, unlink } from 'node:fs/promises';
 import { DesignError } from '../contracts/common.js';
 import type { DesignSystemMutation } from '../contracts/design-system-lifecycle.js';
 import { systemSchema, type System } from '../contracts/system.js';
-import { designSystemTreeMembers, membersDigest, type DigestMember } from '../publication/digests.js';
+import { designSystemTreeMembers, membersDigest, type AdmitTreeMember, type DigestMember } from '../publication/digests.js';
 import { acquireSourceLock } from './locks.js';
 import { designSystemJournal } from './design-system-journal.js';
-import { assertRelativePath, atomicProjectWrite, hashBytes, isForbiddenSourcePath, isMissing, readProjectBytes, resolveProjectPath, validateCanonicalDirectory } from './paths.js';
+import { assertRelativePath, atomicProjectWrite, hashBytes, isForbiddenSourcePath, isMissing, readProjectBytes, readProjectFile, resolveProjectPath, validateCanonicalDirectory } from './paths.js';
 import { serializeSourceWrite } from './transactions.js';
 import type { ProjectWorkspace } from './workspace.js';
 
@@ -33,8 +33,16 @@ export function parseSystemJson(text: string): System {
   }
 }
 
+export function decodeDesignSystemText(bytes: Uint8Array, file: string): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new DesignError('invalid_input', 'Design system text must be valid UTF-8', { path: file });
+  }
+}
+
 export class DesignSystemFiles {
-  readonly changes = new Map<string, string | null>();
+  readonly changes = new Map<string, string | Buffer | null>();
   readonly members: Map<string, DigestMember>;
   readonly revision: string;
 
@@ -45,7 +53,10 @@ export class DesignSystemFiles {
 
   async text(file: string): Promise<string | undefined> {
     const relative = dsRelativePath(file);
-    if (this.changes.has(relative)) return this.changes.get(relative) ?? undefined;
+    if (this.changes.has(relative)) {
+      const content = this.changes.get(relative);
+      return Buffer.isBuffer(content) ? decodeDesignSystemText(content, relative) : content ?? undefined;
+    }
     await validateCanonicalDirectory(this.root, { requireCanonical: true });
     const member = this.members.get(relative);
     if (!member) {
@@ -56,10 +67,10 @@ export class DesignSystemFiles {
     }
     const bytes = await readProjectBytes(this.root, relative, false, member.size);
     if (hashBytes(bytes) !== member.hash) throw new DesignError('source_conflict', 'Design system file changed during reading');
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    return decodeDesignSystemText(bytes, relative);
   }
 
-  set(file: string, content: string | null): void {
+  set(file: string, content: string | Buffer | null): void {
     this.changes.set(dsRelativePath(file), content);
   }
 
@@ -69,25 +80,47 @@ export class DesignSystemFiles {
 }
 
 async function registeredRoot(workspace: ProjectWorkspace, systemId: string): Promise<string> {
-  const entry = (await workspace.listDesignSystems()).find(item => item.systemId === systemId);
-  if (!entry) throw new DesignError('missing_design_system', 'Unknown design system', { systemId });
-  return validateCanonicalDirectory(entry.rootPath, { requireCanonical: true });
+  return validateCanonicalDirectory(workspace.designSystemRoot(systemId), { requireCanonical: true });
 }
 
-async function snapshotAt(root: string, systemId: string): Promise<DesignSystemFiles> {
-  const members = await designSystemTreeMembers(root);
+type SystemInventoryLimits = {
+  descriptorBytes?: number;
+  admit?: AdmitTreeMember;
+  checkConfiguration?: (system: System, members: ReadonlyMap<string, number>) => void;
+};
+
+async function snapshotAt(root: string, systemId: string, limits?: SystemInventoryLimits): Promise<DesignSystemFiles> {
+  let preflight: { system: System; hash: string } | undefined;
+  const members = await designSystemTreeMembers(root, limits && {
+    admit: limits.admit,
+    async checkInventory(inventory) {
+      if (!limits.checkConfiguration && limits.descriptorBytes === undefined) return;
+      const size = inventory.get('system.json');
+      if (size === undefined) throw new DesignError('missing_reference', 'Design system descriptor is unavailable');
+      preflight = await readProjectFile(root, 'system.json', {
+        requireCanonicalRoot: true, expectedSize: size, maxBytes: limits.descriptorBytes,
+      }, bytes => ({ system: parseSystemJson(bytes.toString('utf8')), hash: hashBytes(bytes) }));
+      limits.checkConfiguration?.(preflight.system, inventory);
+    },
+  });
   const descriptor = members.find(member => member.path === 'system.json');
   if (!descriptor) throw new DesignError('missing_reference', 'Design system descriptor is unavailable');
-  const bytes = await readProjectBytes(root, 'system.json', false, descriptor.size);
-  if (hashBytes(bytes) !== descriptor.hash) throw new DesignError('source_conflict', 'Design system changed during reading');
-  const system = parseSystemJson(bytes.toString('utf8'));
+  let system: System;
+  if (preflight) {
+    if (preflight.hash !== descriptor.hash) throw new DesignError('source_conflict', 'Design system changed during inventory');
+    system = preflight.system;
+  } else {
+    const bytes = await readProjectBytes(root, 'system.json', false, descriptor.size);
+    if (hashBytes(bytes) !== descriptor.hash) throw new DesignError('source_conflict', 'Design system changed during reading');
+    system = parseSystemJson(bytes.toString('utf8'));
+  }
   if (system.id !== systemId) throw new DesignError('source_conflict', 'Design system ID changed');
   return new DesignSystemFiles(root, system, members);
 }
 
-export async function readDesignSystem(workspace: ProjectWorkspace, systemId: string): Promise<DesignSystemFiles> {
+export async function readDesignSystem(workspace: ProjectWorkspace, systemId: string, limits?: SystemInventoryLimits): Promise<DesignSystemFiles> {
   const root = await registeredRoot(workspace, systemId);
-  return withDesignSystemLock(workspace, root, () => snapshotAt(root, systemId));
+  return withDesignSystemLock(workspace, root, () => snapshotAt(root, systemId, limits));
 }
 
 async function commit(files: DesignSystemFiles, workspace: ProjectWorkspace): Promise<DesignSystemMutation> {
@@ -151,6 +184,7 @@ export async function withDesignSystemLock<T>(
 export async function editDesignSystem<T>(
   workspace: ProjectWorkspace, input: { systemId: string; expectedRevision: string },
   stage: (files: DesignSystemFiles) => Promise<T>,
+  settled?: (value: T) => Promise<void>,
 ): Promise<DesignSystemMutation & { value: T }> {
   const root = await registeredRoot(workspace, input.systemId);
   return withDesignSystemLock(workspace, root, async () => {
@@ -159,6 +193,8 @@ export async function editDesignSystem<T>(
       throw new DesignError('source_conflict', 'Design system files changed before editing', { currentRevision: files.revision });
     }
     const value = await stage(files);
-    return { ...await commit(files, workspace), value };
+    const result = await commit(files, workspace);
+    await settled?.(value);
+    return { ...result, value };
   });
 }

@@ -1,3 +1,4 @@
+import { Input } from "@helpra/ui/primitives";
 import { localized } from "../localizedCopy.js";
 import type { SystemSection } from "./systemBrowser.types.js";
 import { useId } from "react";
@@ -52,7 +53,7 @@ export function SystemNavigation({
             <Icon name="search" />
             <span className="system-visually-hidden">
               {localized("Поиск в дизайн-системе")}</span>
-            <input
+            <Input containerClassName="design-inline-field"
               id={searchId}
               type="search"
               value={query}

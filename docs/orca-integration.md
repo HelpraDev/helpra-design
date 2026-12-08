@@ -1,15 +1,25 @@
 # Orca integration
 
+The delivery picker can also show T3 Code when its CLI is available on the Helpra host. Orca stays the default for a matching active agent until you choose a destination. The existing local CLI, remote bridge, signed webhook, and Embed Bridge each keep their own delivery channel and protocol. [T3 Code setup](t3-code-integration.md)
+
 ## Local Orca browser
 
 1. Start the editor with `npx @helpra/design`.
 2. Open its printed control URL in Orca's built-in browser. Keep an open agent in that Orca workspace.
-3. On Home, look for the green dot next to **MCP settings**. Click it to see the selected IDE and agent. The choice belongs to the current browser tab.
-4. Leave **Send to agent** checked when saving a comment, reply, or pencil sketch. The discussion shows the delivery status. Use **Retry** after a confirmed delivery failure.
+3. On Home, look for the green dot next to **MCP settings**. Click it to see the available IDEs and choose the default IDE for the current browser tab.
+4. **Send** is the default for a new comment when an agent is ready. Choose a mode in **Delivery options**, then press Enter or click the primary button. **Add to pool** collects comments until you click the paper plane in the header. **Save** keeps the comment in the discussion.
+5. Typing a reply or attaching an image in an open discussion reveals **Save** and the delivery controls. **Save** keeps the reply in the discussion. **Add to pool** queues that reply by default, and **Send now** delivers it immediately. Enter follows the active delivery action. The header count covers queued comments and replies. Each reply shows its own delivery status, and removing it from the pool leaves it in the discussion. Use **Retry** after a confirmed delivery failure.
+6. Pencil sketches use **Send**, **Add to pool**, and **Save**.
 
-The editor matches Orca's active browser tab and workspace to the editor URL. It confirms that the current agent has a live terminal or open chat. A red dot means the editor found no matching route. MCP settings configures the separate MCP connection that lets an agent work with the project.
+Each editor tab starts in **Current** mode. The local editor in Orca adds a per-document URL marker. Helpra Design matches it to one loaded page for the same working copy using read-only Orca tab metadata. Copied links from the editor omit the marker. **Current** follows the verified agent in that page's workspace, using an active pane reported by Orca or the workspace's sole verified recipient. Choose a chat explicitly when Orca reports several live panes without a confirmed focus or its chat roster is incomplete. If Orca cannot confirm a modern embedded page temporarily, the editor waits for it to reconnect. Choose a specific terminal or chat to pin it for that tab. Choose **Current** to resume following Orca. The choice survives reloads of the verified Orca page. In a regular browser, same-origin navigation and reload preserve the choice when the tab confirms its browsing context and reclaims its Web Lock. New tabs start in **Current**, including tabs opened with a copy of another tab's session storage. Preferences expire after 30 days of inactivity, including when the service was offline. Open the editor with a working copy to use automatic delivery. At send time, the service resolves **Current** again and verifies the recipient before submitting the handoff. **Send** reports mailbox acceptance. **Queue** is available for a busy T3 Code thread. MCP settings configures the separate MCP connection.
 
-The CLI comes from `ORCA_CLI_COMMAND` when set. Otherwise the editor looks for `orca.exe` on Windows, `orca` on macOS, or `orca-ide` on Linux. Set the override to the executable path when Orca is installed outside `PATH`. Linux GNOME Orca paths are rejected.
+When Orca has a loaded editor for the working copy, the picker also offers live top-level panes in local bot homes whose chats are still active. These chats need an explicit choice unless Orca verifies them in the editor's own workspace. Tabs verified by Orca page ID each use the working copy in their own URL, even when the workspace has other editor tabs. Requests without a verified page still need an unambiguous working copy for that workspace, including suspended tabs. Use search in the header or comment delivery picker to find a bot or chat title. Before sending, the editor refreshes the selected recipient's workspace and verifies that its chat or terminal is still open. If the automatic recipient has become ambiguous, choose the intended recipient before sending.
+
+The CLI comes from `ORCA_CLI_COMMAND` when set. Otherwise the editor looks for `orca.exe` on Windows, `orca` on macOS, or `orca-ide` on Linux. On Linux it also checks the Orca AppImage shim under `XDG_CONFIG_HOME` (default `~/.config`) and `~/.local/bin/orca-ide`. Set the override to the executable path for other installations outside `PATH`. Linux GNOME Orca paths are rejected.
+
+To use the local editor from a regular Chromium window, run `helpra-design bridge` for the same local instance. Keep a matching editor tab and live agent in Orca while the bridge runs. In regular Chromium, **Current** follows Orca's focused workspace for that working copy.
+
+For an `--external` instance, sign in with `helpra-design login <URL>` and run `helpra-design bridge --origin <URL>` on the workstation with Orca. Open that control URL in the Orca worktree. [Personal bridge setup and commands](external.md#connect-orca-or-t3-code)
 
 ## Optional self-hosting
 
@@ -62,5 +72,7 @@ For an iframe, start the local editor with `DESIGN_EMBED_PARENT_ORIGIN` set to t
 | Design to host | `sendToAgent(payload)` returns delivery status and an optional message ID |
 | Design to host | `titleChanged(state)` and `selectionChanged(state)` synchronize tab chrome |
 | Design to host | `openExternal(url)`, `contextMenu(event)`, and `setFullscreen(enabled)` delegate host actions |
+
+In a batch, `commentPool.artboards` contains one entry per artboard. Each thread entry carries its anchor and link. The entry's `messageId`, `text` and `attachments` describe the root comment when it was selected for delivery. Selected replies appear in `replies` with their own message IDs, text and attachments.
 
 Validate command arguments again in privileged Electron handlers. Accept external links only for permitted schemes. Bind `sendToAgent` to open agents and deduplicate by `dispatchId`. The artboard preview is on a separate origin and does not participate in the host bridge.

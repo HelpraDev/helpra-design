@@ -1,3 +1,4 @@
+import { browserUuid } from '../../shared/browser-uuid.js';
 import type { EnqueueWorkingCopyMutation } from "../workingCopyMutations.js";
 import { localized } from "../localizedCopy.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -66,7 +67,7 @@ function optimisticApply(
   const trimmedLabel = typeof request.label === "string" ? request.label.trim() : "";
   const prev = index >= 0 ? next[index] : undefined;
   const entry: ScreenTransition = {
-    id: request.transitionId ?? prev?.id ?? `tr-opt-${crypto.randomUUID()}`,
+    id: request.transitionId ?? prev?.id ?? `tr-opt-${browserUuid()}`,
     ...(request.nodeId ? { nodeId: request.nodeId } : {}),
     ...(request.instanceId ? { instanceId: request.instanceId } : {}),
     ...(request.selector ? { selector: request.selector } : {}),
@@ -208,7 +209,7 @@ export function useScreenTransitions({
         event.key === "ArrowLeft" &&
         !event.defaultPrevented &&
         !isEditableEventTarget(event.target) &&
-        !document.querySelector("dialog[open]")
+        !document.querySelector("dialog[open], [data-modal-id]")
       ) {
         event.preventDefault();
         goBack();

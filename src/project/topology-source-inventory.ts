@@ -7,6 +7,7 @@ import type { SnapshotReader } from '../contracts/project-read.types.js';
 import { atomicProjectWrite, hashBytes, isDesignSystemPath, isMissing, readProjectBytes, resolveProjectPath } from './paths.js';
 import { scanRevision, sourcePaths } from './revisions.js';
 import { createSnapshotReader } from './snapshot-reader.js';
+import type { FileCache } from './file-cache.js';
 
 export interface DetachedTopologySources { reader: SnapshotReader; paths: string[] }
 interface TopologySourceEdit {
@@ -64,8 +65,8 @@ export async function expectedTopologyMembers(root: string, snapshot: SnapshotRe
 
 const conflict = (path?: string) => new DesignError('source_conflict', 'External source changed during the artboard edit', { path });
 
-export function scanTopologyRevision(root: string, manifest: Manifest, gitCommit?: string, designSystemRoot?: string): Promise<RevisionRecord> {
-  return scanRevision(root, manifest, gitCommit, undefined, designSystemRoot).catch(error => {
+export function scanTopologyRevision(root: string, manifest: Manifest, gitCommit?: string, designSystemRoot?: string, cache?: FileCache): Promise<RevisionRecord> {
+  return scanRevision(root, manifest, gitCommit, undefined, designSystemRoot, { cache }).catch(error => {
     if (isMissing(error) || error instanceof DesignError) {
       const details = error instanceof DesignError ? error.details : undefined;
       throw conflict(details && typeof details === 'object' && 'path' in details && typeof details.path === 'string' ? details.path : undefined);
@@ -75,8 +76,8 @@ export function scanTopologyRevision(root: string, manifest: Manifest, gitCommit
 }
 
 export async function verifyTopologyMembers(root: string, edit: TopologySourceEdit, before: RevisionRecord,
-  expected: ReadonlyMap<string, string>, designSystemRoot?: string): Promise<RevisionRecord> {
-  const after = await scanTopologyRevision(root, edit.manifest, before.gitCommit, designSystemRoot);
+  expected: ReadonlyMap<string, string>, designSystemRoot?: string, cache?: FileCache): Promise<RevisionRecord> {
+  const after = await scanTopologyRevision(root, edit.manifest, before.gitCommit, designSystemRoot, cache);
   const actual = new Map(after.files.map(file => [file.path, file.hash]));
   for (const [path, hash] of actual) if (expected.get(path) !== hash) throw conflict(path);
   for (const path of expected.keys()) if (!actual.has(path)) throw conflict(path);

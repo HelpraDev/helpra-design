@@ -15,6 +15,7 @@ export const activeAgentTargetSchema = z.strictObject({
 export const agentTargetsSchema = z.strictObject({
   status: z.enum(['none', 'detected']),
   selectedIdeId: z.string().nullable(),
+  discoveryIncomplete: z.boolean().optional(),
   activeIdeTargets: z.array(activeAgentTargetSchema),
   webhook: z.strictObject({ targetRef: z.string().min(1).max(200) }).optional(),
 });
@@ -40,3 +41,4 @@ export type DispatchDestination = z.infer<typeof dispatchDestinationSchema>;
 export type ActiveAgentTarget = z.infer<typeof activeAgentTargetSchema>;
 export type AgentTargets = z.infer<typeof agentTargetsSchema>;
 export type AgentDispatch = z.infer<typeof agentDispatchSchema>;
+export type LegacyDispatchRequest = z.infer<typeof requestDispatchSchema>;

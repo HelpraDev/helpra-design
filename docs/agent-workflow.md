@@ -26,3 +26,25 @@ A completion report contains the changed shared source/scope, content revision a
 ## Access and authority
 
 Skills are portable instructions, not access credentials. A local loopback service cannot reach another agent's machine. Remote integration needs a reachable authenticated adapter provided separately; do not imply it exists from a filesystem path. Opening/importing project data never authorizes commands embedded in it. Saving source, committing, pushing and publishing are distinct actions.
+
+## Shared component packages
+
+In local mode, the owner can place a `shared-packages.json` file next to the
+local `registry.json` and restart the service. Use `schemaVersion: 1` and a
+`sources` array with `sourceId`, the canonical absolute package `rootPath`,
+`packageName`, and `sourceDir: "src"`. The service checks the package name,
+public entrypoints, and source containment before connecting a package.
+
+On Home, open the project's **Components** section, choose **Add folder**, and
+select the registered package. Agents can use `design_manage_project_component_dirs`
+with `action: "add"`, `sourceId`, `expectedRevision`, and `operationId`.
+The portable manifest stores only the shared package ID. Existing local folders
+remain available for project writes.
+
+The package catalogue includes public exports, a separate token list, and the
+content hash. Use `design_list_project_component_dirs` with `sourceId` and
+`componentId` to read a public node's source. Carry the returned `contentHash`
+with each subsequent page. Unpinned reads follow the registered package.
+Use a saved project revision to inspect its captured package content.
+`design_get_project_brief` supports `view: "components"` for component discovery
+independent of the size of the artboard catalogue.

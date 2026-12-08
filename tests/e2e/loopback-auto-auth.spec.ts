@@ -53,6 +53,7 @@ test('token-gated service (loopbackAutoAuth: false / H01 flow) requires access k
     const project = await service.workspace.openProject({ rootPath: root });
     await page.goto(service.controlOrigin);
     await expect(page.getByLabel('Ключ доступа', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Ключ доступа', { exact: true })).toBeFocused();
 
     // Entering an invalid token is rejected
     await page.getByLabel('Ключ доступа', { exact: true }).fill('invalid-token-value');
@@ -107,7 +108,8 @@ for (const [pending, delayedRequest] of [
       const requested = reconnectingTab.waitForRequest(delayedRequest);
       await reconnectingTab.goto(service.controlOrigin);
       await requested;
-      await expect(reconnectingTab.getByText('Подключение…', { exact: true })).toBeVisible();
+      await expect(reconnectingTab.getByRole('status').filter({ hasText: 'Загрузка…' })).toHaveCount(1);
+      await expect(reconnectingTab.locator('.startup-splash')).toBeVisible();
       await signOut.click();
 
       const login = reconnectingTab.getByLabel('Ключ доступа', { exact: true });

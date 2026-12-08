@@ -57,6 +57,28 @@ it('new SDK keeps v1 tree pushes for an editor that never opts in', async () => 
  expect(await count(page,'lazy-tree-enabled')).toBe(0);
 });
 
+it('accepts Escape only from the bound preview window and origin with a valid envelope', async () => {
+ await mount(page,record);
+ await expect.poll(() => count(page,'ready')).toBe(1);
+ await page.locator('iframe').evaluate((iframe, { channelId, renderId }) => {
+  if (!(iframe instanceof HTMLIFrameElement)) throw new Error('Missing preview iframe');
+  const data = { protocol: 'helpra-design-preview', version: 1, channelId, renderId, type: 'cancel-comment', payload: {} };
+  const origin = new URL(iframe.src).origin;
+  const source = iframe.contentWindow;
+  for (const init of [
+   { origin: location.origin, source, data },
+   { origin, source: window, data },
+   { origin, source, data: { ...data, channelId: 'retired-channel' } },
+   { origin, source, data: { ...data, renderId: 'retired-render' } },
+   { origin, source, data: { ...data, payload: { unexpected: true } } },
+  ]) window.dispatchEvent(new MessageEvent('message', init));
+ }, { channelId: record.channelId, renderId: record.renderId });
+ expect(await count(page,'cancel-comment')).toBe(0);
+ await page.locator('iframe').focus();
+ await page.keyboard.press('Escape');
+ await expect.poll(() => count(page,'cancel-comment')).toBe(1);
+});
+
 it('new editor consumes legacy pushes and authored selections without waiting for negotiation', async () => {
  await page.route(record.previewUrl!, route => route.fulfill({contentType:'text/html',body:legacyDocument(record,h.controlOrigin)}));
  await mount(page,record,true);

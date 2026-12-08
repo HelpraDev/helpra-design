@@ -4,8 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDemoProject } from '../../src/project/index.js';
 import { createService } from '../../src/service/index.js';
+import { expectTransparentOpenDsControls } from '../ui/open-design-system-header.js';
+import { expectBottomRightToast } from '../ui/toast-geometry.js';
+import { expectTabFocus, fieldFocusColors, focusThemes } from '../fixtures/focus-styles.js';
 import { test, expect, type Locator } from '@playwright/test';
-import { expectHeaderShadowAboveContent } from './chrome-shadows.js';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -36,9 +38,58 @@ async function createRichHelpraDs(targetDir: string, seedProjectDir: string): Pr
   await writeFile(path.join(targetDir, 'system.json'), `${JSON.stringify(systemJson, null, 2)}\n`);
 }
 
-test('Open Design System shell (artboard-hd-ds-shell-dark): 1-to-1 header/layout, DS switcher, 12 topics scroll-spy, 12px alpha fade, Dark/Light themes, and inline token persistence across reload', async ({
+test('bundled Helpra DS opens with calm focus colors and restores saved overrides', async ({ page }) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'helpra-open-ds-focus-'));
+  const seedProject = path.join(dir, 'seed-project');
+  const systemRoot = path.join(dir, 'system-helpra');
+  await createDemoProject(seedProject);
+  await createRichHelpraDs(systemRoot, seedProject);
+  const service = await createService({ stateDir: path.join(dir, 'state'), controlPort: 0, previewPort: 0, loopbackAutoAuth: true });
+  try {
+    await service.workspace.registerDesignSystem({ rootPath: systemRoot });
+    await page.goto(service.controlOrigin);
+    await page.getByRole('tab', { name: /Дизайн-системы/ }).click();
+    await page.locator('.ds-catalog-main').filter({ hasText: 'Helpra DS' }).click();
+    const shell = page.locator('.ds-shell');
+    const colors = () => shell.evaluate(element => {
+      const css = getComputedStyle(element);
+      return [css.getPropertyValue('--focus-ring').trim().toLowerCase(), css.getPropertyValue('--field-focus-ring').trim()];
+    });
+    const setTheme = (theme: typeof focusThemes[number]) => page.locator('html').evaluate((el, id) => {
+      el.dataset.theme = id;
+    }, theme);
+    for (const [theme, control] of [['light', '#827873'], ['dark', '#9e928b']] as const) {
+      await setTheme(theme);
+      await expect.poll(colors).toEqual([control, fieldFocusColors[theme]]);
+    }
+
+    // Explicitly saving the same copper used by the older bundle is a valid override.
+    const edit = async (name: string, value: string) => {
+      const saved = page.waitForResponse('**/api/operations/design_set_design_system_tokens');
+      await page.getByRole('textbox', { name: `HEX ${name}`, exact: true }).fill(value);
+      expect((await saved).ok()).toBe(true);
+      await expect(shell).toHaveAttribute('data-save-state', 'idle');
+    };
+    await edit('focus-ring · Светлая', '#9D452F');
+    await edit('focus-ring · Тёмная', '#506070');
+    await edit('field-focus-ring · Тёмная', '#66778899');
+    await page.reload();
+    await expect(shell).toBeVisible();
+    for (const [theme, control, field] of [
+      ['light', '#9d452f', fieldFocusColors.light], ['dark', '#506070', '#66778899'],
+    ] as const) {
+      await setTheme(theme);
+      await expect.poll(colors).toEqual([control, field]);
+    }
+  } finally {
+    await service.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Open Design System shell (artboard-hd-ds-shell-dark): 1-to-1 header/layout, DS switcher, 13 topics scroll-spy, 18px alpha fade, Dark/Light themes, and inline token persistence across reload', async ({
   browser,
-}) => {
+}, info) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'helpra-open-ds-shell-'));
   const stateDir = path.join(dir, 'state');
   const seedProject = path.join(dir, 'seed-project');
@@ -142,10 +193,10 @@ test('Open Design System shell (artboard-hd-ds-shell-dark): 1-to-1 header/layout
     const headerBox = await header.boundingBox();
     expect(headerBox?.height).toBe(48);
     await expect(page.locator('#system-trigger')).toHaveText('Helpra DS');
-    await expectTransparentControl(header.locator('.ds-shell-brand'));
-    await expectTransparentControl(header.locator('#system-trigger'));
-    const feedLayer = await page.addStyleTag({ content: '.ds-feed { position: relative; z-index: 60; background: var(--bg); }' });
-    await expectHeaderShadowAboveContent(page, '.ds-shell-header', 650);
+    await page.mouse.move(0, 200);
+    await header.screenshot({ path: info.outputPath('open-ds-header-local-dark.png') });
+    await expectTransparentOpenDsControls(header);
+    await expect(header).toHaveCSS('box-shadow', 'none');
 
     // 3. Verify Screen Layout: centered feed in full 1440px viewport + left nav on canvas bg (~40px gap, ~60px down)
     const [pagesBox, navBox] = await Promise.all([
@@ -201,8 +252,9 @@ test('Open Design System shell (artboard-hd-ds-shell-dark): 1-to-1 header/layout
     await expect
       .poll(async () => page.locator('#sec-colors').evaluate((el) => getComputedStyle(el).backgroundColor))
       .toBe('rgb(237, 234, 229)');
-    await expectHeaderShadowAboveContent(page, '.ds-shell-header', 650);
-    await feedLayer.evaluate(style => { style.parentNode?.removeChild(style); });
+    await expect(header).toHaveCSS('box-shadow', 'none');
+    await expectTransparentOpenDsControls(header);
+    await header.screenshot({ path: info.outputPath('open-ds-header-local-light.png') });
     if (captureDir) {
       await page.screenshot({
         path: path.join(captureDir, 'open-ds-impl-light.png'),
@@ -216,7 +268,7 @@ test('Open Design System shell (artboard-hd-ds-shell-dark): 1-to-1 header/layout
       'rgb(29, 29, 29)',
     );
 
-    // 4. Verify 12 topics, click scroll-spy, and 12px alpha fade on scroll
+    // 4. Verify 12 topics, click scroll-spy, and 18px alpha fade on scroll
     const expectedTopics = [
       'Обзор',
       'Цвета',
@@ -230,18 +282,20 @@ test('Open Design System shell (artboard-hd-ds-shell-dark): 1-to-1 header/layout
       'Анимации',
       'Компоненты',
       'Ассеты',
+      'Скилл',
     ];
-    const topicItems = page.locator('#ds-nav .ds-nav__item');
-    await expect(topicItems).toHaveCount(12);
+    const topicItems = page.locator('#ds-nav [data-section-target]');
+    await expect(topicItems).toHaveCount(expectedTopics.length);
     expect(await topicItems.allTextContents()).toEqual(expectedTopics);
 
     const feed = page.locator('.ds-feed');
-    await expect(feed).not.toHaveAttribute('data-scrolled');
+    await expect(feed).not.toHaveAttribute('data-content-above');
+    await expect.poll(() => header.evaluate(node => getComputedStyle(node, '::after').opacity)).toBe('0');
     expect(await feed.evaluate((el) => getComputedStyle(el).maskImage)).toBe('none');
     await expect(topicItems.nth(0)).toHaveAttribute('aria-current', 'location');
     await expectTransparentControl(topicItems.nth(1));
     await expectTransparentControl(topicItems.nth(0));
-    const pill = page.locator('#ds-nav .ds-nav__pill');
+    const pill = page.locator('#ds-nav .sliding-pill');
     await expect(pill).toBeVisible();
     await expect(pill).not.toHaveCSS('box-shadow', 'none');
     await expect(pill).toHaveCSS('background-color', 'rgb(72, 55, 47)');
@@ -249,18 +303,12 @@ test('Open Design System shell (artboard-hd-ds-shell-dark): 1-to-1 header/layout
     await topicItems.filter({ hasText: 'Компоненты' }).click();
     await expect.poll(() => page.locator('#sec-components').evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(72);
     await expect(topicItems.filter({ hasText: 'Компоненты' })).toHaveAttribute('aria-current', 'location');
-    for (const [theme, ring] of [['light', 'rgb(157, 69, 47)'], ['dark', 'rgb(217, 130, 97)']]) {
+    for (const theme of focusThemes) {
       const select = page.locator(`.ds-preview-stage[data-theme="${theme}"]`).getByRole('combobox', { name: 'Роль сотрудника' });
-      await expect(select).toHaveCSS('font-weight', '450');
-      await select.focus();
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Shift+Tab');
-      await expect(select).toBeFocused();
-      await expect(select).toHaveCSS('outline-offset', '2px');
-      await expect(select).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)');
-      const shadow = () => select.evaluate(el => getComputedStyle(el).boxShadow);
-      await expect.poll(shadow).toContain(`${ring} 0px 0px 0px 2px`);
-      expect(await shadow()).not.toContain('inset');
+      const bodyWeight = await select.evaluate(element => getComputedStyle(element).getPropertyValue('--font-weight-body').trim());
+      await expect(select).toHaveCSS('font-weight', bodyWeight);
+      const ringColor = theme === 'light' ? 'rgb(157, 69, 47)' : 'rgb(217, 130, 97)';
+      await expectTabFocus(select, theme, { name: 'open-ds-preview-select', select: true, ringColor });
     }
     const componentRows = page.locator('#sec-components .ds-comp-row');
     expect(await componentRows.count()).toBeGreaterThanOrEqual(6);
@@ -281,22 +329,32 @@ test('Open Design System shell (artboard-hd-ds-shell-dark): 1-to-1 header/layout
       await page.screenshot({ path: path.join(captureDirMulti, 'open-ds-multi-components.png'), animations: 'disabled' });
     }
 
-    // Click 'Отступы' -> scrolls feed, sets data-scrolled, applies 12px alpha mask, updates scroll-spy
+    // Click 'Отступы' -> scrolls feed, sets data-content-above, applies 18px alpha mask, updates scroll-spy
     await topicItems.filter({ hasText: 'Отступы' }).click();
-    await expect(feed).toHaveAttribute('data-scrolled', '');
+    await expect(feed).toHaveAttribute('data-content-above', '');
     await expect(topicItems.filter({ hasText: 'Отступы' })).toHaveAttribute('aria-current', 'location');
     const activeMask = await feed.evaluate((el) => getComputedStyle(el).maskImage);
-    expect(activeMask).toContain('12px');
+    expect(activeMask).toMatch(/18px.*linear-gradient/);
+    expect((await page.locator('#ds-nav').boundingBox())?.y).toBe(navBox.y);
+    await expect.poll(() => header.evaluate(node => getComputedStyle(node, '::after').opacity)).toBe('1');
 
     // Click 'Ассеты' (bottom topic) -> updates scroll-spy to last topic
     await topicItems.filter({ hasText: 'Ассеты' }).click();
     await expect(topicItems.filter({ hasText: 'Ассеты' })).toHaveAttribute('aria-current', 'location');
 
-    // Scroll back to top (scrollTop === 0) -> removes data-scrolled & alpha mask
+    // Scroll back to top (scrollTop === 0) -> removes data-content-above & alpha mask
     await feed.evaluate((el) => el.scrollTo({ top: 0, behavior: 'instant' }));
-    await expect(feed).not.toHaveAttribute('data-scrolled');
+    await expect(feed).not.toHaveAttribute('data-content-above');
+    await expect.poll(() => header.evaluate(node => getComputedStyle(node, '::after').opacity)).toBe('0');
     expect(await feed.evaluate((el) => getComputedStyle(el).maskImage)).toBe('none');
     await expect(topicItems.nth(0)).toHaveAttribute('aria-current', 'location');
+
+    const familyField = shell.getByRole('textbox', { name: 'font-ui', exact: true });
+    await expect(familyField).not.toHaveCSS('box-shadow', 'none');
+    for (const theme of focusThemes) {
+      await page.locator('html').evaluate((el, id) => { el.dataset.theme = id; }, theme);
+      await expectTabFocus(familyField, theme, { name: 'open-ds-font-family' });
+    }
 
     // 5. Switch DS via header dropdown (clean text rows, no icons, copper highlight + shadow-lift on active)
     await page.locator('#system-trigger').click();
@@ -389,8 +447,55 @@ test('Open Design System shell (artboard-hd-ds-shell-dark): 1-to-1 header/layout
     await expect(page.locator('#system-trigger')).toHaveText('Helpra DS');
     await expect(page.getByLabel('space-4 (px)', { exact: true })).toHaveValue('16');
 
+    const weights = page.locator('#sec-font-weight');
+    const relaxed = page.getByRole('spinbutton', { name: 'line-height-relaxed', exact: true });
+    const leadingRow = page.locator('#sec-line-height .ds-row').filter({ has: relaxed });
+    const sample = leadingRow.locator('.ds-leading-sample');
+    const originalLeading = await relaxed.inputValue();
+    const rowGeometry = () => leadingRow.evaluate(row => {
+      const origin = row.getBoundingClientRect();
+      return [row, ...row.children].map(element => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x: x - origin.x, y: y - origin.y, width, height };
+      });
+    });
+    for (const theme of ['dark', 'light'] as const) {
+      await page.locator('html').evaluate((el, next) => { el.dataset.theme = next; }, theme);
+      const weightControls = weights.getByRole('combobox');
+      await expect(weightControls).toHaveText(['650', '700', '750', '850']);
+      for (const control of await weightControls.all()) {
+        await expectTransparentControl(control.locator('..'));
+        await expect(control.locator('..')).toHaveCSS('padding', '0px');
+      }
+      await weights.screenshot({ path: info.outputPath(`token-weights-${theme}.png`) });
+
+      await relaxed.scrollIntoViewIfNeeded();
+      const before = await rowGeometry();
+      await relaxed.click();
+      await expect(relaxed).toBeFocused();
+      await expect(relaxed).toHaveCSS('appearance', 'textfield');
+      await expect(relaxed).toHaveCSS('outline-style', 'none');
+      await expect(relaxed).toHaveCSS('box-shadow', 'none');
+      const wrapper = page.locator('.ds-value-field').filter({ has: relaxed });
+      await expect(wrapper).toHaveCSS('outline-width', '1px');
+      await expect(wrapper).toHaveCSS('outline-offset', '-1px');
+      await expect(wrapper).toHaveCSS('outline-color', fieldFocusColors[theme]);
+      expect(await rowGeometry()).toEqual(before);
+      await relaxed.fill('2.5');
+      await expect(sample).toHaveCSS('line-height', '32.5px');
+      expect(await rowGeometry()).toEqual(before);
+      await leadingRow.screenshot({ path: info.outputPath(`token-leading-${theme}.png`) });
+      await relaxed.fill(originalLeading);
+      await relaxed.blur();
+    }
+    await page.locator('html').evaluate(el => { el.dataset.theme = 'dark'; });
+
     // 6. Inline edit simple tokens + live preview + persistence across reload
     const space4Input = page.getByLabel('space-4 (px)', { exact: true });
+    await space4Input.press('ArrowUp');
+    await expect(space4Input).toHaveValue('17');
+    await space4Input.press('ArrowDown');
+    await expect(space4Input).toHaveValue('16');
     await space4Input.fill('28');
     await expect
       .poll(async () => shell.evaluate((el) => getComputedStyle(el).getPropertyValue('--space-4').trim()))
@@ -413,6 +518,17 @@ test('Open Design System shell (artboard-hd-ds-shell-dark): 1-to-1 header/layout
     const persistedTokensJson = await readFile(tokensJsonPath, 'utf8');
     expect(persistedTokensJson).toContain('"28px"');
     expect(persistedTokensJson).toContain('"#E07A5F"');
+
+    const saveFailure = 'The test token could not be saved.';
+    await page.route('**/api/operations/design_set_design_system_tokens', route => route.fulfill({
+      json: { ok: false, error: { code: 'source_conflict', message: saveFailure } },
+    }), { times: 1 });
+    await page.getByLabel('space-4 (px)', { exact: true }).fill('29');
+    const saveToast = page.getByRole('alert').filter({ hasText: saveFailure });
+    await expectBottomRightToast(page, saveToast);
+    await expect(page.getByLabel('space-4 (px)', { exact: true })).toHaveValue('28');
+    await saveToast.getByRole('button', { name: 'Закрыть', exact: true }).click();
+    await expect(saveToast).toBeHidden();
 
     // 7. Click Helpra logo -> returns to Home screen H01/H02
     await page.getByRole('button', { name: 'На главный экран' }).click();

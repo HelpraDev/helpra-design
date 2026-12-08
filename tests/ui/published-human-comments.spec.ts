@@ -152,7 +152,7 @@ test("a human creates and reopens a published element comment through the UI", a
     const composer = page.locator(".canvas-comment-composer");
     await expect(composer).toBeVisible();
     await composer.getByRole("textbox", { name: "Текст комментария" }).fill("QA: проверить выбранную кнопку");
-    await composer.getByText("Параметры комментария", { exact: true }).click();
+    await composer.getByRole("button", { name: "Новый комментарий", exact: true }).click();
     await expect(composer.locator(".comment-target")).toContainText("hero-primary-control");
     await expect(composer.getByLabel("Сохранить снимок области")).toBeChecked();
     const created = page.waitForResponse((response) => response.url().endsWith("/design_create_comment"), { timeout: 60_000 });
@@ -179,7 +179,7 @@ test("a human creates and reopens a published element comment through the UI", a
     await row.click();
     const popup = page.locator(".canvas-thread-popup");
     await expect(popup).toContainText("QA: проверить выбранную кнопку");
-    await popup.getByText("Контекст и проверка", { exact: true }).click();
+    await popup.getByRole("button", { name: "Контекст и проверка", exact: true }).click();
     await expect(popup).toContainText("Сохранённый снимок сценария");
     await page.getByRole("button", { name: "Свойства", exact: true }).click();
     await expect(panel.locator(".selection-title")).toContainText("button");
@@ -228,7 +228,7 @@ test("a human creates and reopens a published element comment through the UI", a
       const regionComposer = page.locator(".canvas-comment-composer");
       const text = regionComposer.getByRole("textbox", { name: "Текст комментария" });
       await text.fill("QA: регион во втором макете");
-      await regionComposer.getByText("Параметры комментария", { exact: true }).click();
+      await regionComposer.getByRole("button", { name: "Новый комментарий", exact: true }).click();
       await expect(regionComposer.locator(".comment-target")).toContainText("Область макета");
       await expect(regionComposer.locator(".comment-target small")).toHaveText("Цель: landing mobile");
       await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -294,7 +294,7 @@ test("a human creates and reopens a published element comment through the UI", a
       await page.mouse.click(bounds.x + 6, bounds.y + 6);
       await expect(pinnedText).toHaveValue("QA: регион после снятия выделения");
       await expect(pinnedComposer.getByRole("button", { name: "Добавить комментарий", exact: true })).toBeEnabled();
-      await pinnedComposer.getByText("Параметры комментария", { exact: true }).click();
+      await pinnedComposer.getByRole("button", { name: "Новый комментарий", exact: true }).click();
       await pinnedComposer.getByLabel("Сохранить снимок области").uncheck();
       const pinnedSaved = page.waitForResponse((reply) => reply.url().endsWith("/design_create_comment"), { timeout: 60_000 });
       await pinnedComposer.getByRole("button", { name: "Добавить комментарий", exact: true }).click();
@@ -313,8 +313,8 @@ test("a human creates and reopens a published element comment through the UI", a
       await page.locator(`.discussion-row[data-thread-id="${pinnedThread.id}"] .discussion-row-body`).click();
       const regionThread = page.locator(".canvas-thread-popup");
       await regionThread.getByRole("textbox", { name: "Ответ в обсуждении" }).fill("Черновик ответа");
-      await expect(regionThread.getByRole("button", { name: "Отправить ответ", exact: true })).toBeEnabled();
-      const threadControls = [regionThread.getByRole("textbox", { name: "Ответ в обсуждении" }), regionThread.getByRole("button", { name: "Отправить ответ", exact: true }), regionThread.getByRole("button", { name: "Закрыть комментарий", exact: true })];
+      await expect(regionThread.getByRole("button", { name: "Сохранить", exact: true })).toBeEnabled();
+      const threadControls = [regionThread.getByRole("textbox", { name: "Ответ в обсуждении" }), regionThread.getByRole("button", { name: "Сохранить", exact: true }), regionThread.getByRole("button", { name: "Закрыть комментарий", exact: true })];
       await expectClearance(regionThread, panel, threadControls, info, "thread-desktop");
       await page.setViewportSize({ width: 2048, height: 1162 });
       await expectClearance(regionThread, panel, threadControls, info, "thread-wide");

@@ -1,7 +1,8 @@
+import { Button as UiButton } from "@helpra/ui/primitives";
 import { publicSandbox } from "./publicSandbox.js";
-import { SandboxGitHub, SandboxPreferences } from "./SandboxHeaderControls.js";
+import { HeaderGitHubLink, HeaderPreferences } from "./HeaderControls.js";
 import { localized } from "./localizedCopy.js";
-import { useEffect, useId, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useRef, useState, type MouseEventHandler } from "react";
 import type { Artboard } from "../contracts/project.js";
 import { Brand } from "./Brand.js";
 import { Button, Icon } from "./primitives.js";
@@ -12,6 +13,17 @@ import { ApprovalStatusGlyph } from "./approvals/ApprovalStatusGlyph.js";
 import { ExportMenu } from "./ExportMenu.js";
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
 import { InlineNameInput } from "./InlineNameInput.js";
+import { navigateExternal } from "./external/navigation.js";
+import { IdeStatusControl } from "./IdeStatusControl.js";
+import { createDisabledLazy, createRetryableLazy, LazyErrorBoundary } from "./lazyViews.js";
+import { hasProjectPermission } from "./external/useProjectAccess.js";
+import { CommentPoolSegment } from "./CommentPoolControls.js";
+import type { CommentPool } from "./useCommentPool.js";
+import { GitInitialPublish } from "./GitInitialPublish.js";
+
+const LazyProjectGitStatus = publicSandbox
+  ? createDisabledLazy<typeof import("./external/GitSyncStatus.js").ProjectGitStatus>()
+  : createRetryableLazy(() => import("./external/GitSyncStatus.js").then((m) => ({ default: m.ProjectGitStatus })));
 
 interface Props {
   client: DesignClient;
@@ -24,13 +36,17 @@ interface Props {
   onBackgroundClick: () => void;
   onCanvasSelect: (id: string) => void;
   onComments: () => void;
+  onCommentsContextMenu: MouseEventHandler<HTMLDivElement>;
   onCommentPlace: () => void;
   commentMode: boolean;
   commentsOpen: boolean;
+  commentPool?: CommentPool;
+  onShowCommentPool: () => void;
   approvalsOpen?: boolean;
   pendingApprovalsCount?: number;
   onApprovals?: () => void;
   onProjects: () => void;
+  onOpenSystem: (systemId: string) => void;
   onRename: (name: string, expectedRevision: string) => Promise<void>;
 }
 export function ProjectHeader(props: Props) {
@@ -47,7 +63,8 @@ export function ProjectHeader(props: Props) {
       artboardIds: props.artboard ? [props.artboard.id] : [], isReference: Boolean(props.artboard?.reference?.enabled),
     });
   }, [bridge, selectedCanvasId, props.selectedPageId, props.artboard]);
-  const canComment = props.client.can("design_create_comment");
+  const canComment = props.client.can("design_create_comment") && hasProjectPermission(props.client, "comments.write");
+  const access = props.client.projectAccess;
   const pendingApprovals = props.pendingApprovalsCount ?? 0;
   const commentReasonId = useId();
   const menu = usePopover();
@@ -70,23 +87,25 @@ export function ProjectHeader(props: Props) {
   return (
     <header
       className="app-header"
+      data-page-header=""
+      data-header-line="always"
       onClick={(event) => {
         if (event.target === event.currentTarget) props.onBackgroundClick();
       }}
     >
-      <button
-        className="brand-home"
+      <UiButton variant="ghost" size="sm"
+        className="brand-home brand-link"
         aria-label={homeLabel}
         data-tooltip={publicSandbox ? homeLabel : undefined}
         onClick={props.onProjects}
       >
         <Brand compact />
-      </button>
+      </UiButton>
       <div className="project-switch header-split-control">
         {edit && canRename ? (
           <InlineNameInput name={edit.name} label={t("projectNameLabel")} maxLength={120} onFinish={finishRename} />
         ) : canRename ? (
-          <button
+          <UiButton variant="ghost" size="sm"
             type="button"
             className="project-name-button"
             data-tooltip={t("renameProject")}
@@ -102,7 +121,7 @@ export function ProjectHeader(props: Props) {
             }}
           >
             <strong>{project.manifest.name}</strong>
-          </button>
+          </UiButton>
         ) : (
           <span className="project-name-label">
             <strong>{project.manifest.name}</strong>
@@ -138,13 +157,35 @@ export function ProjectHeader(props: Props) {
             </Button>
           ))}
           {canvases.length > 0 && <hr />}
+          {project.manifest.designSystemRef && props.client.can("design_browse_design_system") && (
+            <Button variant="ghost" icon="component" onClick={act(() => {
+              const systemId = project.manifest.designSystemRef?.systemId;
+              if (systemId) props.onOpenSystem(systemId);
+            })}>{t("designSystem")}</Button>
+          )}
           <Button variant="ghost" icon="arrowLeft" onClick={act(props.onProjects)}>
             {homeLabel}
           </Button>
+          {props.client.identity?.mode === "external" && (
+            <Button variant="ghost" onClick={act(() => navigateExternal("/settings/profile"))}>
+              {localized("Настройки аккаунта")}
+            </Button>
+          )}
         </div>
       </div>
       <span className="spacer" />
       <div className="header-actions">
+        {!publicSandbox && !playMode && props.client.identity?.mode === "local" &&
+          <GitInitialPublish key={project.workingCopyId} client={props.client} kind="project" id={project.workingCopyId} />}
+        {!publicSandbox && !playMode && props.client.identity?.mode === "external" && access?.permissions.includes("canvas.edit") && (
+          <LazyErrorBoundary onRetry={LazyProjectGitStatus.reset} fallback={() => null}>
+            <Suspense fallback={null}>
+              <LazyProjectGitStatus.Component client={props.client} projectKey={access.projectKey} admin={access.role === "Admin"} refresh={project.contentRevision} />
+            </Suspense>
+          </LazyErrorBoundary>
+        )}
+        {!publicSandbox && !playMode && canComment && (props.client.identity?.mode === "local" || props.client.identity?.mode === "external") &&
+          <IdeStatusControl client={props.client} workingCopyId={project.workingCopyId} />}
         {props.onApprovals && !playMode && (
           <Button
             variant="ghost"
@@ -158,18 +199,15 @@ export function ProjectHeader(props: Props) {
           >
             {pendingApprovals > 0 ? <ApprovalStatusGlyph status="pending_approval" size={15} /> : <Icon name="check" size={15} />}
             <span>{t("forApproval")}</span>
-            {pendingApprovals > 0 && (
-              <span
-                className="header-approvals-count"
-                data-testid="header-approvals-count"
-              >
-                {pendingApprovals}
-              </span>
-            )}
+            {pendingApprovals > 0 && <span className="header-approvals-count" data-testid="header-approvals-count" aria-hidden="true">{pendingApprovals}</span>}
           </Button>
         )}
-        {!playMode && (
-          <div className="header-comment-control header-split-control">
+        {!playMode && (props.client.identity?.mode !== "external" || props.client.can("design_list_comments")) && (
+          <div
+            className="header-comment-control header-split-control"
+            data-local-context-menu=""
+            onContextMenu={props.onCommentsContextMenu}
+          >
             <Button
               variant="ghost"
               icon="comment"
@@ -178,6 +216,7 @@ export function ProjectHeader(props: Props) {
               aria-disabled={!canComment || undefined}
               aria-describedby={canComment ? undefined : commentReasonId}
               aria-pressed={props.commentMode}
+              data-comment-tool=""
               className={props.commentMode ? "tool-active" : ""}
               onClick={canComment ? props.onCommentPlace : undefined}
             />
@@ -185,6 +224,7 @@ export function ProjectHeader(props: Props) {
               <span id={commentReasonId} className="comment-sr-only">
                 {localized("Создание комментариев недоступно с текущими правами.")}</span>
             )}
+            {props.commentPool && <CommentPoolSegment pool={props.commentPool} onShow={props.onShowCommentPool} />}
             <Button
               variant="ghost"
               className="comment-list-toggle header-split-arrow"
@@ -193,13 +233,13 @@ export function ProjectHeader(props: Props) {
               data-tooltip={t("allComments")}
               onClick={props.onComments}
             >
-              <span className="chooser-chevron">
+              <span className="disclosure-chevron">
                 <Icon name="arrow" size={10} />
               </span>
             </Button>
           </div>
         )}
-        {publicSandbox ? <><SandboxPreferences /><SandboxGitHub /></> : !playMode && (
+        {publicSandbox ? <><HeaderPreferences /><HeaderGitHubLink /></> : !playMode && (
           <ExportMenu
             client={props.client}
             project={project}

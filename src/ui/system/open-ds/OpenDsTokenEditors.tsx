@@ -1,9 +1,11 @@
+import { IconButton } from "../../primitives.js";
+import { Input, Button as UiButton } from "@helpra/ui/primitives";
 import { useEffect, useState } from "react";
 import { CustomSelect } from "../../CustomSelect.js";
 import type { OpenDsEdit } from "./useOpenDsPersistence.js";
 import { useWorkbenchLanguage } from "../../workbenchI18n.js";
-import type { FontFamilyTokenName } from "./openDsCatalogData.js";
-import { OpenDsIcon } from "./OpenDsIcons.js";
+import { normalizeCssColorToHex, type FontFamilyTokenName } from "./openDsCatalogData.js";
+import { Icon } from "../../icons.js";
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/;
 
@@ -17,17 +19,9 @@ export function CopyTokenButton({
   onCopy: (value: string) => void;
 }) {
   return (
-    <button
-      type="button"
-      className="helpra-icon-button helpra-icon-button--sm helpra-icon-button--ghost"
-      aria-label={ariaLabel}
-      data-tooltip={ariaLabel}
-      onClick={() => onCopy(copyValue)}
-    >
-      <span className="helpra-icon-button__icon">
-        <OpenDsIcon symbol="ds-icon-copy" size={14} className="ds-copy-icon" />
-      </span>
-    </button>
+    <IconButton size="sm" aria-label={ariaLabel} data-tooltip={ariaLabel}
+      icon={<Icon name="copy" size={14} className="ds-icon ds-copy-icon" />}
+      onClick={() => onCopy(copyValue)} />
   );
 }
 
@@ -47,13 +41,14 @@ export function ColorChipEditor({
   onPatch: (patch: OpenDsEdit) => void;
 }) {
   const { t } = useWorkbenchLanguage();
-  const [draft, setDraft] = useState(value);
+  const hex = normalizeCssColorToHex(value) ?? value;
+  const [draft, setDraft] = useState(hex);
   useEffect(() => {
-    setDraft(value);
-  }, [value]);
+    setDraft(hex);
+  }, [hex]);
 
   const labelSuffix = `${tokenName} · ${themeLabel}`;
-  const pickerHex = /^#[0-9a-fA-F]{6}/.test(value) ? value.slice(0, 7).toLowerCase() : `#${"0".repeat(6)}`;
+  const pickerHex = /^#[0-9a-fA-F]{6}/.test(hex) ? hex.slice(0, 7).toLowerCase() : "#000000";
 
   return (
     <div className="ds-color-chip">
@@ -66,13 +61,14 @@ export function ColorChipEditor({
           value={pickerHex}
           disabled={readOnly}
           onChange={(event) => {
-            const next = `${event.target.value.toUpperCase()}${value.slice(7)}`;
+            const next = `${event.target.value.toUpperCase()}${hex.slice(7)}`;
             setDraft(next);
             onPatch({ kind: "color", name: tokenName, theme, value: next });
           }}
         />
       </span>
-      <input
+      <Input
+        containerClassName="design-inline-field"
         type="text"
         className="ds-editor ds-hex-input"
         aria-label={`HEX ${labelSuffix}`}
@@ -89,7 +85,7 @@ export function ColorChipEditor({
         }}
         onBlur={() => {
           if (!HEX_COLOR_RE.test(draft)) {
-            setDraft(value);
+            setDraft(hex);
           } else {
             setDraft(draft.toUpperCase());
           }
@@ -132,7 +128,8 @@ export function NumberTokenField({
 
   return (
     <label className="ds-value-field">
-      <input
+      <Input
+        containerClassName="design-inline-field"
         type="number"
         className="ds-editor"
         aria-label={unit ? `${tokenName} (${unit})` : tokenName}
@@ -170,7 +167,7 @@ export function WeightSelectField({
   const options = [...new Set([400, 500, 600, 650, 700, 750, 850, value])].sort((a, b) => a - b);
   return (
     <CustomSelect
-      className="compact ds-weight-select"
+      className="compact"
       aria-label={tokenName}
       disabled={readOnly}
       value={String(value)}
@@ -211,7 +208,8 @@ export function FontFamilyField({
   }, [value]);
 
   return (
-    <input
+    <Input
+      containerClassName="design-inline-field"
       type="text"
       className="ds-editor ds-family-editor"
       aria-label={tokenName}
@@ -229,18 +227,18 @@ export function FontFamilyField({
   );
 }
 
-export function MotionSamplePreview({ durationMs }: { durationMs: number }) {
+export function MotionSamplePreview({ durationMs, timing, label }: { durationMs: number; timing: string; label: string }) {
   const [shifted, setShifted] = useState(false);
+  const easing = CSS.supports('transition-timing-function', timing.trim()) ? timing.trim() : 'cubic-bezier(0.2, 0, 0, 1)';
   return (
-    <span
+    <UiButton variant="ghost" size="sm" type="button" aria-label={label}
       className="ds-motion-sample"
-      onPointerEnter={() => setShifted((prev) => !prev)}
       onClick={() => setShifted((prev) => !prev)}
     >
       <span
         className={shifted ? "ds-motion-dot is-shifted" : "ds-motion-dot"}
-        style={{ transitionDuration: `${durationMs}ms` }}
+        style={{ transitionDuration: `${durationMs}ms`, transitionTimingFunction: easing }}
       />
-    </span>
+    </UiButton>
   );
 }

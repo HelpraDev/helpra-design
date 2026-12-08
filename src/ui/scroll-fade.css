@@ -1,0 +1,46 @@
+.scroll-fade-head::after {
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+}
+.scroll-fade-head:has(+ .scroll-fade[data-content-above])::after {
+  opacity: 1;
+}
+
+.scroll-fade[data-content-above] {
+  --scroll-fade-top: var(--header-fade-depth);
+  --scroll-fade-top-edge: transparent;
+}
+.scroll-fade[data-content-below] {
+  --scroll-fade-bottom: 28px;
+  --scroll-fade-bottom-edge: transparent;
+}
+.scroll-fade:not(.helpra-scroll-edges):is([data-content-above], [data-content-below]) {
+  --scroll-fade-mask: linear-gradient(
+    to bottom,
+    var(--scroll-fade-top-edge, var(--ink)),
+    var(--ink) var(--scroll-fade-top, 0px),
+    var(--ink) calc(100% - var(--scroll-fade-bottom, 0px)),
+    var(--scroll-fade-bottom-edge, var(--ink))
+  ), linear-gradient(var(--ink), var(--ink));
+  -webkit-mask-image: var(--scroll-fade-mask);
+  mask-image: var(--scroll-fade-mask);
+  mask-mode: alpha, alpha;
+  mask-size: 100% 100%, var(--scroll-fade-scrollbar-lane, max(var(--space-2), var(--fade-scrollbar-width, 0px))) 100%;
+  mask-position: left, right;
+  mask-repeat: no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-fade-head::after {
+    transition: none;
+  }
+}
+
+.scroll-fade.helpra-scroll-edges {
+  --helpra-scrollbar-gutter-width: var(--fade-scrollbar-width, 8px);
+  mask-mode: alpha, alpha;
+}
+
+.scroll-fade.helpra-scroll-edges[data-content-above] { --helpra-fade-top: 1; }
+.scroll-fade.helpra-scroll-edges[data-content-below] { --helpra-fade-bottom: 1; }
+.scroll-fade.helpra-scroll-edges:not([data-content-above], [data-content-below]) { mask-image: none; }

@@ -1,6 +1,7 @@
 import tokens from '../../design-system/helpra/tokens.json' with { type: 'json' };
 import { resolveScreenConstants, type ScreenConstants } from './screen-constants.js';
 import { screenPaletteFallbacks } from './screen-palette-fallbacks.js';
+import { helpraFocus } from './helpra-focus.js';
 
 export type ScreenPaletteTheme = 'light' | 'dark';
 
@@ -49,6 +50,10 @@ function typeStyle(name: string, property: 'fontSize' | 'fontWeight' | 'lineHeig
 
 export const pinnedScreenConstants: ScreenConstants = {
   ...themeConstants('color', tokens.color.tokens),
+  'color.focus-ring.light': helpraFocus.light.control,
+  'color.focus-ring.dark': helpraFocus.dark.control,
+  'color.field-focus-ring.light': helpraFocus.light.field,
+  'color.field-focus-ring.dark': helpraFocus.dark.field,
   ...themeConstants('shadow', tokens.shadow.tokens),
   ...namedConstants('spacing', tokens.spacing.tokens.filter(({ name }) => !name.endsWith('-height'))),
   ...namedConstants('size', [

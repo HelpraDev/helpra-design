@@ -1,5 +1,6 @@
 import { mkdir, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { RULE_NAMES } from '../contracts/system.js';
 import type { DesignSystemRef, ExternalDesignSystemPin, Manifest } from '../contracts/project.js';
 import { seedInitialCanvas } from './initial-canvas.js';
@@ -14,10 +15,17 @@ export interface CreateSkeletonOptions {
   designSystemRef?: DesignSystemRef;
   designSystemPin?: ExternalDesignSystemPin;
   initialCanvas?: boolean;
+  description?: string;
+}
+
+const skeletonDescription = new AsyncLocalStorage<string>();
+export function withSkeletonDescription<T>(description: string, create: () => Promise<T>): Promise<T> {
+  return skeletonDescription.run(description, create);
 }
 
 export async function createSkeleton(root: string, name = 'Untitled design', options?: CreateSkeletonOptions): Promise<void> {
-  const manifest = await createBaseProject(root, name?.trim() || 'Untitled design', { componentScreens: 1 }, options);
+  const manifest = await createBaseProject(root, name?.trim() || 'Untitled design', { componentScreens: 1 },
+    { ...options, description: options?.description ?? skeletonDescription.getStore() });
   await seedScreenProject(root, { externalDesignSystem: Boolean(options?.designSystemRef) });
   if (options?.initialCanvas) {
     await seedInitialCanvas(root, manifest);
@@ -28,7 +36,7 @@ export async function createSkeleton(root: string, name = 'Untitled design', opt
 async function createBaseProject(root: string, name: string, extensions?: { componentScreens: 1 }, options?: CreateSkeletonOptions): Promise<Manifest> {
   await mkdir(root, { recursive: true });
   if ((await readdir(root)).length > 0) throw new DesignError('source_conflict', 'Create requires an empty folder; existing files were preserved');
-  const manifest: Manifest = { schemaVersion: 1, projectId: `project-${randomUUID()}`, name, designSystem: 'design-system/system.json', ...(options?.designSystemRef ? { designSystemRef: options.designSystemRef } : {}), components: 'components', canvases: [], sourceRoots: ['src', 'fixtures'], assetRoots: ['assets'], ...(extensions ? { extensions } : {}) };
+  const manifest: Manifest = { schemaVersion: 1, projectId: `project-${randomUUID()}`, name, ...(options?.description ? { description: options.description } : {}), designSystem: 'design-system/system.json', ...(options?.designSystemRef ? { designSystemRef: options.designSystemRef } : {}), components: 'components', canvases: [], sourceRoots: ['src', 'fixtures'], assetRoots: ['assets'], ...(extensions ? { extensions } : {}) };
   await atomicProjectWrite(root, 'design.manifest.json', jsonText(manifest));
   await atomicProjectWrite(root, 'design.lock.json', jsonText({ schemaVersion: 1, renderer: { name: 'helpra-web', version: '0.1.0' }, tokenProfile: 'dtcg-2025.10-core-v1', dependencies: {}, ...(options?.designSystemPin ? { designSystem: options.designSystemPin } : {}) }));
   for (const directory of ['design-system', 'components', 'canvases', 'src', 'fixtures', 'assets']) await mkdir(`${root}/${directory}`, { recursive: true });

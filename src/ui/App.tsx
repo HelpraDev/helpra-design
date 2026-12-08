@@ -1,7 +1,7 @@
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
 import { localized } from "./localizedCopy.js";
 import { z } from "zod";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { isAuthRejectionError } from "./ApiError.js";
 import { errorMessage, type DesignClient } from "./api.js";
 import { identifyBrowserClient, isLoopbackOrigin } from "./identifyBrowserClient.js";
@@ -16,9 +16,17 @@ import {
 import { Connect } from "./Entry.js";
 import { ContextMenuProvider } from "./ContextMenu.js";
 import { Session } from "./Session.js";
-import { Button, Empty, Notice } from "./primitives.js";
+import { createDisabledLazy, createRetryableLazy, LazyErrorBoundary } from "./lazyViews.js";
+import { publicSandbox } from "./publicSandbox.js";
+
+const LazyUpdateNotice = publicSandbox
+  ? createDisabledLazy<typeof import("./UpdateNotice.js").UpdateNotice>()
+  : createRetryableLazy(() => import("./UpdateNotice.js").then((m) => ({ default: m.UpdateNotice })));
+import { Toast } from "./Toaster.js";
+import { Button, Empty } from "./primitives.js";
 import { Brand } from "./Brand.js";
-import { registrySchema, type WorkingCopy } from "./models.js";
+import { useStartupReady } from "./StartupSplash.js";
+import { registrySchema, type WorkingCopy } from "./homeModels.js";
 export function App() {
   useWorkbenchLanguage();
   const [connection, setConnection] = useState<{
@@ -54,6 +62,7 @@ export function App() {
     !reconnectError?.persistent ||
     hasMatchingPersistentToken(reconnectError.token);
   const activeReconnectError = errorValid ? reconnectError : null;
+  useStartupReady(!reconnecting && !activeConnection);
 
   const authStateRef = useRef({
     connection: activeConnection,
@@ -87,7 +96,6 @@ export function App() {
     reconnectPersistent.current = stored?.persistent ?? false;
     reconnectToken.current = stored?.token;
     setReconnecting(true);
-    setReconnectError(null);
     const controller = new AbortController();
     let cancelled = false;
     const entry = {
@@ -273,47 +281,38 @@ export function App() {
     setReconnecting(false);
     setConnection(null);
   }, [activeConnection]);
-  if (reconnecting) {
-    return (
-      <main className="loading-screen">
-        <Brand />
-        <Empty icon="refresh" title={localized("Подключение…")} />
-      </main>
-    );
-  }
+  if (reconnecting && !activeReconnectError) return null;
   if (!activeConnection && activeReconnectError) {
     return (
       <main className="loading-screen">
         <Brand />
-        <Notice error>{activeReconnectError.message}</Notice>
         <Empty
           icon="refresh"
           title={localized("Не удалось подключиться к сервису")}
-          action={
-            <div className="project-actions">
-              <Button
-                variant="primary"
-                onClick={() => setReconnectAttempt((attempt) => attempt + 1)}
-              >
-                {localized("Повторить")}</Button>
-              {!activeReconnectError.trusted && (
-                <Button variant="ghost" icon="logout" onClick={signOut}>
-                  {localized("Выйти")}</Button>
-              )}
-            </div>
-          }
+          action={!activeReconnectError.trusted && <Button variant="ghost" icon="logout" onClick={signOut}>
+            {localized("Выйти")}
+          </Button>}
         />
+        <Toast tone="error">
+          <span className="toast-message">{activeReconnectError.message}</span>
+          <div className="toast-actions">
+            <Button variant="ghost" disabled={reconnecting} onClick={() => setReconnectAttempt((attempt) => attempt + 1)}>{localized("Повторить")}</Button>
+          </div>
+        </Toast>
       </main>
     );
   }
   return (
     <ContextMenuProvider host={activeConnection?.client.host}>
       {activeConnection ? (
-        <Session
-          client={activeConnection.client}
-          copies={activeConnection.copies}
-          onSignOut={signOut}
-        />
+        <>
+          <Session client={activeConnection.client} copies={activeConnection.copies} onSignOut={signOut} />
+          <LazyErrorBoundary onRetry={LazyUpdateNotice.reset} fallback={() => null}>
+            <Suspense fallback={null}>
+              <LazyUpdateNotice.Component client={activeConnection.client} />
+            </Suspense>
+          </LazyErrorBoundary>
+        </>
       ) : (
         <Connect
           onConnect={(client, copies, persistent) => {

@@ -1,5 +1,6 @@
 import path from 'node:path';
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from './compilers.js';
 import { DesignError, type Diagnostic } from '../contracts/common.js';
 import type { ProjectReadBudget } from '../contracts/project-read.types.js';
 import { parseScript } from './parse-script.js';
@@ -12,6 +13,7 @@ export const inComponentLibrary = (file: string): boolean => file.startsWith(`${
 
 /** Shared re-exports stay in the library. Their implementations can import project helpers. */
 function checkComponentReexports(source: ts.SourceFile, budget?: ProjectReadBudget): void {
+  const ts = loadTypeScript();
   if (!inComponentLibrary(source.fileName) || !/\.[cm]?[jt]sx?$/.test(source.fileName)) return;
   for (const statement of source.statements) {
     budget?.nodes();
@@ -29,6 +31,7 @@ function checkComponentReexports(source: ts.SourceFile, budget?: ProjectReadBudg
 
 /** An inventory can retain a broken draft with a warning. Verification requires a clean parse. */
 export function parseProjectScript(file: string, text: string, inventoryWarnings?: Diagnostic[], budget?: ProjectReadBudget): ts.SourceFile {
+  const ts = loadTypeScript();
   const kind = /\.(?:html?|svg)$/i.test(file) ? ts.ScriptKind.JS : undefined;
   const source = parseScript(file, text, budget, kind) as ts.SourceFile & { parseDiagnostics: readonly ts.Diagnostic[] };
   const [error] = source.parseDiagnostics;
@@ -42,6 +45,7 @@ export function parseProjectScript(file: string, text: string, inventoryWarnings
 }
 
 export function isExplicitComponentBarrel(source: ts.SourceFile): boolean {
+  const ts = loadTypeScript();
   return source.statements.every(statement => ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)
     && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
     && statement.moduleSpecifier.text.startsWith('./') && !/[%?#\\]/.test(statement.moduleSpecifier.text));

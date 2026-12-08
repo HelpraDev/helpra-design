@@ -1,6 +1,7 @@
 import { localized } from "./localizedCopy.js";
 import { useCallback, useRef, useState } from "react";
 import type { Artboard } from "../contracts/project.js";
+import { DEFAULT_ARTBOARD_BORDER_RADIUS } from "../contracts/artboard-appearance.js";
 import type { Rect } from "../contracts/common.js";
 import { DesignClient, errorMessage } from "./api.js";
 import {
@@ -10,8 +11,6 @@ import {
 } from "./artboardClipboard.js";
 import {
   readDotGridPreference,
-  runDuplicateNearbyOp,
-  runGhostPlacementOp,
   runPasteArtboardOp,
   saveDotGridPreference,
   type GhostPlacementState,
@@ -19,20 +18,23 @@ import {
 import type { EnqueueWorkingCopyMutation } from "./workingCopyMutations.js";
 import type { ArtboardPropertyEdit } from "./artboardPropertyEdits.js";
 import type { ArtboardEdit } from "./projectArtboardEdits.js";
-import type { Camera, OpenProject, Topology } from "./models.js";
+import type { OpenProject, Topology } from "./models.js";
 import { useArtboardDrag } from "./useArtboardDrag.js";
 import type { useArtboardCommands } from "./useArtboardCommands.js";
-import type { CanvasScene } from "./scene.js";
+import { frameBounds, type CanvasScene, type SceneFrame } from "./scene.js";
 import { computeSmartSnap } from "./smartGuides.js";
+import type { CameraStore } from "./cameraStore.js";
+import { groupLayout } from "./artboardSelectionGeometry.js";
+import { screenCount } from "./CanvasSelectionOutline.js";
 
-export type { ArtboardDragState, GhostPlacementState } from "./canvasPlacementOps.js";
+export type { GhostPlacementState } from "./canvasPlacementOps.js";
 
 export function useCanvasPlacement({
   client,
   project,
   topology,
   scene,
-  camera,
+  cameraStore,
   selectedCanvasId,
   selectedPageId,
   selectedArtboard,
@@ -47,7 +49,7 @@ export function useCanvasPlacement({
   project: OpenProject;
   topology: Topology;
   scene: CanvasScene;
-  camera: Camera;
+  cameraStore: CameraStore;
   selectedCanvasId: string;
   selectedPageId: string;
   selectedArtboard: Artboard | undefined;
@@ -81,7 +83,7 @@ export function useCanvasPlacement({
     });
   }, []);
 
-  const applyDuplicate = useCallback(async (result: Awaited<ReturnType<typeof runDuplicateNearbyOp>>, pageId: string) => {
+  const applyDuplicate = useCallback(async (result: Awaited<ReturnType<typeof runPasteArtboardOp>>, pageId: string) => {
     if (!result.previousRevision || !onApplyArtboardEdit({ ...result, previousRevision: result.previousRevision })) await onRefresh();
     onSelectCreatedArtboard(result.artboardId, result.artboardPatch?.pageId ?? pageId);
   }, [onApplyArtboardEdit, onRefresh, onSelectCreatedArtboard]);
@@ -96,15 +98,10 @@ export function useCanvasPlacement({
   }, [selectedCanvasId, selectedPageId, topology.pages]);
 
   const siblingRects = useCallback(
-    (excludeId?: string): Rect[] =>
+    (exclude?: ReadonlySet<string>): Rect[] =>
       scene.frames
-        .filter((frame) => frame.artboard.id !== excludeId)
-        .map((frame) => ({
-          x: frame.position.x,
-          y: frame.position.y,
-          width: frame.artboard.viewport.width,
-          height: frame.artboard.viewport.height,
-        })),
+        .filter((frame) => !exclude?.has(frame.artboard.id))
+        .map(frameBounds),
     [scene.frames],
   );
 
@@ -137,21 +134,20 @@ export function useCanvasPlacement({
       const snap = computeSmartSnap(
         { x: initial.x, y: initial.y, width, height },
         siblings,
-        { zoom: camera.zoom },
+        { zoom: cameraStore.get().zoom },
       );
       setGhost({
         kind: "create",
-        cloneContent: "empty_shell",
         name: preset?.name ?? localized("Новый макет"),
         width,
         height,
-        borderRadius: 16,
+        borderRadius: DEFAULT_ARTBOARD_BORDER_RADIUS,
         x: snap.x,
         y: snap.y,
         snap,
       });
     },
-    [busy, camera.zoom, canCreate, siblingRects],
+    [busy, cameraStore, canCreate, siblingRects],
   );
 
   const startCloneArtboard = useCallback(
@@ -161,10 +157,15 @@ export function useCanvasPlacement({
       const basePos = frame?.position ?? source.position;
       const width = source.viewport.width;
       const height = source.viewport.height;
+      const pointer = lastCanvasPointRef.current;
       const snap = computeSmartSnap(
-        { x: basePos.x + width + 80, y: basePos.y, width, height },
+        {
+          x: pointer ? pointer.x - width / 2 : basePos.x + width + 80,
+          y: pointer ? pointer.y - height / 2 : basePos.y,
+          width, height,
+        },
         siblingRects(),
-        { zoom: camera.zoom },
+        { zoom: cameraStore.get().zoom },
       );
       setGhost({
         kind: "clone",
@@ -173,14 +174,26 @@ export function useCanvasPlacement({
         name: localized("%1 (копия)", source.name),
         width,
         height,
-        borderRadius: source.borderRadius ?? 16,
+        borderRadius: source.borderRadius ?? DEFAULT_ARTBOARD_BORDER_RADIUS,
         x: snap.x,
         y: snap.y,
         snap,
       });
     },
-    [busy, camera.zoom, canDuplicate, scene.frames, siblingRects],
+    [busy, cameraStore, canDuplicate, scene.frames, siblingRects],
   );
+
+  function startCloneGroup(frames: readonly SceneFrame[]) {
+    if (!commands.group.canClone || busy || frames.length < 2) return;
+    const layout = groupLayout(frames);
+    if (!layout) return;
+    const pointer = lastCanvasPointRef.current;
+    const { width, height, members } = layout;
+    const snap = computeSmartSnap({ width, height, x: pointer ? pointer.x - width / 2 : layout.x + width + 80,
+      y: pointer ? pointer.y - height / 2 : layout.y }, siblingRects(), { zoom: cameraStore.get().zoom });
+    setGhost({ kind: 'clone-group', name: screenCount(members.length), width, height, borderRadius: DEFAULT_ARTBOARD_BORDER_RADIUS,
+      x: snap.x, y: snap.y, snap, members });
+  }
 
   const updatePointer = useCallback(
     (canvasPoint: { x: number; y: number }, modifiers?: { bypass?: boolean; shift?: boolean }) => {
@@ -195,12 +208,12 @@ export function useCanvasPlacement({
             height: current.height,
           },
           siblingRects(),
-          { zoom: camera.zoom, bypass: modifiers?.bypass },
+          { zoom: cameraStore.get().zoom, bypass: modifiers?.bypass },
         );
         return { ...current, x: snap.x, y: snap.y, snap };
       });
     },
-    [camera.zoom, siblingRects],
+    [cameraStore, siblingRects],
   );
 
   const confirmGhostPlacement = useCallback(async (point: { x: number; y: number }, bypass: boolean) => {
@@ -208,7 +221,7 @@ export function useCanvasPlacement({
     const snap = computeSmartSnap({
       x: point.x - ghost.width / 2, y: point.y - ghost.height / 2,
       width: ghost.width, height: ghost.height,
-    }, siblingRects(), { zoom: camera.zoom, bypass });
+    }, siblingRects(), { zoom: cameraStore.get().zoom, bypass });
     const current = { ...ghost, x: snap.x, y: snap.y };
     const pageId = targetPageId();
     if (!pageId) {
@@ -220,21 +233,17 @@ export function useCanvasPlacement({
     const y = Math.round(current.y - offset.y);
     setGhost(null);
     if (current.kind === "create") {
-      await commands.create(current, selectedCanvasId, pageId, x, y);
+      await commands.create(current, pageId, x, y);
       return;
     }
-    setBusy(true);
-    try {
-      await enqueueMutation(async (contentRevision, isCurrent) => {
-        const result = await runGhostPlacementOp(client, { ...project, contentRevision }, current, selectedCanvasId, pageId, x, y);
-        if (isCurrent()) await applyDuplicate(result, pageId);
-      });
-    } catch (reason) {
-      onNotice(errorMessage(reason));
-    } finally {
-      setBusy(false);
+    if (current.kind === 'clone-group') {
+      await commands.group.clone(current.members, pageId, { x, y });
+      return;
     }
-  }, [applyDuplicate, busy, camera.zoom, client, commands, enqueueMutation, ghost, onNotice, pageOffsetFor, project, selectedCanvasId, siblingRects, targetPageId]);
+    await commands.duplicate(current.sourceArtboardId, {
+      targetCanvasId: selectedCanvasId, targetPageId: pageId, position: { x, y }, cloneContent: current.cloneContent,
+    });
+  }, [busy, cameraStore, commands, ghost, pageOffsetFor, selectedCanvasId, siblingRects, targetPageId]);
 
   const startDragArtboard = useCallback(
     (artboard: Artboard, event: React.PointerEvent, onClickArtboard: (id: string) => void, cloneOnAlt: boolean) => {
@@ -252,15 +261,45 @@ export function useCanvasPlacement({
       event.stopPropagation();
       const offset = pageOffsetFor(frame.page.id);
       if (event.currentTarget instanceof HTMLElement) event.currentTarget.setPointerCapture(event.pointerId);
-      begin(event, artboard, frame.position, siblingRects(artboard.id), camera.zoom, point => {
+      begin(event, frameBounds(frame), siblingRects(new Set([artboard.id])), cameraStore.get().zoom, point => {
         if (!point) { onClickArtboard(artboard.id); return; }
         onSelectArtboard(artboard.id);
         const position = { x: point.x - offset.x, y: point.y - offset.y };
         if (position.x !== artboard.position.x || position.y !== artboard.position.y) void commands.move(artboard, position);
       });
     },
-    [begin, busy, camera.zoom, canDuplicate, canEditAppearance, commands, onSelectArtboard, pageOffsetFor, scene.frames, siblingRects, startCloneArtboard],
+    [begin, busy, cameraStore, canDuplicate, canEditAppearance, commands, onSelectArtboard, pageOffsetFor, scene.frames, siblingRects, startCloneArtboard],
   );
+
+  function startDragGroup(frames: readonly SceneFrame[], event: React.PointerEvent, onClick: () => void) {
+    if (event.button !== 0 || busy || !commands.group.canMove) return;
+    if (event.altKey && commands.group.canClone) {
+      event.preventDefault();
+      event.stopPropagation();
+      startCloneGroup(frames);
+      return;
+    }
+    const layout = groupLayout(frames);
+    if (!layout || !(event.currentTarget instanceof HTMLElement)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.closest<HTMLElement>('.workspace')?.focus({ preventScroll: true });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const ids = new Set(frames.map(frame => frame.artboard.id));
+    begin(event, layout, siblingRects(ids), cameraStore.get().zoom, point => {
+      if (!point) { onClick(); return; }
+      commands.moveGroup(frames.map(frame => frame.artboard), { x: point.x - layout.x, y: point.y - layout.y });
+    }, ids);
+  }
+
+  function copyGroup(frames: readonly SceneFrame[]) {
+    const group = groupLayout(frames);
+    const first = frames[0];
+    if (!group || !first || frames.length < 2) return;
+    writeArtboardClipboard({ workingCopyId: project.workingCopyId, sourceCanvasId: selectedCanvasId,
+      sourcePageId: first.page.id, group });
+    onNotice(localized('Скопировано: %1', screenCount(frames.length)));
+  }
 
   const copyArtboard = useCallback(
     (target?: Artboard) => {
@@ -289,7 +328,19 @@ export function useCanvasPlacement({
       const pageId = overridePageId ?? targetPageId();
       if (!pageId) return false;
       const offset = pageOffsetFor(pageId);
-      const cascade = clip.pasteCount * 32;
+      const pasteGap = 32;
+      const cascade = clip.pasteCount * pasteGap;
+      if ('group' in clip) {
+        if (!commands.group.canClone) return false;
+        const { group } = clip;
+        const x = explicitCanvasPoint ? explicitCanvasPoint.x - group.width / 2 : group.x + pasteGap;
+        const y = explicitCanvasPoint ? explicitCanvasPoint.y - group.height / 2 : group.y + pasteGap;
+        const saved = await commands.group.clone(group.members, pageId, {
+          x: Math.round(x + cascade - offset.x), y: Math.round(y + cascade - offset.y),
+        });
+        if (saved) incrementArtboardClipboardPaste(clip);
+        return saved ?? false;
+      }
       const anchor = explicitCanvasPoint ?? lastCanvasPointRef.current;
       const x = Math.round((anchor ? anchor.x - clip.width / 2 + cascade : 160 + cascade) - offset.x);
       const y = Math.round((anchor ? anchor.y - clip.height / 2 + cascade : 120 + cascade) - offset.y);
@@ -309,25 +360,15 @@ export function useCanvasPlacement({
         setBusy(false);
       }
     },
-    [applyDuplicate, busy, canDuplicate, client, enqueueMutation, onNotice, pageOffsetFor, project, selectedCanvasId, targetPageId],
+    [applyDuplicate, busy, canDuplicate, client, commands.group, enqueueMutation, onNotice, pageOffsetFor, project, selectedCanvasId, targetPageId],
   );
 
   const duplicateNearby = useCallback(
-    async (source: Artboard) => {
+    (source: Artboard) => {
       if (!canDuplicate || busy) return;
-      setBusy(true);
-      try {
-        await enqueueMutation(async (contentRevision, isCurrent) => {
-          const result = await runDuplicateNearbyOp(client, { ...project, contentRevision }, source);
-          if (isCurrent()) await applyDuplicate(result, source.pageId);
-        });
-      } catch (reason) {
-        onNotice(errorMessage(reason));
-      } finally {
-        setBusy(false);
-      }
+      return commands.duplicate(source.id);
     },
-    [applyDuplicate, busy, canDuplicate, client, enqueueMutation, onNotice, project],
+    [busy, canDuplicate, commands],
   );
 
   const toggleReference = useCallback(
@@ -361,11 +402,14 @@ export function useCanvasPlacement({
     hasClipboard: () => Boolean(readArtboardClipboard(project.workingCopyId)),
     startCreateArtboard,
     startCloneArtboard,
+    startCloneGroup,
     cancelGhost,
     updatePointer,
     confirmGhostPlacement,
     startDragArtboard,
+    startDragGroup,
     copyArtboard,
+    copyGroup,
     pasteArtboard,
     duplicateNearby,
     deleteArtboard: commands.remove,

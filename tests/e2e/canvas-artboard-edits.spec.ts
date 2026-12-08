@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { artboardSchema } from '../../src/contracts/project.js';
 import { test, expect, type DesignScenario } from './fixture.js';
 import { applySchema, contextSchema } from './schemas.js';
-import { expectHeaderShadowAboveContent } from './chrome-shadows.js';
 
 const desktop = 'artboard-landing-desktop';
 const artboard = (page: Page, id: string) => page.locator(`article[data-artboard-id="${id}"]`);
@@ -31,28 +30,107 @@ async function savedBoard(design: DesignScenario, id: string) {
   return result.topology.artboards.find(entry => entry.value.id === id)?.value;
 }
 
-test('dragging empty header padding moves the artboard while action buttons still click', async ({ page, design }) => {
+test('the reference badge sits by the title and the gap before the actions moves the artboard', async ({ page, design }) => {
+  const { contentRevision } = await design.client.operation('design_set_artboard_reference', {
+    artboardId: desktop, workingCopyId: design.workingCopyId, expectedRevision: design.contentRevision, isReference: true,
+  }, applySchema);
+  await design.client.operation('design_set_artboard_approval', {
+    workingCopyId: design.workingCopyId, expectedRevision: contentRevision, artboardIds: [desktop], status: 'approved',
+  }, z.object({ reviewSequence: z.number() }));
   await openArtboard(page, design);
   const frame = artboard(page, desktop);
   const header = frame.locator('.artboard-label');
+  const badge = frame.getByTestId('artboard-reference-badge');
+  const clone = frame.getByTestId('artboard-clone-btn');
+  const approval = frame.locator('.artboard-approval-chip');
   await expect(header).toHaveCSS('cursor', 'move');
-  const box = await header.boundingBox();
-  if (!box) throw new Error('Missing artboard header');
-  const origin = { x: box.x + box.width * 0.55, y: box.y + box.height - 3 };
+  await page.mouse.move(8, 48);
+  await expect(clone).toHaveCSS('opacity', '0');
+  await expect(approval).toHaveAttribute('data-approval-status', 'approved');
+  await expect(approval).toHaveCSS('opacity', '1');
+  const titleBox = await frame.locator('.frame-title .truncate').boundingBox();
+  const badgeBox = await badge.boundingBox();
+  const cloneBox = await clone.boundingBox();
+  if (!titleBox || !badgeBox || !cloneBox) throw new Error('Missing artboard header bounds');
+  const titleGap = badgeBox.x - (titleBox.x + titleBox.width);
+  expect(titleGap).toBeCloseTo(8, 0);
+  const origin = { x: (badgeBox.x + badgeBox.width + cloneBox.x) / 2, y: badgeBox.y + badgeBox.height / 2 };
   expect(await header.evaluate((element, point) => document.elementFromPoint(point.x, point.y) === element, origin)).toBe(true);
   const before = await savedBoard(design, desktop);
   const saved = page.waitForResponse('**/api/operations/design_set_artboard_appearance');
   await page.mouse.move(origin.x, origin.y);
+  await expect(clone).toHaveCSS('opacity', '1');
   await page.mouse.down();
   await page.mouse.move(origin.x + 112, origin.y + 54, { steps: 6 });
   await page.mouse.up();
   expect((await saved).ok()).toBe(true);
   expect((await savedBoard(design, desktop))?.position).not.toEqual(before?.position);
-  await frame.locator('.artboard-approval-chip').click();
+  await approval.click();
   await expect(page.getByRole('dialog', { name: 'Статус одобрения макета' })).toBeVisible();
 });
 
-test('both editor themes keep the header shadow above an overlapping artboard and lift the floating controls', async ({ page, design }) => {
+test('reference and approval fit beside the title at 17% zoom', async ({ page, design }) => {
+  const mobile = 'artboard-landing-mobile';
+  let revision = design.contentRevision;
+  for (const id of [desktop, mobile]) {
+    const result = await design.client.operation('design_set_artboard_reference', {
+      artboardId: id, workingCopyId: design.workingCopyId, expectedRevision: revision, isReference: true,
+    }, applySchema);
+    revision = result.contentRevision;
+  }
+  await design.client.operation('design_set_artboard_approval', {
+    workingCopyId: design.workingCopyId, expectedRevision: revision, artboardIds: [desktop, mobile], status: 'approved',
+  }, z.object({ reviewSequence: z.number() }));
+  await openArtboard(page, design);
+  const zoom = page.getByRole('button', { name: 'Масштаб', exact: true });
+  await zoom.click();
+  await page.getByRole('button', { name: '25%', exact: true }).click();
+  await expect(artboard(page, desktop).getByText('Референс', { exact: true })).toBeVisible();
+  const mobileHeader = artboard(page, mobile).locator('.artboard-label');
+  await expect(mobileHeader.getByText('Референс', { exact: true })).toHaveCSS('display', 'none');
+  const mobileApproval = mobileHeader.locator('[data-approval-status="approved"]');
+  expect(await mobileApproval.evaluate(chip => {
+    const header = chip.closest('header');
+    return header !== null && chip.getBoundingClientRect().right <= header.getBoundingClientRect().right;
+  })).toBe(true);
+  await zoom.click();
+  const zoomOut = page.getByRole('button', { name: 'Уменьшить масштаб', exact: true });
+  await zoomOut.click();
+  await zoomOut.click();
+  await page.keyboard.press('Escape');
+  await expect(zoom).toHaveText('17%');
+
+  for (const [id, adjacent] of [[desktop, mobile], [mobile, desktop]] as const) {
+    const header = artboard(page, id).locator('.artboard-label');
+    const badge = header.getByTestId('artboard-reference-badge');
+    const approval = header.locator('[data-approval-status="approved"]');
+    await expect(badge.getByText('Референс', { exact: true })).toHaveCSS('display', 'none');
+    await expect(approval.locator('.artboard-approval-label')).toHaveCSS('display', 'none');
+    await expect(badge.locator('svg')).toBeVisible();
+    await expect(badge).not.toHaveAttribute('title');
+    const [board, star, title, status, neighbor] = await Promise.all([
+      header.boundingBox(), badge.boundingBox(), header.locator('.frame-title').boundingBox(),
+      approval.boundingBox(), artboard(page, adjacent).locator('.artboard-label').boundingBox(),
+    ]);
+    if (!board || !star || !title || !status || !neighbor) throw new Error('Missing compact header bounds');
+    expect(star.width).toBeCloseTo(star.height, 1);
+    expect(star.width).toBeCloseTo(status.width, 1);
+    expect(star.height).toBeCloseTo(status.height, 1);
+    expect(star.y).toBeGreaterThanOrEqual(board.y);
+    expect(star.y + star.height).toBeLessThan(board.y + board.height);
+    expect(star.x).toBeGreaterThan(board.x);
+    expect(star.x + star.width).toBeLessThan(board.x + board.width);
+    expect(star.x).toBeGreaterThan(title.x + title.width);
+    expect(star.x + star.width).toBeLessThan(status.x);
+    expect(status.x + status.width).toBeLessThanOrEqual(board.x + board.width + 0.01);
+    if (id === desktop) expect(star.x + star.width).toBeLessThan(neighbor.x);
+    else expect(star.x).toBeGreaterThan(neighbor.x + neighbor.width);
+    await badge.hover();
+    await expect(page.getByRole('tooltip')).toHaveText('Референс');
+  }
+});
+
+test('both editor themes fade an overlapping artboard under the header and lift the floating controls', async ({ page, design }) => {
   await openArtboard(page, design);
   const frame = artboard(page, desktop);
   const paper = frame.locator('.artboard-paper');
@@ -62,14 +140,12 @@ test('both editor themes keep the header shadow above an overlapping artboard an
   const edge = header.y + header.height;
   await page.locator('.workspace').dispatchEvent('wheel', { deltaY: board.y - edge + 30 });
   await expect.poll(async () => (await paper.boundingBox())?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(edge);
-  const x = Math.round(board.x + board.width / 2 - 24);
-  const canvasLayer = await page.addStyleTag({ content: '.canvas-space { z-index: 60; } .artboard-paper { background: #edeae5; }' });
   for (const theme of ['dark', 'light']) {
     await page.locator('html').evaluate((root, value) => { root.dataset.theme = value; }, theme);
-    await expectHeaderShadowAboveContent(page, '.app-header', x);
+    await expect(page.locator('.app-header')).toHaveCSS('box-shadow', 'none');
+    await expect(page.locator('.workspace')).toHaveCSS('mask-image', /18px.*linear-gradient/);
   }
-  await canvasLayer.evaluate(style => { style.parentNode?.removeChild(style); });
-  for (const selector of ['.canvas-breadcrumb-trigger', '.zoom-control', '.editor-toolbar']) {
+  for (const selector of ['.canvas-breadcrumb', '.zoom-control', '.editor-tools']) {
     await expect(page.locator(selector)).not.toHaveCSS('box-shadow', 'none');
   }
   await page.getByRole('button', { name: 'Холст и страница' }).click();
@@ -211,13 +287,15 @@ test('Delete and context menu preserve an emptied second page and camera, and ca
   expect((await restoration).ok()).toBe(true);
 });
 
-test('Move drags through the iframe overlay and Ctrl+Z persists original coordinates', async ({ page, design }) => {
+test('Move history is optimistic, follows deletion order, and persists through reload', async ({ page, design }) => {
   await openArtboard(page, design);
   const original = (await savedBoard(design, desktop))?.position;
+  const camera = await transform(page);
   await page.keyboard.press('m');
   const toggle = page.getByRole('button', { name: 'Перемещение макетов' });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   const frame = artboard(page, desktop);
+  const originalStyle = await frame.getAttribute('style');
   const overlay = frame.locator('.artboard-move-overlay');
   await expect(page.locator('.workspace')).toHaveCSS('cursor', 'move');
   await expect(overlay).toHaveCSS('cursor', 'move');
@@ -229,17 +307,92 @@ test('Move drags through the iframe overlay and Ctrl+Z persists original coordin
   await page.mouse.down();
   await page.mouse.move(x + 118, y + 73, { steps: 6 });
   await expect(overlay).toHaveCSS('cursor', 'move');
-  const changed = page.waitForResponse('**/api/operations/design_set_artboard_appearance');
-  await page.mouse.up();
-  expect((await changed).ok()).toBe(true);
+  const appearance = '**/api/operations/design_set_artboard_appearance';
+  let release = () => {};
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  await page.route(appearance, async route => {
+    await hold;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await page.mouse.up();
+    const movedStyle = await frame.getAttribute('style');
+    expect(movedStyle).not.toEqual(originalStyle);
+    const saves = page.waitForResponse(appearance, { timeout: 5_000 });
+    await page.locator('body').dispatchEvent('keydown', { code: 'KeyZ', key: 'я', ctrlKey: true });
+    await expect(frame).toHaveAttribute('style', originalStyle ?? '', { timeout: 2_000 });
+    expect(await transform(page)).toBe(camera);
+    release();
+    expect((await saves).ok()).toBe(true);
+    await expect.poll(async () => (await savedBoard(design, desktop))?.position).toEqual(original);
+    await page.keyboard.press('Control+y');
+    await expect(frame).toHaveAttribute('style', movedStyle ?? '');
+  } finally { release(); }
+  await expect.poll(async () => (await savedBoard(design, desktop))?.position).not.toEqual(original);
   const moved = (await savedBoard(design, desktop))?.position;
-  expect(moved).not.toEqual(original);
-  const undone = page.waitForResponse('**/api/operations/design_set_artboard_appearance');
+  await frame.locator('.frame-title').focus();
+  await page.keyboard.press('Delete');
+  await expect(frame).toHaveCount(0);
   await page.keyboard.press('Control+z');
-  expect((await undone).ok()).toBe(true);
+  await expect(frame).toHaveClass(/\bactive\b/);
+  expect((await savedBoard(design, desktop))?.position).toEqual(moved);
+  await page.keyboard.press('Control+z');
+  await expect(frame).toHaveAttribute('style', originalStyle ?? '');
+  await expect.poll(async () => (await savedBoard(design, desktop))?.position).toEqual(original);
+  await page.keyboard.press('Meta+Shift+z');
+  await expect.poll(async () => (await savedBoard(design, desktop))?.position).toEqual(moved);
+  await page.keyboard.press('Control+Shift+z');
+  await expect(frame).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(frame).toHaveClass(/\bactive\b/);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await savedBoard(design, desktop))?.position).toEqual(original);
+  expect(await transform(page)).toBe(camera);
   await page.reload();
   await expect(frame).toHaveClass(/\bactive\b/);
+  await expect(frame).toHaveAttribute('style', originalStyle ?? '');
   expect((await savedBoard(design, desktop))?.position).toEqual(original);
+});
+
+test('canvas history preserves a newer external position and skips missing artboards', async ({ page, design }) => {
+  await openArtboard(page, design);
+  const frame = artboard(page, desktop);
+  const props = page.getByRole('button', { name: 'Свойства', exact: true });
+  await props.click();
+  const x = page.getByTestId('inspector-x');
+  const appearance = '**/api/operations/design_set_artboard_appearance';
+  const saveX = async (value: number) => {
+    const saving = page.waitForResponse(appearance);
+    await x.fill(String(value));
+    await x.press('Enter');
+    expect((await saving).ok()).toBe(true);
+  };
+  await saveX(30);
+  const current = () => design.workspace.revision(design.workingCopyId);
+  const input = { workingCopyId: design.workingCopyId, artboardId: desktop };
+  const external = { x: 100, y: 80 };
+  await design.client.operation('design_set_artboard_appearance', {
+    ...input, expectedRevision: (await current()).contentRevision, position: external, operationId: randomUUID(),
+  }, applySchema);
+  await expect(x).toHaveValue('100');
+  const browserWrites: string[] = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/design_set_artboard_appearance')) browserWrites.push(request.url());
+  });
+  await frame.locator('.frame-title').focus();
+  await page.keyboard.press('Control+z');
+  await expect(x).toHaveValue('100');
+  expect((await savedBoard(design, desktop))?.position).toEqual(external);
+  expect(browserWrites).toHaveLength(0);
+
+  await saveX(120);
+  await design.client.operation('design_delete_artboard', {
+    ...input, expectedRevision: (await current()).contentRevision, operationId: randomUUID(),
+  }, applySchema);
+  await expect(frame).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  expect(await savedBoard(design, desktop)).toBeUndefined();
+  expect(browserWrites).toHaveLength(1);
 });
 
 test('grid follows wheel pan and zoom and its dots share the controls contrast in both themes', async ({ page, design }) => {

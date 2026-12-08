@@ -1,5 +1,5 @@
 /** Serialized into the owned preview SDK for verified archived workspace recipes. */
-export function installArchiveWorkspaceNavigation(): void {
+export function installArchiveWorkspaceNavigation(createId: () => string): void {
  type Layout = {
   shell: HTMLElement;
   navigation: HTMLElement;
@@ -61,7 +61,7 @@ export function installArchiveWorkspaceNavigation(): void {
   const title = button.getAttribute('title');
   if (!home || !label || button.disabled || button.closest('[inert], [hidden]') ||
       button.matches('[aria-disabled="true"], [popovertarget], [commandfor]')) return;
-  navigation.id ||= `helpra-preview-navigation-${crypto.randomUUID()}`;
+  navigation.id ||= `helpra-preview-navigation-${createId()}`;
   button.setAttribute('aria-controls', navigation.id);
   button.setAttribute('aria-expanded', 'true');
   const restoreLabel = label === 'Collapse sidebar' ? 'Show sidebar' : 'Показать боковую панель';

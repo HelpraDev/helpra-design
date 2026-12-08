@@ -7,12 +7,18 @@ const pageSize = 100;
 const cursor = z.string().min(1).max(4096);
 // Compound HTML selectors separated by commas outside attribute values.
 const identifier = '[A-Za-z_][A-Za-z0-9_-]*';
-const attributeValue = String.raw`(?:${identifier}|"[^"\\\r\n\f\u2028\u2029]*"|'[^'\\\r\n\f\u2028\u2029]*')`;
+const lineSeparators = '\u2028\u2029';
+const attributeValue = String.raw`(?:${identifier}|"[^"\\\r\n\f${lineSeparators}]*"|'[^'\\\r\n\f${lineSeparators}]*')`;
 const attribute = String.raw`\[${identifier}(?:=${attributeValue})?\]`;
 const predicate = String.raw`(?:\.${identifier}|#${identifier}|${attribute})`;
 const compound = String.raw`(?:[A-Za-z][A-Za-z0-9-]*${predicate}*|${predicate}+)`;
-const selector = new RegExp(String.raw`^${compound}(?:\s*,\s*${compound})*(?![\s\S])`);
-export const compoundSelectorSchema = z.string().trim().min(1).max(512).regex(selector);
+// MCP clients may compile this pattern with RE2. Keep ECMAScript whitespace explicit.
+const whitespace = '[\\t-\\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]';
+const selectorPattern = `^${compound}(?:${whitespace}*,${whitespace}*${compound})*$`;
+// RegExp.source escapes Unicode line separators again. Publish the original string.
+export const compoundSelectorSchema = z.string().trim().min(1).max(512)
+  .regex(new RegExp(selectorPattern))
+  .meta({ pattern: selectorPattern });
 export const findElementsDiagnosticSchema = z.strictObject({
   code: z.string().min(1).max(64).regex(/^[a-z][a-z0-9_]*$/),
   severity: z.enum(['warning', 'error']),

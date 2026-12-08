@@ -1,3 +1,4 @@
+import { Button as UiButton } from "@helpra/ui/primitives";
 import { localized } from "../localizedCopy.js";
 import { Icon } from "../primitives.js";
 import { record } from "./systemTokens.js";
@@ -20,7 +21,7 @@ export function SystemValue({
   ) {
     const scalar = String(value);
     return (
-      <button
+      <UiButton variant="ghost" size="sm"
         type="button"
         className="system-copy-value"
         aria-label={localized("Скопировать %1: %2", label, scalar)}
@@ -28,7 +29,7 @@ export function SystemValue({
       >
         <code>{scalar}</code>
         <Icon name="copy" size={13} />
-      </button>
+      </UiButton>
     );
   }
   return (

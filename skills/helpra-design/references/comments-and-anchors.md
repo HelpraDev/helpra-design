@@ -10,7 +10,7 @@ Capture absence must not prevent creating feedback. Save the original image atta
 
 Create/reply operations may record structured `requirements:[{property,value}]` when those values are established. On reply, omitting `requirements` preserves the stored set, a supplied array replaces it and an empty array explicitly clears it at the new thread version. Do not clear or replace constraints merely to make a shared change pass.
 
-An agent marks addressed after actual validation and image inspection using the current thread version. A new message can invalidate that version without changing the source revision. On conflict, reread the thread and decide whether the same change still addresses it; do not retry blindly. Only a human resolves or reopens. Missing anchors and failed builds do not close discussions.
+Reply with `design_reply_comment`, then use `design_validate` with `visual: true` and inspect the fresh images. Call `design_mark_addressed` with the reply's thread version, the verified source revision, and the validation and capture IDs. A new message can invalidate the version without changing the source. On conflict, reread the thread and validate again. Only a human resolves or reopens. Missing anchors and failed builds leave the discussion open.
 
 ## Changes across mockups
 
@@ -20,12 +20,12 @@ For a comment, read its message and observed target together. Use stable IDs whe
 
 ## Git history for mockup changes
 
-After verifying a design edit, make a local commit in the Git repository that owns the catalog. Use one commit per logical change. The subject describes the visible result. For each related comment add a trailer `Design-Comment: <full thread.id>`. Use a descriptive subject alone for a change requested outside a thread. Preserve the assigned ID across replies and revisions. Record the commit hash alongside the design revision and reuse it in the approved Linear handoff.
+After verifying a design edit, use `design_git_commit` on the authorized local working copy. Supply the current `expectedRevision`, selected `paths`, and a `message` for one logical change. The subject describes the visible result. For each related comment add a trailer `Design-Comment: <full thread.id>`. Preserve the thread ID across replies and revisions. Record the commit hash alongside the design revision and reuse it in the approved Linear handoff.
 
-Inspect the staged and working diffs first. Commit only the verified design delta, keeping other work separate even in the same file. If the editor runs on an untracked mirror, apply that delta to the matching tracked base in a dedicated local checkout of the canonical catalog. Git history and design history have separate identities. Push or publish only on a separate request.
+Inspect the verified changes and use `dryRun: true` to confirm the planned paths. If the authorized MCP working copy cannot commit those paths, report the limitation and the verified design revision. Git history and design history have separate identities. Publishing requires a separate request.
 
 ## When the user approves
 
-On explicit human approval of a design change, create an implementation issue in the Helpra Linear team and the owning product project. First look for the same decision and update its existing issue if found. A request to try an edit, or the agent marking a thread addressed, is still design iteration. Record the approved behavior, affected screens/states and testable acceptance criteria. Return the Linear issue link to the user.
+On explicit human approval of a design change, use the connected Linear MCP to create an implementation issue in the Helpra Linear team and the owning product project. First look for the same decision and update its existing issue if found. A request to try an edit, or the agent marking a thread addressed, is still design iteration. Record the approved behavior, affected screens/states and testable acceptance criteria. Return the Linear issue link to the user.
 
 Link the shared artboard and, where available there, the stable node/instance or discussion. Verify the destination on the shared copy using its own working-copy ID. For local-only changes, link the corresponding shared artboard or its versioned repository source, identify the approved local revision and attach an approved capture when available. Label what the shared link currently shows. Keep loopback URLs, local paths and tokens out of Linear. Publication is a separate user decision.

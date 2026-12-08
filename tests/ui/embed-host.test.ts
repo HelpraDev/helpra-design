@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { connectDesignHost, exposeDesignHost, type HelpraDesignHostBridge, type HelpraDesignHostContext } from '../../src/embed/index.js';
+import { connectDesignHost, exposeDesignHost, type AgentCommentDispatchPayload, type HelpraDesignHostBridge,
+  type HelpraDesignHostContext } from '../../src/embed/index.js';
 
 const parentOrigin = 'https://host.example.org', childOrigin = 'https://design.example.org';
 const context: HelpraDesignHostContext = {
@@ -59,4 +60,39 @@ test('postMessage SDK verifies both origins and relays lifecycle and commands', 
   expect(changes.mock.calls).toEqual([[{ theme: 'light' }]]);
   expose();
   expect(unsubscribe).toHaveBeenCalledOnce();
+});
+
+test('the v1 SDK relays the active agent and explicit failure and times out after a missing ACK', async () => {
+  const { parent, child, fire } = wire();
+  const payload = {
+    schemaVersion: 1, dispatchId: 'dsp_' + '0'.repeat(32), host: 'orca', targetAgentId: 'term_fixture',
+    project: { projectId: 'project', workingCopyId: 'copy', name: 'Fixture', contentRevision: 'sha256:' + '1'.repeat(64) },
+    artboard: { canvasId: 'canvas', pageId: 'page', artboardId: 'board', name: 'Board', theme: 'dark',
+      viewport: { width: 640, height: 480 }, isEmptySketch: false, isReference: false },
+    comment: { threadId: 'thread', threadVersion: 1, text: 'Fixture', anchor: {}, hasPencilDrawing: false },
+    deepLink: childOrigin + '/?threadId=thread',
+  } satisfies AgentCommentDispatchPayload;
+  let update: (change: Partial<HelpraDesignHostContext>) => void = () => {};
+  const sendToAgent = vi.fn<HelpraDesignHostBridge['sendToAgent']>()
+    .mockResolvedValueOnce({ delivered: false }).mockImplementationOnce(() => new Promise(() => undefined));
+  const unbind = exposeDesignHost({
+    getContext: async () => context, sendToAgent, onContextChanged(listener) { update = listener; return () => {}; },
+  }, child, childOrigin, parent);
+  const bridge = connectDesignHost({ parentOrigin, child });
+  if (!bridge) throw new Error('Missing iframe bridge');
+  const onUpdate = vi.fn();
+  const stop = bridge.onContextChanged(onUpdate);
+  try {
+    const activeAgent = { id: 'term_fixture', name: 'Fixture agent', kind: 'session' } as const;
+    fire(child, { protocol: 'helpra-design-host/v1', type: 'context', value: { activeAgent } }, child, parentOrigin);
+    expect(onUpdate).not.toHaveBeenCalled();
+    update({ activeAgent });
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith({ activeAgent });
+    expect(await bridge.sendToAgent(payload)).toEqual({ delivered: false });
+    vi.useFakeTimers();
+    const ack = expect(bridge.sendToAgent(payload)).rejects.toThrow('Design host did not respond');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await ack;
+    expect(sendToAgent.mock.calls).toEqual([[payload], [payload]]);
+  } finally { stop(); unbind(); vi.useRealTimers(); }
 });

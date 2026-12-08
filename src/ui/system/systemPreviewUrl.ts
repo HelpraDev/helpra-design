@@ -3,6 +3,8 @@ import type { ServiceIdentity } from "../../contracts/service.types.js";
 import type { SystemBrowserPreview } from "../../contracts/system-browser.types.js";
 import { validateOrigin } from "../../contracts/origins.js";
 import { ApiError } from "../ApiError.js";
+import { publicSandbox } from "../publicSandbox.js";
+import { scopedPreviewMember } from "../../contracts/external-access.js";
 
 export function systemPreviewUrl(
   url: string,
@@ -11,10 +13,11 @@ export function systemPreviewUrl(
   identity: ServiceIdentity | null,
 ): string {
   try {
-    if (!identity) throw new Error("Missing session");
+    if (publicSandbox || !identity) throw new Error("Missing session");
     validateOrigin(identity.previewOrigin, identity.mode, identity.mode === 'remote');
     const target = new URL(url);
-    const match = target.pathname.match(
+    const member = identity.mode === "external" ? scopedPreviewMember(target.pathname) : target.pathname;
+    const match = member?.match(
       /^\/system-previews\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\//i,
     );
     const path = `/system-previews/${match?.[1]}/${theme}/${preview.id.split("/").map(encodeURIComponent).join("/")}`;
@@ -25,7 +28,7 @@ export function systemPreviewUrl(
       target.password ||
       target.search ||
       target.hash ||
-      target.pathname !== path
+      member !== path
     )
       throw new Error("Invalid preview identity");
     return target.href;

@@ -1,5 +1,6 @@
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
+import { verifiedSourceChange } from './verified-source-change.js';
 import { watch, type FSWatcher } from 'chokidar';
 import type { WorkspaceEvent, RevisionRecord } from '../contracts/project.js';
 import { DesignError } from '../contracts/common.js';
@@ -27,6 +28,7 @@ export function watchProject(options: {
   onExternalChange?: (relative: string) => void;
 }): { close(): Promise<void>; markWritten(revision: string | undefined, writtenFiles?: readonly WrittenFileStat[]): void } {
   let lastRevision = '';
+  let lastInventory: RevisionRecord | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let running = false;
@@ -47,30 +49,37 @@ export function watchProject(options: {
   const flush = async (): Promise<void> => {
     if (closed) return;
     if (running) {
-      timer = setTimeout(() => { void flush(); }, 180);
+      timer = setTimeout(() => { void flush(); }, 80);
       return;
     }
     running = true;
     try {
       if (await sourceLocked()) {
-        timer = setTimeout(() => { void flush(); }, 180);
+        timer = setTimeout(() => { void flush(); }, 80);
         return;
       }
       const first = await options.revision();
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 50));
       const second = await options.revision();
       if (closed) return;
       if (await sourceLocked() || first.contentRevision !== second.contentRevision) {
-        timer = setTimeout(() => { void flush(); }, 180);
+        timer = setTimeout(() => { void flush(); }, 80);
         return;
       }
       if (second.contentRevision !== lastRevision) {
+        const previousRevision = lastRevision;
+        const change = await verifiedSourceChange(options.root, lastInventory ?? previousRevision, second);
+        if (closed || previousRevision !== lastRevision) return;
+        const changedPaths = [...changed];
+        changed.clear();
         lastRevision = second.contentRevision;
+        lastInventory = second;
         options.emit({
           type: 'project-changed',
           workingCopyId: options.workingCopyId,
           contentRevision: second.contentRevision,
-          changedPaths: [...changed],
+          changedPaths,
+          ...change,
           diagnostics: [],
         });
         options.emit({
@@ -79,8 +88,7 @@ export function watchProject(options: {
           contentRevision: second.contentRevision,
           artboardIds: await options.artboardIds(),
         });
-      }
-      changed.clear();
+      } else changed.clear();
     } catch (error) {
       options.emit({
         type: 'project-changed',
@@ -102,7 +110,7 @@ export function watchProject(options: {
   const schedule = (relative: string): void => {
     changed.add(relative);
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { void flush(); }, 180);
+    timer = setTimeout(() => { void flush(); }, 80);
   };
 
   const isSuppressedSelfWrite = async (relative: string, filename: string): Promise<boolean> => {
@@ -165,7 +173,7 @@ export function watchProject(options: {
   const watcher: FSWatcher = watch(options.root, {
     ignoreInitial: true,
     atomic: true,
-    awaitWriteFinish: { stabilityThreshold: 250, pollInterval: 75 },
+    awaitWriteFinish: { stabilityThreshold: 80, pollInterval: 30 },
     ignored: (filename) => {
       const relative = relativeTo(options.root, filename);
       return relative !== '' && (isForbiddenSourcePath(relative) || (relative === 'exports' || relative.startsWith('exports/')) || /\.(?:tmp|swp|log)$/.test(relative));
@@ -183,7 +191,7 @@ export function watchProject(options: {
     designSystemWatcher = watch(dsRoot, {
       ignoreInitial: true,
       atomic: true,
-      awaitWriteFinish: { stabilityThreshold: 250, pollInterval: 75 },
+      awaitWriteFinish: { stabilityThreshold: 80, pollInterval: 30 },
       ignored: (filename) => {
         const relative = relativeTo(dsRoot, filename);
         return relative !== '' && (isForbiddenSourcePath(relative) || /\.(?:tmp|swp|log)$/.test(relative));
@@ -200,7 +208,10 @@ export function watchProject(options: {
 
   return {
     markWritten(revision, writtenFiles) {
-      if (revision) lastRevision = revision;
+      if (revision && revision !== lastRevision) {
+        lastRevision = revision;
+        lastInventory = undefined;
+      }
       if (revision && !writtenFiles) changed.clear();
       for (const file of writtenFiles ?? []) changed.delete(file.path);
       const now = Date.now();

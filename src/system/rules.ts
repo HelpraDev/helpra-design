@@ -3,12 +3,19 @@ import type { Diagnostic } from '../contracts/common.js';
 import { RULE_NAMES, type System } from '../contracts/system.js';
 import { tokenCssName } from './token-values.js';
 import type { SourceFiles, TokenBuild } from './tokens.js';
+import { MAX_DOCUMENT_BYTES } from '../contracts/design-system-skill.js';
+import type { SnapshotReader } from '../contracts/project-read.types.js';
 
 export const RULE_PROFILE = 'helpra-rules-v1';
 export interface RuleCoverage { name: typeof RULE_NAMES[number]; path: string; status: 'draft' | 'ready' | 'not-applicable' | 'missing'; structuralReady: boolean; diagnostics: Diagnostic[] }
 export interface RuleReport { profile: string; complete: boolean; ready: number; total: number; sections: RuleCoverage[]; diagnostics: Diagnostic[]; substantiveReview: 'not-performed' }
 
-export function validateRules(system: System, files: SourceFiles, tokens?: TokenBuild): RuleReport {
+export function oversizedMetadataRules(system: System | undefined, reader: SnapshotReader): ReadonlySet<string> {
+  return new Set(Object.values(system?.rules ?? {}).map(rule => rule.path)
+    .filter(path => (reader.members.get(path)?.size ?? 0) > MAX_DOCUMENT_BYTES));
+}
+
+export function validateRules(system: System, files: SourceFiles, tokens?: TokenBuild, omitted?: ReadonlySet<string>): RuleReport {
   const tokenPaths = new Set(Object.values(tokens?.byTheme ?? {}).flatMap(theme => theme.catalog.map(item => item.path)));
   const cssNames = new Set([...tokenPaths].map(tokenCssName));
   const sections: RuleCoverage[] = RULE_NAMES.map(name => {
@@ -16,6 +23,10 @@ export function validateRules(system: System, files: SourceFiles, tokens?: Token
     const diagnostics: Diagnostic[] = [];
     const file = rule?.path ?? `design-system/rules/${name}.md`;
     const warn = (code: string, message: string): void => { diagnostics.push({ code, message, path: file, severity: 'warning' }); };
+    if (rule && omitted?.has(file)) {
+      warn('rule_size_limit', 'Rule was not audited in system metadata because it exceeds 256 KiB');
+      return { name, path: file, status: rule.status, structuralReady: false, diagnostics };
+    }
     const content = files[file];
     if (!rule) warn('missing_rule', `Required ${name} rule record is missing`);
     if (!content?.trim()) warn('empty_rule', `${name}.md must exist and contain nonempty Markdown`);

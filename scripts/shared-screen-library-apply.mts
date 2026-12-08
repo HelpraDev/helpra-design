@@ -151,7 +151,7 @@ export async function applySharedLibrary(
       await plan.verifySource();
     }
     const backups = await makeBackups(changed, backupDir);
-    for (const plan of changed) await ensureRevisionSnapshot(plan.root, plan.before);
+    for (const plan of changed) await ensureRevisionSnapshot(plan.root, plan.before, { provenance: 'rollback' });
     await commit.verify();
     const journal: Journal = {
       schemaVersion: 1, baselineBefore: commit.baselineBefore, baselineAfter: hashBytes(commit.baselineContent),
@@ -175,7 +175,7 @@ export async function applySharedLibrary(
     for (const plan of plans) {
       const live = await sourceRevision(plan.root);
       if (live.contentRevision !== plan.after.contentRevision) throw conflict(plan, 'source revision');
-      if (plan.changes.length) await ensureRevisionSnapshot(plan.root, live);
+      if (plan.changes.length) await ensureRevisionSnapshot(plan.root, live, { provenance: 'rollback' });
     }
     await commit.verify();
     await atomicProjectWrite(commit.root, baselinePath, commit.baselineContent);

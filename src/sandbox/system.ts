@@ -3,7 +3,7 @@ import type { DesignSystemOverview } from "../contracts/design-system-lifecycle.
 import { systemBrowserInputSchema } from "../contracts/system-browser.schemas.js";
 import type { SystemBrowserResult } from "../contracts/system-browser.types.js";
 import { currentLanguage } from "../ui/workbenchI18n.js";
-import tokensCss from "../ui/helpra-tokens.css?raw";
+import tokensCss from "@helpra/ui/tokens.css?raw";
 import overviewEn from "./overview.en.md?raw";
 import overviewRu from "./overview.ru.md?raw";
 import { manifest, projectId, systemId, workingCopyId } from "./project.js";

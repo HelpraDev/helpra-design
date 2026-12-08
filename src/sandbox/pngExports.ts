@@ -1,16 +1,15 @@
+import { browserUuid } from '../shared/browser-uuid.js';
 import type { Artboard } from "../contracts/project.js";
 import { exportInputSchema, type ExportResult } from "../contracts/render.js";
 import { ApiError } from "../ui/ApiError.js";
 import { localized } from "../ui/localizedCopy.js";
 import { backgroundCss, withArtboardColors } from "../ui/artboardBackground.js";
-import { sandboxArtboardView, sandboxTourViewport } from "./previewLocation.js";
+import { sandboxArtboardImage } from "./artboardImage.js";
+import { sandboxArtboardView } from "./previewLocation.js";
 import { missingSandboxItem, type SandboxState } from "./SandboxState.js";
 
 async function png(artboard: Artboard, scale: number): Promise<Blob> {
   const view = sandboxArtboardView(artboard);
-  if (view !== "empty" && (artboard.viewport.width !== sandboxTourViewport.width || artboard.viewport.height !== sandboxTourViewport.height)) {
-    throw new ApiError("invalid_input", localized("PNG демо-макета доступен в исходном размере %1 × %2.", sandboxTourViewport.width, sandboxTourViewport.height));
-  }
   const canvas = document.createElement("canvas");
   canvas.width = artboard.viewport.width * scale;
   canvas.height = artboard.viewport.height * scale;
@@ -20,13 +19,7 @@ async function png(artboard: Artboard, scale: number): Promise<Blob> {
   const context = canvas.getContext("2d");
   if (!context) throw new ApiError("service_unavailable", localized("Не удалось экспортировать PNG"));
   if (view !== "empty") {
-    const image = new Image();
-    const theme = artboard.theme === "light" ? "light" : "dark";
-    image.src = new URL(`./artboard-png/${view}-${theme}.png`, location.href).href;
-    await image.decode();
-    if (image.naturalWidth !== 2 * sandboxTourViewport.width || image.naturalHeight !== 2 * sandboxTourViewport.height) {
-      throw new ApiError("invalid_input", localized("Не удалось экспортировать PNG"));
-    }
+    const image = await sandboxArtboardImage(artboard);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
   } else {
     context.fillStyle = withArtboardColors(artboard.theme, resolve => resolve(backgroundCss(artboard.background)));
@@ -57,7 +50,7 @@ export class SandboxPngExports {
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await bytes.arrayBuffer()));
     signal?.throwIfAborted();
     const sha256 = "sha256:" + Array.from(digest, value => value.toString(16).padStart(2, "0")).join("");
-    const id = "sandbox-png-" + crypto.randomUUID();
+    const id = "sandbox-png-" + browserUuid();
     const name = (artboard.name.replace(/[\\/:*?"<>|]/g, "-") || artboardId) + (scale === 1 ? "" : "@" + scale + "x") + ".png";
     const oldest = this.files.keys().next().value;
     if (this.files.size >= 4 && oldest) this.files.delete(oldest);

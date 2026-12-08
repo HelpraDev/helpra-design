@@ -1,3 +1,4 @@
+import { Input } from "@helpra/ui/primitives";
 import { useState } from "react";
 import type { AppearancePatch } from "./artboardPropertyEdits.js";
 import type { Artboard } from "../contracts/project.js";
@@ -102,7 +103,7 @@ export function ArtboardBackgroundField({
               onCommit({ background: { kind: "solid", color: next } });
             }}
           />
-          <input
+          <Input containerClassName="design-inline-field"
             type="text"
             className="inspector-input mono"
             aria-label="HEX"

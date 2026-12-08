@@ -1,5 +1,6 @@
 import path from 'node:path';
-import ts from 'typescript';
+import { SNAPSHOT_SKILL_PATH, type DesignSystemSkillFields } from '../contracts/design-system-skill.js';
+import { loadTypeScript } from '../project/compilers.js';
 import type { BriefSystem, ProjectBriefOptions } from '../contracts/project-brief.js';
 import type { ProjectReadBudget, SnapshotReader } from '../contracts/project-read.types.js';
 import { componentSchema, type System } from '../contracts/system.js';
@@ -10,6 +11,7 @@ import { readDescriptor } from '../project/snapshot-topology.js';
 import { tokenDigest } from './tokens.js';
 
 async function libraryExports(reader: SnapshotReader, budget: ProjectReadBudget) {
+ const ts = loadTypeScript();
  const names = new Map<string, Set<string>>();
  if (!reader.members.has(COMPONENT_BARREL)) return names;
  const { content } = await reader.readFile(COMPONENT_BARREL);
@@ -31,7 +33,7 @@ async function libraryExports(reader: SnapshotReader, budget: ProjectReadBudget)
 }
 export interface ObservedUse { count: number; artboardId: string; path: string }
 
-export async function systemDigest(reader: SnapshotReader, system: System | undefined, input: ProjectBriefOptions, uses: Map<string, ObservedUse>, artboards: ReadonlyMap<string, string>, budget: ProjectReadBudget, warnings: Set<string>) {
+export async function systemDigest(reader: SnapshotReader, system: System | undefined, input: ProjectBriefOptions, uses: Map<string, ObservedUse>, artboards: ReadonlyMap<string, string>, budget: ProjectReadBudget, warnings: Set<string>, skill: DesignSystemSkillFields) {
  const dto: BriefSystem = { documents: [] };
  const components = reader.record.files.filter(f => inComponentLibrary(f.path) && f.path.endsWith('/component.json'));
  if (input.includeComponents) {
@@ -61,12 +63,13 @@ export async function systemDigest(reader: SnapshotReader, system: System | unde
  }
  if (!system) warnings.add('The saved project has no system descriptor.');
  if (input.includeTokens) dto.tokens = system ? await tokenDigest(reader, system, budget, warnings) : {};
+ Object.assign(dto, skill);
  const rules = Object.values(system?.rules ?? {}).map(rule => rule.path);
  const docs = new Set([...rules, ...reader.record.files.filter(f => f.path.startsWith('design-system/') && f.path.endsWith('.md')).map(f => f.path)]);
  for (const file of docs) {
   if (!reader.members.has(file)) { warnings.add('Some declared system documents are unavailable.'); continue; }
   if (dto.documents.length >= 64) { warnings.add('The system document list was shortened.'); break; }
-  const { content } = await reader.readFile(file);
+  const content = file === SNAPSHOT_SKILL_PATH ? skill.skillMarkdown ?? '' : (await reader.readFile(file)).content;
   const title = /^#[ \t]+([^\r\n]+)/mu.exec(content)?.[1]?.trim() || path.posix.basename(file, '.md');
   dto.documents.push({ title: title.slice(0, 200), path: file });
  }

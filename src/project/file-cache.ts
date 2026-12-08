@@ -1,6 +1,7 @@
 import type { BigIntStats } from 'node:fs';
 
 const MAX_ENTRIES = 20_000;
+const MAX_PARSED_ENTRIES = 2_048;
 const MAX_ENTRY_BYTES = 2 * 1024 * 1024;
 const MAX_BYTES = 48 * 1024 * 1024;
 const RACY_NS = 200_000_000n;
@@ -18,6 +19,7 @@ interface CachedFile {
 /** Workspace-owned metadata only. Access and inode checks precede every cache lookup. */
 export class FileCache {
  private readonly files = new Map<string, CachedFile>();
+ private readonly parsed = new Map<string, unknown>();
  private bytes = 0;
  private closed = false;
 
@@ -52,10 +54,33 @@ export class FileCache {
   }
  }
 
- close(): void { this.closed = true; this.files.clear(); this.bytes = 0; }
+ /** Content-addressed parsed cache: caller MUST verify disk stat + content hash first. */
+ readParsed<T>(key: string): { value: T } | undefined {
+  if (!this.parsed.has(key)) return;
+  const value = this.parsed.get(key);
+  this.parsed.delete(key);
+  this.parsed.set(key, value);
+  return { value: structuredClone(value) as T };
+ }
+
+ writeParsed<T>(key: string, value: T): void {
+  if (this.closed) return;
+  this.parsed.delete(key);
+  this.parsed.set(key, structuredClone(value));
+  if (this.parsed.size > MAX_PARSED_ENTRIES) {
+   const oldest = this.parsed.keys().next();
+   if (!oldest.done) this.parsed.delete(oldest.value);
+  }
+ }
+
+ close(): void { this.closed = true; this.files.clear(); this.parsed.clear(); this.bytes = 0; }
 
  private delete(path: string, file: CachedFile): void {
   this.files.delete(path);
   this.bytes -= file.bytes;
  }
 }
+
+const workspaceFileCaches = new WeakMap<object, FileCache>();
+export function attachWorkspaceFileCache(workspace: object, cache: FileCache): void { workspaceFileCaches.set(workspace, cache); }
+export function workspaceFileCache(workspace: object): FileCache | undefined { return workspaceFileCaches.get(workspace); }

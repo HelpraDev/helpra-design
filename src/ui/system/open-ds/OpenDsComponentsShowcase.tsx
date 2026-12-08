@@ -1,5 +1,7 @@
+import { Badge, Button, Card, Input } from "@helpra/ui/primitives";
 import { useState } from "react";
 import { CustomSelect } from "../../CustomSelect.js";
+import { Icon } from "../../icons.js";
 import { useWorkbenchLanguage, type Language } from "../../workbenchI18n.js";
 import { ASSET_GROUPS, type OpenDsTheme } from "./openDsCatalogData.js";
 import { OpenDsIcon } from "./OpenDsIcons.js";
@@ -23,12 +25,12 @@ export function OpenDsComponentsAndAssets({
       name: "Button",
       content: (
         <div className="ds-preview-flex">
-          <button type="button" className="helpra-button helpra-button--sm helpra-button--primary">{pick(lang, "Сохранить", "Save")}</button>
-          <button type="button" className="helpra-button helpra-button--sm helpra-button--secondary">{pick(lang, "Отмена", "Cancel")}</button>
-          <button type="button" className="helpra-button helpra-button--sm helpra-button--ghost">{pick(lang, "Без фона", "Ghost")}</button>
-          <button type="button" className="helpra-button helpra-button--sm helpra-button--danger">{pick(lang, "Удалить", "Delete")}</button>
-          <button type="button" className="helpra-button helpra-button--sm helpra-button--secondary" disabled>{pick(lang, "Недоступно", "Disabled")}</button>
-          <button type="button" className="helpra-button helpra-button--sm helpra-button--secondary">{pick(lang, "Повторить", "Retry")}</button>
+          <Button size="sm" variant="primary">{pick(lang, "Сохранить", "Save")}</Button>
+          <Button size="sm" variant="secondary">{pick(lang, "Отмена", "Cancel")}</Button>
+          <Button size="sm" variant="ghost">{pick(lang, "Без фона", "Ghost")}</Button>
+          <Button size="sm" variant="danger">{pick(lang, "Удалить", "Delete")}</Button>
+          <Button size="sm" variant="secondary" disabled>{pick(lang, "Недоступно", "Disabled")}</Button>
+          <Button size="sm" variant="secondary">{pick(lang, "Повторить", "Retry")}</Button>
         </div>
       ),
     },
@@ -44,9 +46,7 @@ export function OpenDsComponentsAndAssets({
             ["warning", "Проверка", "Review"],
             ["danger", "Ошибка", "Error"],
           ] as const).map(([tone, ru, en]) => (
-            <span key={tone} className={`helpra-badge helpra-badge--md helpra-badge--${tone}`} data-tone={tone}>
-              {pick(lang, ru, en)}
-            </span>
+            <Badge key={tone} tone={tone}>{pick(lang, ru, en)}</Badge>
           ))}
         </div>
       ),
@@ -61,10 +61,7 @@ export function OpenDsComponentsAndAssets({
             ["danger", "Отключён", "Disabled"],
             ["neutral", "Черновик", "Draft"],
           ] as const).map(([tone, ru, en]) => (
-            <span key={tone} className={`helpra-badge helpra-badge--md helpra-badge--${tone}`} data-tone={tone}>
-              <span className="helpra-badge__dot" aria-hidden="true" />
-              <span>{pick(lang, ru, en)}</span>
-            </span>
+            <Badge key={tone} tone={tone} dot>{pick(lang, ru, en)}</Badge>
           ))}
         </div>
       ),
@@ -73,25 +70,23 @@ export function OpenDsComponentsAndAssets({
       name: "Card",
       content: (
         <div className="ds-preview-grid-2">
-          <div className="helpra-card helpra-card--md">
+          <Card as="div" padding="md">
             <div className="ds-preview-card-head">
               <p className="ds-preview-card-title">{pick(lang, "Тариф «Команда»", "Team plan")}</p>
-              <span className="helpra-badge helpra-badge--sm helpra-badge--success" data-tone="success">
-                {pick(lang, "Оплачен", "Paid")}
-              </span>
+              <Badge size="sm" tone="success">{pick(lang, "Оплачен", "Paid")}</Badge>
             </div>
             <p className="ds-preview-card-desc">
               {pick(lang, "До 5 сотрудников и 3 каналов поддержки.", "Up to 5 team members and 3 support channels.")}
             </p>
-          </div>
-          <div className="helpra-card helpra-card--sm">
+          </Card>
+          <Card as="div" padding="sm">
             <div className="ds-preview-card-head">
               <p className="ds-preview-card-title">{pick(lang, "Компактная карточка", "Compact card")}</p>
             </div>
             <p className="ds-preview-card-desc">
               {pick(lang, 'padding="sm" — для списков и превью.', 'padding="sm" — for compact lists and previews.')}
             </p>
-          </div>
+          </Card>
         </div>
       ),
     },
@@ -101,24 +96,24 @@ export function OpenDsComponentsAndAssets({
         <div className="ds-preview-grid-2">
           <div className="helpra-field">
             <span className="helpra-field__label">{pick(lang, "Название пространства", "Workspace name")}</span>
-            <input type="text" className="helpra-input" readOnly value={pick(lang, "Основное пространство поддержки", "Primary support workspace")} aria-label={pick(lang, "Название пространства", "Workspace name")} />
+            <Input containerClassName="design-inline-field" type="text" className="helpra-input" readOnly value={pick(lang, "Основное пространство поддержки", "Primary support workspace")} aria-label={pick(lang, "Название пространства", "Workspace name")} />
             <span className="helpra-field__description">{pick(lang, "Название видно сотрудникам рабочего пространства.", "Visible to all members of this workspace.")}</span>
           </div>
           <div className="helpra-field">
             <span className="helpra-field__label">{pick(lang, "Email ответственного", "Owner email")}</span>
-            <input type="email" className="helpra-input is-invalid" readOnly value="wrong-address" aria-invalid="true" aria-label={pick(lang, "Email ответственного", "Owner email")} />
+            <Input containerClassName="design-inline-field" type="email" className="helpra-input is-invalid" readOnly value="wrong-address" aria-invalid="true" aria-label={pick(lang, "Email ответственного", "Owner email")} />
             <span className="helpra-field__error">{pick(lang, "Введите корректный email.", "Enter a valid email address.")}</span>
           </div>
           <div className="helpra-field">
             <span className="helpra-field__label">{pick(lang, "Поиск", "Search")}</span>
             <div className="helpra-search-field">
-              <OpenDsIcon symbol="ds-icon-search" size={14} className="helpra-search-field__icon" />
-              <input type="search" className="helpra-input helpra-search-field__input" readOnly placeholder={pick(lang, "Найти обращение", "Find a conversation")} aria-label={pick(lang, "Поиск", "Search")} />
+              <Icon name="search" size={14} className="ds-icon helpra-search-field__icon" />
+              <Input containerClassName="design-inline-field" type="search" className="helpra-input helpra-search-field__input" readOnly placeholder={pick(lang, "Найти обращение", "Find a conversation")} aria-label={pick(lang, "Поиск", "Search")} />
             </div>
           </div>
           <div className="helpra-field">
             <span className="helpra-field__label">{pick(lang, "Системное значение", "System value")}</span>
-            <input type="text" className="helpra-input" disabled value={pick(lang, "Синхронизировано сервером", "Synchronized by server")} aria-label={pick(lang, "Системное значение", "System value")} />
+            <Input containerClassName="design-inline-field" type="text" className="helpra-input" disabled value={pick(lang, "Синхронизировано сервером", "Synchronized by server")} aria-label={pick(lang, "Системное значение", "System value")} />
           </div>
         </div>
       ),

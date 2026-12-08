@@ -1,8 +1,8 @@
 import { localized } from "./localizedCopy.js";
-import { useCallback } from "react";
+import { recordGitHubStarValueAction } from "./githubStarPrompt.js";
+import { useCallback, useState } from "react";
 import type { Artboard } from "../contracts/project.js";
 import type { PreviewContextMenu } from "../contracts/render.js";
-import type { ArtboardApprovalStatus } from "../contracts/artboard-approval.js";
 import { errorMessage, type DesignClient } from "./api.js";
 import { publicSandbox } from "./publicSandbox.js";
 import {
@@ -11,21 +11,34 @@ import {
   useContextMenu,
   useContextMenuResolver,
   type ContextMenuItem,
+  type ContextMenuState,
 } from "./ContextMenu.js";
 import { exportResultSchema, jsonSchema, threadSchema, type Camera, type Comments, type OpenProject, type Topology } from "./models.js";
 import type { useCanvasPlacement } from "./useCanvasPlacement.js";
 import type { useApprovalsPanel } from "./approvals/useApprovalsPanel.js";
+import type { SceneFrame } from "./scene.js";
+import type { useArtboardCommands } from "./useArtboardCommands.js";
+import { hasProjectPermission } from "./external/useProjectAccess.js";
+import { approvalStatusItems, buildArtboardGroupMenu } from "./artboardContextMenuItems.js";
+import type { CanvasTaskDraft } from './CanvasTaskComposer.js';
+import { poolThreadMenuItem } from "./CommentPoolControls.js";
+import type { CameraStore } from "./cameraStore.js";
+import type { CommentPool } from "./useCommentPool.js";
 
 interface Options {
   client: DesignClient;
   project: OpenProject;
   topology: Topology;
   comments: Comments | null;
-  camera: Camera;
+  commentPool?: CommentPool;
+  cameraStore: CameraStore;
   setCamera: React.Dispatch<React.SetStateAction<Camera>>;
   placement: ReturnType<typeof useCanvasPlacement>;
   approvals: ReturnType<typeof useApprovalsPanel>;
-  onPlayFrame: (id: string) => void;
+  groupCommands: ReturnType<typeof useArtboardCommands>['group'];
+  groupFrames: readonly SceneFrame[];
+  onSelectArtboard(id: string): boolean;
+  onPlayFrame: (id: string, opener?: HTMLElement) => void;
   onFocusArtboard: (id: string) => void;
   onOpenProperties: (id: string) => void;
   onFitAll: () => void;
@@ -40,10 +53,14 @@ export function useWorkbenchContextMenus(options: Options) {
     project,
     topology,
     comments,
-    camera,
+    commentPool,
+    cameraStore,
     setCamera,
     placement,
     approvals,
+    groupCommands,
+    groupFrames,
+    onSelectArtboard,
     onPlayFrame,
     onFocusArtboard,
     onOpenProperties,
@@ -54,6 +71,8 @@ export function useWorkbenchContextMenus(options: Options) {
   } = options;
 
   const menu = useContextMenu();
+  const [groupSend, setGroupSend] = useState<CanvasTaskDraft>();
+  const closeGroupSend = useCallback(() => setGroupSend(undefined), []);
 
   const copyLink = useCallback(
     (params: Record<string, string>, notice: string) => {
@@ -81,7 +100,10 @@ export function useWorkbenchContextMenus(options: Options) {
           exportResultSchema,
         );
         const file = result.files[0];
-        if (file) await client.download(file.resource.url, file.name);
+        if (file) {
+          await client.download(file.resource.url, file.name);
+          recordGitHubStarValueAction(client.identity?.mode);
+        }
       } catch (reason) {
         onNotice(publicSandbox ? errorMessage(reason) : localized("Не удалось экспортировать PNG"));
       }
@@ -90,7 +112,7 @@ export function useWorkbenchContextMenus(options: Options) {
   );
 
   const buildArtboardItems = useCallback(
-    (artboard: Artboard, selectedText?: string): ContextMenuItem[] => {
+    (artboard: Artboard, selectedText?: string, opener?: HTMLElement): ContextMenuItem[] => {
       const items: ContextMenuItem[] = [];
       if (selectedText) {
         items.push({
@@ -106,7 +128,7 @@ export function useWorkbenchContextMenus(options: Options) {
         id: "ab-play",
         label: localized("Просмотр макета"),
         icon: "play",
-        onSelect: () => onPlayFrame(artboard.id),
+        onSelect: () => onPlayFrame(artboard.id, opener),
       });
       if (placement.canDuplicate) {
         items.push({
@@ -146,23 +168,10 @@ export function useWorkbenchContextMenus(options: Options) {
           onSelect: () => void placement.toggleReference(artboard),
         });
       }
-      if (approvals.canEdit) {
+      const statuses = approvals.canEdit ? approvalStatusItems([artboard], approvals) : [];
+      if (statuses.length) {
         items.push({ kind: "separator", id: "ab-status-sep" });
-        items.push({ kind: "label", id: "ab-status-label", text: localized("Статус одобрения") });
-        const statuses: ReadonlyArray<[ArtboardApprovalStatus, string]> = [
-          ["in_progress", localized("В работе")],
-          ["pending_approval", localized("На одобрение")],
-          ["approved", localized("Одобрено")],
-          ["needs_rework", localized("На переделку")],
-        ];
-        for (const [status, label] of statuses) {
-          items.push({
-            id: `ab-status-${status}`,
-            label,
-            checked: artboard.approval?.status === status,
-            onSelect: () => void approvals.setStatus(artboard.id, status),
-          });
-        }
+        items.push(...statuses);
       }
       items.push({ kind: "separator", id: "ab-edit-sep" });
       items.push({
@@ -194,6 +203,19 @@ export function useWorkbenchContextMenus(options: Options) {
     [approvals, client, exportPng, onOpenProperties, onPlayFrame, placement],
   );
 
+  function resolveArtboardMenu(board: Artboard, point: { x: number; y: number }, target?: EventTarget | null,
+    selectedText?: string): ContextMenuState {
+    const member = groupFrames.find(frame => frame.artboard.id === board.id);
+    if (!member || groupFrames.length < 2) {
+      onSelectArtboard(board.id);
+      const opener = target instanceof Element ? target.closest<HTMLElement>("button, [tabindex]") : null;
+      return { ...point, label: board.name, items: buildArtboardItems(board, selectedText, opener ?? undefined) };
+    }
+    return buildArtboardGroupMenu({ workingCopyId: project.workingCopyId, groupFrames, member, topology, point, target, approvals,
+      groupCommands, placement, openComposer: setGroupSend, onNotice,
+      canSend: !publicSandbox && client.can('design_reply_comment') && hasProjectPermission(client, 'comments.write') });
+  }
+
   const openFromPreview = useCallback(
     (
       artboardId: string,
@@ -206,11 +228,17 @@ export function useWorkbenchContextMenus(options: Options) {
         menu?.close();
         return;
       }
+      const title = document.querySelector<HTMLButtonElement>(
+        `article.artboard[data-artboard-id="${CSS.escape(artboardId)}"] .frame-title:not([inert] *)`,
+      ) ?? undefined;
       if (event.editableTarget) {
         menu?.open({
           x: point.x,
           y: point.y,
           label: localized("Текст"),
+          source: title,
+          restoreFocusOnSelect: false,
+          input: event.input,
           items: buildPreviewEditableMenu(event, onEditAction),
         });
         return;
@@ -218,13 +246,12 @@ export function useWorkbenchContextMenus(options: Options) {
       const board = topology.artboards.find(({ value }) => value.id === artboardId)?.value;
       if (!board) return;
       menu?.open({
-        x: point.x,
-        y: point.y,
-        label: board.name,
-        items: buildArtboardItems(board, event.selectedText || undefined),
+        ...resolveArtboardMenu(board, point, title, event.selectedText || undefined),
+        source: title,
+        input: event.input,
       });
     },
-    [buildArtboardItems, menu, placement, topology.artboards],
+    [menu, placement, resolveArtboardMenu, topology.artboards],
   );
 
   // Priority 100: Cancel Ghost Placement on RMB without opening menu
@@ -292,7 +319,7 @@ export function useWorkbenchContextMenus(options: Options) {
   // Priority 55: Comment pin or DiscussionsPanel thread row
   useContextMenuResolver(55, (_event, target) => {
     const el = target instanceof Element
-      ? target.closest<HTMLElement>(".comment-pin[data-thread-id], .discussion-row[data-thread-id]")
+      ? target.closest<HTMLElement>(".comment-pin[data-thread-id], .discussion-row[data-thread-id], [data-comment-pool-menu][data-thread-id]")
       : null;
     if (!el) return null;
     const tid = el.dataset.threadId;
@@ -307,6 +334,8 @@ export function useWorkbenchContextMenus(options: Options) {
         onSelect: () => copyLink({ artboardId: thread.target.artboardId, threadId: thread.id }, localized("Ссылка на обсуждение скопирована")),
       },
     ];
+    const poolItem = poolThreadMenuItem(commentPool, thread);
+    if (poolItem) items.push(poolItem);
     if (client.can("design_set_comment_status")) {
       const next = thread.status === "resolved" ? "open" : "resolved";
       items.push({
@@ -356,43 +385,15 @@ export function useWorkbenchContextMenus(options: Options) {
     return items;
   });
 
-  // Priority 50: Page row in CanvasNavPanel
-  useContextMenuResolver(50, (_event, target) => {
-    const row = target instanceof Element
-      ? target.closest<HTMLElement>(".canvas-nav-page-row[data-page-id]")
-      : null;
-    if (!row) return null;
-    const pageId = row.dataset.pageId;
-    if (!pageId) return null;
-    const items: ContextMenuItem[] = [
-      {
-        id: "nav-page-link",
-        label: localized("Скопировать ссылку"),
-        icon: "link",
-        onSelect: () => copyLink({ pageId }, localized("Ссылка на страницу скопирована")),
-      },
-    ];
-    if (placement.canDuplicate && placement.hasClipboard()) {
-      items.push({
-        id: "nav-page-paste",
-        label: localized("Вставить макет на страницу"),
-        icon: "copy",
-        shortcut: formatShortcut("Mod+V"),
-        onSelect: () => void placement.pasteArtboard(undefined, pageId),
-      });
-    }
-    return items;
-  });
-
   // Priority 40: Artboard frame or header on canvas
-  useContextMenuResolver(40, (_event, target) => {
+  useContextMenuResolver(40, (event, target) => {
     const el = target instanceof Element
       ? target.closest<HTMLElement>("article.artboard[data-artboard-id]")
       : null;
     if (!el || wasRightDrag()) return null;
     const board = topology.artboards.find(({ value }) => value.id === el.dataset.artboardId)?.value;
     if (!board) return null;
-    return buildArtboardItems(board);
+    return resolveArtboardMenu(board, { x: event.clientX, y: event.clientY }, el);
   });
 
   // Priority 30: Empty workspace canvas
@@ -402,6 +403,7 @@ export function useWorkbenchContextMenus(options: Options) {
       : null;
     if (!ws || wasRightDrag()) return null;
     const bounds = ws.getBoundingClientRect();
+    const camera = cameraStore.get();
     const canvasPoint = {
       x: (event.clientX - bounds.left - camera.x) / camera.zoom,
       y: (event.clientY - bounds.top - camera.y) / camera.zoom,
@@ -452,5 +454,5 @@ export function useWorkbenchContextMenus(options: Options) {
     return items;
   });
 
-  return { openFromPreview };
+  return { openFromPreview, groupSend, closeGroupSend };
 }

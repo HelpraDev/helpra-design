@@ -43,7 +43,7 @@ test.each([
  ['design_manage_design_system_themes', 'oneOf', ['action', 'colorScheme', 'expectedRevision', 'forceDetach', 'fromThemeId', 'label', 'patches', 'systemId', 'theme', 'themeId', 'themeIds'], ['action', 'expectedRevision', 'systemId']],
  ['design_upsert_ds_doc', 'anyOf', ['docPath', 'expectedRevision', 'expectedSha256', 'hunks', 'markdown', 'order', 'systemId'], ['docPath', 'expectedRevision', 'systemId']],
  ['design_mutate_annotation', 'oneOf', ['expectedRevision', 'id', 'kind', 'operationId', 'pageId', 'value', 'workingCopyId'], ['expectedRevision', 'kind', 'operationId', 'pageId', 'workingCopyId']],
- ['design_touch_recent', 'oneOf', ['canvasId', 'kind', 'systemId', 'workingCopyId'], ['kind']],
+ ['design_touch_recent', 'oneOf', ['canvasId', 'kind', 'pageId', 'systemId', 'workingCopyId'], ['kind']],
 ] as const)('%s keeps its strict alternatives and exposes every branch field', (name, keyword, properties, required) => {
  const schema = tools.find(tool => tool.name === name)?.inputSchema;
  expect(schema?.[keyword]).toEqual(operations.find(operation => operation.name === name)?.inputSchema[keyword]);
@@ -56,6 +56,29 @@ const systemEdit = { systemId: 'system', expectedRevision };
 const documentEdit = { ...systemEdit, docPath: 'docs/guide.md' };
 const annotationEdit = { workingCopyId: 'project', operationId: 'edit', pageId: 'page', expectedRevision };
 const jsonSchemaValidator = new AjvJsonSchemaValidator();
+
+test.each([
+ ['design_find_elements', { workingCopyId: 'project' }],
+ ['design_extract_html_component', { workingCopyId: 'project', expectedRevision, operationId: 'extract', name: 'button' }],
+] as const)('%s advertises a portable selector pattern with the same grammar as the service', (name, input) => {
+ const tool = tools.find(tool => tool.name === name);
+ if (!tool) throw new Error(`Missing tool ${name}`);
+ const property = z.object({ pattern: z.string() }).parse(tool.inputSchema.properties?.selector);
+ expect(property.pattern).not.toMatch(/\\u[\da-f]{4}|\(\?!/i);
+ const validate = jsonSchemaValidator.getValidator(tool.inputSchema);
+ for (const [selector, valid] of [
+  ['button.primary#submit[data-label="Да, продолжить"],\u2028#cancel', true],
+  ["button[data-label='Да, продолжить']", true],
+  ['button[data-label="Да\u2028продолжить"]', false],
+  ["button[data-label='Да\u2029продолжить']", false],
+  ['button > span', false],
+  ['button,', false],
+ ] as const) {
+  const toolInput = { ...input, selector };
+  expect(validate(toolInput)).toMatchObject({ valid });
+  expect(operationSchemas[name].safeParse(toolInput).success).toBe(valid);
+ }
+});
 
 test.each([
  ['design_clone_project', [{ sourceWorkingCopyId: 'project', slug: 'copy' }, { repository: 'https://example.org/repo', destination: 'copy' }], { sourceWorkingCopyId: 'project', destination: 'copy' }],

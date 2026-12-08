@@ -59,6 +59,7 @@
 
 .ghost-artboard-size {
   padding: 4px 10px;
+  border: 0;
   border-radius: var(--radius-pill);
   background: var(--float-bg);
   color: var(--ink);

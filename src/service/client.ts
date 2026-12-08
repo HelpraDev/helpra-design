@@ -22,10 +22,12 @@ export function serverOrigin(input: string): string {
 export function createServiceClient(options: { origin: string; token?: string; expectedActor?: 'human' | 'agent'; remote?: boolean; stdio?: boolean }) {
   if (!options.token && (options.remote || options.expectedActor !== 'human')) throw new DesignError('unauthorized', 'A bearer token is required for this connection.');
   const origin = options.remote ? serverOrigin(options.origin) : localOrigin(options.origin);
-  async function request(route: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<Response> {
+  async function request(route: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }): Promise<Response> {
     try {
       const url = `${origin}${route}`;
-      const outgoing = { ...init, headers: { ...init?.headers, ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}) }, signal: AbortSignal.timeout(120_000) };
+      const timeout = AbortSignal.timeout(120_000);
+      const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+      const outgoing = { ...init, headers: { ...init?.headers, ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}) }, signal };
       return options.remote
         ? await fetch(url, { ...outgoing, credentials: 'omit', redirect: 'error' })
         : await requestLoopback(url, outgoing);
@@ -46,12 +48,15 @@ export function createServiceClient(options: { origin: string; token?: string; e
     if (identity.actor !== options.expectedActor) throw new DesignError('forbidden', 'The service did not authenticate the requested actor.');
     verified = true;
   }
-  function execute<N extends OperationName>(name: N, input: OperationInput<N>): Promise<OperationResult<OperationOutput<N>>>;
-  function execute(name: string, input: unknown): Promise<OperationResult<unknown>>;
-  async function execute(name: string, input: unknown): Promise<OperationResult<unknown>> {
+  function execute<N extends OperationName>(name: N, input: OperationInput<N>, signal?: AbortSignal): Promise<OperationResult<OperationOutput<N>>>;
+  function execute(name: string, input: unknown, signal?: AbortSignal): Promise<OperationResult<unknown>>;
+  async function execute(name: string, input: unknown, signal?: AbortSignal): Promise<OperationResult<unknown>> {
     await verify();
+    const wireInput = options.stdio && (name === 'design_create_comment' || name === 'design_reply_comment')
+      && input && typeof input === 'object' && 'authorType' in input && input.authorType === 'agent'
+      ? { ...input, authorType: undefined } : input;
     return json(`/api/operations/${encodeURIComponent(name)}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', ...(options.stdio ? { [stdioBridgeHeader]: '1' } : {}) }, body: JSON.stringify(input),
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(options.stdio ? { [stdioBridgeHeader]: '1' } : {}) }, body: JSON.stringify(wireInput), signal,
     });
   }
   return {

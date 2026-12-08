@@ -41,7 +41,7 @@
   .entry-form input,
   .entry-form select,
   .entry-form textarea,
-  .thread-detail form textarea {
+  .thread-detail .message .comment-message-input textarea {
     font-size: 16px;
   }
 
@@ -58,8 +58,6 @@
   .dialog .button,
   .entry-form .button,
   .project-picker .button,
-  .app-shell .segmented button,
-  .dialog .segmented button,
   .thread-detail > .button:first-child {
     min-height: 36px;
     font-size: 15px;
@@ -69,11 +67,9 @@
   .app-shell small,
   .app-shell code,
   .app-shell .mono,
-  .app-shell .badge,
   .dialog small,
   .dialog code,
   .dialog .mono,
-  .dialog .badge,
   .entry-form .local-note,
   .recent-list small,
   .eyebrow,
@@ -143,7 +139,6 @@
 
   .thread-preview > div,
   .message > div,
-  .thread-detail-heading,
   .selection-title,
   .scope-summary,
   .validation-checks > div > div {
@@ -154,32 +149,18 @@
     gap: var(--gap-sm);
   }
 
-  .capture-pair,
-  .thread-status-actions {
+  .capture-pair {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .capture-pair > .button,
-  .thread-status-actions .button {
+  .capture-pair > .button {
     flex: none;
     width: 100%;
   }
 
   .capture-pair svg {
     width: 16px;
-  }
-
-  .app-shell .badge {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .global-error,
-  .global-notice,
-  .workspace-warning {
-    font-size: 15px;
-    overflow-wrap: anywhere;
   }
 
   .source-reference code,

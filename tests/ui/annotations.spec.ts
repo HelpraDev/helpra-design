@@ -242,7 +242,7 @@ test("All pages applies page offsets once, fits outlying and annotation-only obj
     expect(bounds.y + bounds.height).toBeLessThanOrEqual(surface.y + surface.height + 1);
   }
   const secondFrame = page.locator(`article.artboard[data-page-id="${pageId}"]`);
-  const offsetY = await secondFrame.evaluate((element) => Number.parseFloat((element as HTMLElement).style.top));
+  const offsetY = await secondFrame.evaluate((element) => Number.parseFloat(getComputedStyle(element).getPropertyValue("--artboard-y")));
   expect(offsetY).toBeGreaterThan(0);
   expect(await item(page, moving.annotationId).evaluate((element) => Number.parseFloat((element as HTMLElement).style.top))).toBe(80 + offsetY);
   const framePositions = await page.locator("article.artboard[data-artboard-id]").evaluateAll((elements) => elements.map((element) => ({ id: element.getAttribute("data-artboard-id"), style: element.getAttribute("style") })));

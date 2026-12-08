@@ -1,0 +1,146 @@
+.saved-drawing-overlay {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 8;
+}
+.saved-drawing-overlay path {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.saved-drawing-texts {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.saved-drawing-texts .drawing-text-mark {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.saved-drawing-overlay.closed {
+  opacity: 0.45;
+}
+.pencil-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  touch-action: none;
+  user-select: none;
+}
+.pencil-surface.drawing {
+  cursor: crosshair;
+}
+.pencil-surface.text-tool {
+  cursor: text;
+}
+.drawing-text-world {
+  position: absolute;
+  inset: 0;
+  transform-origin: top left;
+  pointer-events: none;
+}
+.text-tool:not(.composer-open) .drawing-text-mark {
+  pointer-events: auto;
+  cursor: grab;
+}
+.pencil-surface .drawing-text-mark:is(:hover, .selected) {
+  outline: 1px solid color-mix(in srgb, currentColor, transparent 45%);
+  outline-offset: 2px;
+}
+.drawing-text-mirror {
+  display: block;
+}
+.drawing-text-mirror[data-empty] {
+  min-width: 0.8em;
+}
+textarea.drawing-text-input {
+  position: absolute;
+  inset: 0;
+  width: calc(100% + 2px);
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  font-optical-sizing: inherit;
+  white-space: inherit;
+  tab-size: inherit;
+  color: transparent;
+  text-shadow: none;
+  overflow: hidden;
+  pointer-events: auto;
+  user-select: text;
+}
+.drawing-text-input:focus {
+  box-shadow: none;
+  outline: none;
+}
+.drawing-text-input::selection {
+  background: color-mix(in srgb, var(--text-copper), transparent 68%);
+  color: transparent;
+}
+.pencil-surface.eraser {
+  cursor: none;
+}
+.pencil-surface.composer-open {
+  pointer-events: none;
+}
+.pencil-draft-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+.pencil-eraser-cursor circle {
+  stroke: var(--float-bg);
+  stroke-width: 3;
+}
+.pencil-eraser-cursor circle:last-child {
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+.comment-popup[data-comment-drawing] {
+  max-height: var(--drawing-composer-max-height, calc(100dvh - 88px));
+}
+.drawing-composer {
+  left: 50%;
+  bottom: var(--drawing-composer-bottom, 16px);
+  transform: translateX(-50%);
+  overflow: hidden;
+  max-width: calc(100vw - 32px);
+}
+.drawing-composer > .comment-popup-content {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+.drawing-composer > .comment-popup-content > .canvas-comment-heading {
+  flex: none;
+}
+.drawing-composer > .comment-popup-content > .comment-composer {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.drawing-composer-meta {
+  margin-inline-start: auto;
+  font-size: var(--font-size-label);
+  color: var(--text-muted);
+}
+.drawing-snapshot {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  color: var(--ink);
+}
+
+.drawing-snapshot img {
+  display: block;
+  max-width: 100%;
+  max-height: 150px;
+  border-radius: var(--radius-detail);
+}

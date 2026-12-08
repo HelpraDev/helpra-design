@@ -6,8 +6,10 @@ import type { CommentEvidenceResult, OperationInput, SourceEvidenceDiff } from '
 import type { WorkspaceService } from '../contracts/project.js';
 import type { ReviewService } from '../contracts/review.js';
 import type { DesignService } from '../system/index.js';
+import { SNAPSHOT_LEASE_MS } from '../project/snapshot-retention.js';
+import { withSnapshotReadScope } from '../project/snapshot-read-scope.js';
 
-const cursorSchema = z.strictObject({ workingCopyId: z.string(), threadId: z.string(), threadVersion: z.number().int(), offset: z.number().int().nonnegative(), selectionHash: z.string() });
+const cursorSchema = z.strictObject({ workingCopyId: z.string(), threadId: z.string(), threadVersion: z.number().int(), offset: z.number().int().nonnegative(), selectionHash: z.string(), expiresAt: z.number().int().positive().optional() });
 const TEXT_LIMIT = 256 * 1024;
 const selectionHash = (paths: string[] | undefined): string => createHash('sha256').update(JSON.stringify(paths === undefined ? null : [...new Set(paths)].sort())).digest('hex');
 
@@ -19,6 +21,7 @@ function start(input: OperationInput<'design_get_comment_evidence'>, threadVersi
   if (cursor.workingCopyId !== input.workingCopyId) throw new DesignError('invalid_input', 'Evidence cursor belongs to another working copy.');
   if (cursor.threadId !== input.threadId || cursor.threadVersion !== threadVersion) throw new DesignError('thread_conflict', 'Discussion changed since the previous evidence page.');
   if (cursor.selectionHash !== selectionHash(input.paths)) throw new DesignError('invalid_input', 'Evidence cursor belongs to a different path selection.');
+  if (cursor.expiresAt && cursor.expiresAt <= Date.now()) throw new DesignError('snapshot_unavailable', 'Evidence cursor expired');
   return cursor.offset;
 }
 
@@ -37,6 +40,10 @@ async function addContent(workspace: WorkspaceService, workingCopyId: string, fr
 }
 
 export async function getCommentEvidence(workspace: WorkspaceService, design: DesignService, review: ReviewService, input: OperationInput<'design_get_comment_evidence'>): Promise<CommentEvidenceResult> {
+  return withSnapshotReadScope(() => scopedCommentEvidence(workspace, design, review, input));
+}
+
+async function scopedCommentEvidence(workspace: WorkspaceService, design: DesignService, review: ReviewService, input: OperationInput<'design_get_comment_evidence'>): Promise<CommentEvidenceResult> {
   const thread = await review.getThread(input.workingCopyId, input.threadId);
   const warnings: Diagnostic[] = [];
   if (thread.originalCapturePending) {
@@ -80,7 +87,12 @@ export async function getCommentEvidence(workspace: WorkspaceService, design: De
     result.diffStatus = 'available'; result.total = selected.length;
     warnings.push(...before.coverage.warnings, ...after.coverage.warnings);
     result.coverage = { complete: before.coverage.complete && after.coverage.complete, known: changes.length, unknown: before.coverage.unknown + after.coverage.unknown, warnings };
-    if (offset + limit < selected.length) result.nextCursor = Buffer.from(JSON.stringify({ workingCopyId: input.workingCopyId, threadId: thread.id, threadVersion: thread.threadVersion, offset: offset + limit, selectionHash: selectionHash(input.paths) })).toString('base64url');
+    if (offset + limit < selected.length) {
+      const expiresAt = Date.now() + SNAPSHOT_LEASE_MS;
+      if (!workspace.leaseSnapshots || await workspace.leaseSnapshots(input.workingCopyId, [before.contentRevision, after.contentRevision], expiresAt)) {
+        result.nextCursor = Buffer.from(JSON.stringify({ workingCopyId: input.workingCopyId, threadId: thread.id, threadVersion: thread.threadVersion, offset: offset + limit, selectionHash: selectionHash(input.paths), expiresAt })).toString('base64url');
+      } else warnings.push({ code: 'checkpoint_unavailable', severity: 'warning', message: 'Could not protect the next evidence page.' });
+    }
   } catch (error) {
     if (!(error instanceof DesignError) || error.code !== 'snapshot_unavailable') throw error;
     result.diffStatus = 'unavailable'; result.coverage.unknown = 1;

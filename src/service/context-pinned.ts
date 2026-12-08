@@ -8,17 +8,25 @@ import type { RendererService } from '../contracts/render.js';
 import type { DesignService } from '../system/index.js';
 import { parseDescriptor } from '../project/format.js';
 import { manifestSchema } from '../contracts/project.js';
+import { localComponentDirs } from '../contracts/project-component-dirs.js';
 import { collectRenderClosure, readRenderSelection } from '../render/inputs.js';
+import { renderClosureIncludes } from '../render/closure-membership.js';
 import { sourceMimeType } from '../contracts/source-mime.js';
-import { contextScope, sourceCursor, sourceOffset } from './context-cursor.js';
+import { contextScope, sourceContinuation, sourceCursor } from './context-cursor.js';
 import { selectContext } from './context-selection.js';
-import { fitsContext, sourceChunk, sourceReference } from './context-source.js';
+import { fitsContext, fullSourceChunk, sourcePageContext, sourceReference } from './context-source.js';
 
 export async function pinnedContext(workspace: WorkspaceService, design: DesignService, renderer: RendererService, input: OperationInput<'design_get_context'>, publication?: PublicationMetadata): Promise<ContextResult> {
- const scope = contextScope(input), start = sourceOffset(input);
+ const request = contextScope(input), cursor = sourceContinuation(input), start = cursor?.offset ?? 0;
+ const chunkPath = request.read === 'chunk' && !input.selector && !input.section ? input.paths?.[0] : undefined;
+ const sourceChunk = chunkPath && input.artboardId ? { path: chunkPath, artboardId: input.artboardId } : undefined;
  const registered = (await workspace.listWorkingCopies()).find(entry => entry.workingCopyId === input.workingCopyId);
  if (!registered) throw new DesignError('project_not_registered', 'Open this working copy before reading source');
- const reader = await workspace.openSnapshot(input.workingCopyId, scope.contentRevision, { requireSaved: true });
+ const reader = await workspace.openSnapshot(input.workingCopyId, request.contentRevision, { requireSaved: true, lease: !publication, sourceChunk });
+ const scope = { ...request, visibilityVersion: sourceChunk ? reader.visibilityVersion : undefined };
+ if (cursor && cursor.visibilityVersion !== scope.visibilityVersion) {
+  throw new DesignError('visibility_conflict', 'Project visibility changed. Start a new source query.');
+ }
  const manifest = parseDescriptor(JSON.parse((await reader.readFile('design.manifest.json')).content), 'design.manifest.json', manifestSchema);
  if (manifest.projectId !== registered.projectId) throw new DesignError('source_conflict', 'Saved manifest differs from the registered project');
  const roles = new Map<string, NativeSourceRef['role']>();
@@ -33,11 +41,18 @@ export async function pinnedContext(workspace: WorkspaceService, design: DesignS
   if (!pagePath) throw new DesignError('missing_reference', 'Selected page descriptor is missing');
   const page = pageSchema.parse(JSON.parse((await reader.readFile(pagePath)).content));
   const board = selected.artboard, initial = [board.entrypoint.path, ...(board.scenario.fixturePath ? [board.scenario.fixturePath] : [])];
-  for (const path of (await collectRenderClosure(reader, initial)).keys()) roles.set(path, /^(?:image\/|font\/)/.test(sourceMimeType(path)) ? 'asset' : 'source');
   const system = systemSchema.parse(JSON.parse((await reader.readFile(manifest.designSystem)).content));
   roles.set(manifest.designSystem, 'system');
   for (const path of Object.values(system.tokens)) roles.set(path, 'token');
   for (const rule of Object.values(system.rules)) roles.set(rule.path, 'rule');
+  const componentDirs = localComponentDirs(manifest.componentDirs);
+  if (chunkPath) {
+   if (!roles.has(chunkPath) && await renderClosureIncludes(reader, initial, chunkPath, componentDirs)) roles.set(chunkPath, 'source');
+  } else {
+   for (const path of (await collectRenderClosure(reader, initial, componentDirs)).keys()) {
+    if (!roles.has(path)) roles.set(path, /^(?:image\/|font\/)/.test(sourceMimeType(path)) ? 'asset' : 'source');
+   }
+  }
   selection = {
    canvas: { id: canvas.id, name: canvas.name, path: canvasPath }, page: { id: page.id, name: page.name, path: pagePath }, artboard: board,
    render: { theme: board.theme, scenario: board.scenario.id, viewport: board.viewport, entrypoint: board.entrypoint, ...(board.scenario.fixturePath ? { fixturePath: board.scenario.fixturePath } : {}) },
@@ -67,8 +82,12 @@ export async function pinnedContext(workspace: WorkspaceService, design: DesignS
  if (scope.read === 'chunk' || scope.read === 'full') {
   const path = paths[0];
   if (!path || paths.length !== 1) throw new DesignError('invalid_input', 'Choose exactly one source file');
-  const reference = await sourceReference(reader, renderer, input.workingCopyId, path, roles.get(path) ?? 'source');
-  return sourceChunk({ ...base, coverage: { ...base.coverage, known: 1 } }, input, reference, await reader.readBytes(path), start);
+  const selected = { ...base, coverage: { ...base.coverage, known: 1 } };
+  if (scope.read === 'chunk') return sourcePageContext(selected, scope, reader, path, start);
+  if (input.cursor) throw new DesignError('invalid_input', 'Full source reads do not accept a chunk cursor');
+  const bytes = await reader.readBytes(path);
+  const reference = await sourceReference(reader, renderer, input.workingCopyId, path, roles.get(path) ?? 'source', bytes);
+  return fullSourceChunk(selected, reference, bytes);
  }
  if (start >= paths.length && (input.cursor || paths.length)) throw new DesignError('invalid_input', 'Reference cursor is outside the source inventory');
  const sources: NativeSourceRef[] = [], limit = input.limit ?? 8;

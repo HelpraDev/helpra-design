@@ -25,6 +25,9 @@ import {
 
 export * from "./openDsTokenSpecs.js";
 
+// Fingerprint of the preserved design-system/helpra/tokens.json reference.
+const bundledHelpraTokensHash = "sha256:bc645e174ce0f089fcbb544d330a8c8de7a8f0086b4fd6658e1212d98649d2c8";
+
 export interface OpenDsTheme {
   id: string;
   name?: string;
@@ -208,12 +211,15 @@ export function resolveOpenDsTokenState(
 
   // Layer 2: canonical tokens.json (if present)
   if (catalog.tokens?.data) {
+    const bundledDefaults = catalog.tokens.hash === bundledHelpraTokensHash;
     const allTokens = new Map(groups.flatMap((g) => g.tokens.map((t) => [t.name, t] as const)));
     for (const token of canonicalColors) {
+      const name = normalizeTokenSegment(token.name);
+      if (bundledDefaults && name === "focus-ring") continue;
       for (const { id } of state.themes) {
         const resolved = resolveTokenValue(token.value, id, allTokens);
         const hex = typeof resolved === "string" ? normalizeCssColorToHex(resolved) : null;
-        setThemeColor(state.colors, normalizeTokenSegment(token.name), id, hex);
+        setThemeColor(state.colors, name, id, hex);
       }
     }
     const families = record(record(rawJson.type).families);

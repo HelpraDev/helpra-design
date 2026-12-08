@@ -1,3 +1,4 @@
+import { browserUuid } from '../shared/browser-uuid.js';
 import { useCallback, useMemo, useState, type RefObject } from "react";
 import { alignmentPatch, appearanceResultSchema, applyPendingArtboardEdits, type ArtboardPropertyEdit, type PendingArtboardEdits } from "./artboardPropertyEdits.js";
 import type { Artboard } from "../contracts/project.js";
@@ -22,7 +23,7 @@ export function useArtboardPropertyEdits({ client, workingCopyId, topology, conf
   const editArtboardProperties = useCallback(async (board: Artboard, change: ArtboardPropertyEdit) => {
     const operation = "reference" in change ? "design_set_artboard_reference" : "design_set_artboard_appearance";
     if (!workingCopyId || !client.can(operation)) return false;
-    const id = `appearance-${crypto.randomUUID()}`;
+    const id = `appearance-${browserUuid()}`;
     const updatedAt = new Date().toISOString();
     setPending(previous => {
       const boards = new Map(previous?.workingCopyId === workingCopyId ? previous.boards : undefined);

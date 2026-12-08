@@ -347,7 +347,7 @@ export function OpenDsSections({
                     readOnly={readOnly}
                     onCommit={(next) => onPatch({ kind: "transition", name: item.name, value: next })}
                   />
-                  <MotionSamplePreview durationMs={entry.durationMs} />
+                  <MotionSamplePreview durationMs={entry.durationMs} timing={entry.suffix} label={`${t("dsColSample")} ${item.name}`} />
                   <CopyTokenButton copyValue={`var(--${item.name})`} ariaLabel={`${copyPrefix} --${item.name}`} onCopy={onCopy} />
                 </div>
               );

@@ -6,8 +6,14 @@ import type { GraphNode, GraphQueryInput, GraphQueryResult, GraphRow, GraphSidec
 import { graphQueryInputSchema } from '../contracts/graph.schemas.js';
 import { readQueryNodes, verifyQueryMembers } from './query-snapshot.js';
 import { graphCoverage, readGraph } from './projection.js';
+import { SNAPSHOT_LEASE_MS } from '../project/snapshot-retention.js';
+import { withSnapshotReadScope } from '../project/snapshot-read-scope.js';
+import { tryAutomaticSnapshot } from '../project/snapshot-capacity.js';
+import { boundedTopologyReader } from '../project/descriptor-read-budget.js';
 
-const cursorSchema = z.strictObject({ operation: z.literal('design_query_graph'), workingCopyId: idSchema, contentRevision: revisionSchema, selector: z.string().max(2048), offset: z.number().int().positive() });
+const cursorSchema = z.strictObject({ operation: z.literal('design_query_graph'), workingCopyId: idSchema, contentRevision: revisionSchema,
+ selector: z.string().max(2048), offset: z.number().int().positive(), visibilityVersion: z.number().int().positive().optional(),
+ expiresAt: z.number().int().positive().optional() });
 function fingerprint(input: GraphQueryInput): string { return JSON.stringify({ query: input.query ?? null, nodeId: input.nodeId ?? null, kind: input.kind ?? null, direction: input.direction ?? 'both' }); }
 function encode(value: z.infer<typeof cursorSchema>): string { return Buffer.from(JSON.stringify(value)).toString('base64url'); }
 function decode(input: GraphQueryInput): z.infer<typeof cursorSchema> | undefined {
@@ -40,9 +46,16 @@ function rows(nodes: GraphNode[], graph: GraphSidecar | undefined, input: GraphQ
 }
 /** Remote current revision is supplied by validated publication; only saved metadata is read. */
 export async function queryGraph(workspace: WorkspaceService, raw: GraphQueryInput, publishedRevision?: string, publishedNodes?: (workingCopyId: string, revision: string) => Promise<GraphNode[] | undefined>): Promise<GraphQueryResult> {
+ return withSnapshotReadScope(() => scopedGraphQuery(workspace, raw, publishedRevision, publishedNodes));
+}
+
+async function scopedGraphQuery(workspace: WorkspaceService, raw: GraphQueryInput, publishedRevision?: string, publishedNodes?: (workingCopyId: string, revision: string) => Promise<GraphNode[] | undefined>): Promise<GraphQueryResult> {
  const input = graphQueryInputSchema.parse(raw), cursor = decode(input);
+ if (cursor?.expiresAt && cursor.expiresAt <= Date.now()) throw new DesignError('snapshot_unavailable', 'Graph cursor expired');
  const revision = cursor?.contentRevision ?? input.contentRevision ?? publishedRevision ?? (await workspace.revision(input.workingCopyId)).contentRevision;
- const reader = await workspace.openSnapshot(input.workingCopyId, revision, { requireSaved: !!cursor || !!input.contentRevision || publishedRevision !== undefined });
+ const requireSaved = !!cursor || !!input.contentRevision || publishedRevision !== undefined;
+ const reader = boundedTopologyReader(await workspace.openSnapshot(input.workingCopyId, revision, { requireSaved, readOnly: !requireSaved }));
+ if (cursor && cursor.visibilityVersion !== reader.visibilityVersion) throw new DesignError('visibility_conflict', 'Project visibility changed. Start a new graph query.');
  const indexed = publishedRevision !== undefined && input.query ? await publishedNodes?.(input.workingCopyId, revision) : undefined;
  const { manifest, nodes } = await readQueryNodes(reader, indexed);
  const registered = (await workspace.listWorkingCopies()).find(entry => entry.workingCopyId === input.workingCopyId);
@@ -56,5 +69,17 @@ export async function queryGraph(workspace: WorkspaceService, raw: GraphQueryInp
  });
  if (indexed) await verifyQueryMembers(reader, all, nodes);
  const warnings = coverage.metadata === 'complete' ? [] : [{ code: 'graph_metadata_missing', severity: 'warning' as const, message: 'Semantic descriptions are absent or incomplete in this immutable revision.' }];
- return { projectId: manifest.projectId, workingCopyId: input.workingCopyId, contentRevision: revision, items, total: all.length, coverage, warnings, ...(offset + limit < all.length ? { nextCursor: encode({ operation: 'design_query_graph', workingCopyId: input.workingCopyId, contentRevision: revision, selector: fingerprint(input), offset: offset + limit }) } : {}) };
+ // Only a verified immutable snapshot can back a graph cursor.
+ const saved = reader.record.available || !requireSaved && Boolean(await tryAutomaticSnapshot(workspace, input.workingCopyId, revision));
+ const expiresAt = publishedRevision === undefined ? Date.now() + SNAPSHOT_LEASE_MS : undefined;
+ let nextCursor: string | undefined;
+ if (offset + limit < all.length) {
+  if (!saved || expiresAt && workspace.leaseSnapshots && !await workspace.leaseSnapshots(input.workingCopyId, [revision], expiresAt)) {
+   warnings.push({ code: 'checkpoint_unavailable', severity: 'warning', message: 'Could not protect the next graph page.' });
+  } else {
+   nextCursor = encode({ operation: 'design_query_graph', workingCopyId: input.workingCopyId, contentRevision: revision,
+    selector: fingerprint(input), offset: offset + limit, visibilityVersion: reader.visibilityVersion, expiresAt });
+  }
+ }
+ return { projectId: manifest.projectId, workingCopyId: input.workingCopyId, contentRevision: revision, items, total: all.length, coverage, warnings, ...(nextCursor ? { nextCursor } : {}) };
 }

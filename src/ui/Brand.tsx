@@ -1,4 +1,4 @@
-import markUrl from "./assets/helpra-mark.svg?inline";
+import { HelpraLogoMark } from "@helpra/ui";
 
 export function Brand({
   compact = false,
@@ -9,28 +9,15 @@ export function Brand({
 }) {
   if (variant === "home") {
     return (
-      <div className="home-brand">
-        <img
-          src={markUrl}
-          width="32"
-          height="26"
-          alt=""
-          aria-hidden="true"
-        />
+      <div className="home-brand helpra-logo">
+        <HelpraLogoMark className="home-brand-mark" />
         <span>Helpra Design</span>
       </div>
     );
   }
   return (
-    <div className="wordmark">
-      <img
-        className="brand-mark"
-        src={markUrl}
-        width="30"
-        height="26"
-        alt=""
-        aria-hidden="true"
-      />
+    <div className="wordmark helpra-logo">
+      <HelpraLogoMark className="brand-mark" />
       {!compact && (
         <>
           <span>Helpra</span>

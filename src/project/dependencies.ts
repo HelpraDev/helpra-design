@@ -3,33 +3,37 @@ import { resolveComponentAlias } from './component-aliases.js';
 import type { FileCache } from './file-cache.js';
 import type { ProjectReadBudget } from '../contracts/project-read.types.js';
 import path from 'node:path';
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from './compilers.js';
 import {parse,type DefaultTreeAdapterTypes} from 'parse5';
 import { lstat } from 'node:fs/promises';
 import { DesignError, type Diagnostic } from '../contracts/common.js';
 import { parseProjectScript, checkComponentBarrel, COMPONENT_BARREL, COMPONENT_LIBRARY } from './component-library.js';
-import { directModuleCandidates, moduleIndexCandidates } from './module-resolution.js';
+import { localDependencyCandidates } from './module-resolution.js';
 import { isMissing, readProjectBytes, readProjectFile, resolveProjectPath } from './paths.js';
+import { markLiveTraceConflict, recordLiveTraceDir, recordLiveTraceFile, type LiveScanTrace } from './live-cache-verify.js';
 
 const dependencyCacheKey = {};
 
 /** Conservative local dependency collection; dynamic/computed dependencies stay incomplete. */
-export async function collectLocalDependencies(root: string, initial: string[], budget?: ProjectReadBudget, inventoryWarnings?: Diagnostic[], designSystemRoot?: string, cache?: FileCache, componentDirs?: readonly string[], generatedCss?: string): Promise<string[]> {
+export async function collectLocalDependencies(root: string, initial: string[], budget?: ProjectReadBudget, inventoryWarnings?: Diagnostic[], designSystemRoot?: string, cache?: FileCache, componentDirs?: readonly string[], generatedCss?: string, trace?: LiveScanTrace): Promise<string[]> {
   const files = new Set(initial);
   const pending = [...initial];
+  const resolutions = new Map<string, Promise<string | undefined>>();
   let usesLibrary = false;
-  while (pending.length) {
+  const traceNowNs = trace ? BigInt(Date.now()) * 1_000_000n : 0n;
+  const readDependencies = async (relative: string) => {
     budget?.nodes();
-    const relative = pending.pop();
-    if (!relative || !/\.(?:html?|svg|css|[cm]?[jt]sx?)$/.test(relative)) continue;
+    if (!/\.(?:html?|svg|css|[cm]?[jt]sx?)$/.test(relative)) return;
     const parsed = await readProjectFile(root, relative, {
       designSystemRoot, budget, fileAdmission: relative === generatedCss ? 'generated-stylesheet' : undefined,
       memo: cache && inventoryWarnings && { cache, key: dependencyCacheKey },
+      onStat: trace
+        ? (filename, stat) => recordLiveTraceFile(trace, 'derived', traceNowNs, filename, stat)
+        : undefined,
     }, bytes => collectReferences(relative, bytes.toString('utf8'), budget, inventoryWarnings !== undefined));
-    if (parsed.usesLibrary) usesLibrary = true;
-    inventoryWarnings?.push(...parsed.warnings.map(warning => ({ ...warning, path: relative })));
-    const { references } = parsed;
-    for (const item of references) {
+    const dependencies = [];
+    for (const item of parsed.references) {
       const alias = resolveComponentAlias(item, componentDirs);
       const reference = alias ? '/' + alias : item;
       budget?.nodes();
@@ -37,17 +41,44 @@ export async function collectLocalDependencies(root: string, initial: string[], 
       const withoutQuery = reference.split(/[?#]/)[0]; if (!withoutQuery) continue;
       let decoded: string; try { decoded = decodeURIComponent(withoutQuery); } catch { throw new DesignError('invalid_input', 'Malformed local dependency path', { path: relative }); }
       const candidate = path.posix.normalize(decoded.startsWith('/') ? decoded.slice(1) : path.posix.join(path.posix.dirname(relative), decoded));
-      const candidates = candidate === COMPONENT_BARREL ? [COMPONENT_BARREL]
-        : [...directModuleCandidates(candidate), candidate + '.css', ...moduleIndexCandidates(candidate)];
-      const resolved = await resolveDependency(root, candidates, budget, designSystemRoot);
+      let resolution = resolutions.get(candidate);
+      if (!resolution) {
+        resolution = resolveDependency(root, localDependencyCandidates(candidate), budget, designSystemRoot, trace, traceNowNs);
+        // Budgeted callers account for each resolution. Local scans share identical
+        // lookups within this inventory, and verify every resulting member again.
+        if (!budget) resolutions.set(candidate, resolution);
+      }
+      const resolved = await resolution;
       if (!resolved) {
         throw new DesignError('missing_reference', 'Local source dependency is missing', { path: relative, dependency: candidate });
       }
-      if (!files.has(resolved)) { files.add(resolved); pending.push(resolved); }
+      dependencies.push(resolved);
+    }
+    return { usesLibrary: parsed.usesLibrary, warnings: parsed.warnings.map(warning => ({ ...warning, path: relative })), dependencies };
+  };
+  const width = budget ? 1 : 8;
+  while (pending.length) {
+    const batch = pending.splice(-width).reverse();
+    for (const result of await Promise.all(batch.map(readDependencies))) {
+      if (!result) continue;
+      usesLibrary ||= result.usesLibrary;
+      inventoryWarnings?.push(...result.warnings);
+      for (const resolved of result.dependencies) {
+        if (!files.has(resolved)) { files.add(resolved); pending.push(resolved); }
+      }
     }
     if (files.size > 20000) throw new DesignError('invalid_input', 'Project dependency file limit exceeded');
   }
-  if (usesLibrary) checkComponentBarrel((await readProjectBytes(root, COMPONENT_BARREL, false, undefined, budget, designSystemRoot)).toString('utf8'), budget);
+  if (usesLibrary) {
+    const barrelBytes = trace
+      ? await readProjectFile(root, COMPONENT_BARREL, {
+          budget,
+          designSystemRoot,
+          onStat: (filename, stat) => recordLiveTraceFile(trace, 'derived', traceNowNs, filename, stat),
+        }, bytes => bytes)
+      : await readProjectBytes(root, COMPONENT_BARREL, false, undefined, budget, designSystemRoot);
+    checkComponentBarrel(barrelBytes.toString('utf8'), budget);
+  }
   return [...files].sort();
 }
 function collectReferences(relative: string, source: string, budget: ProjectReadBudget | undefined, tolerateSyntax: boolean) {
@@ -93,16 +124,28 @@ function collectReferences(relative: string, source: string, budget: ProjectRead
   return { references, usesLibrary, warnings };
 }
 
-async function resolveDependency(root: string, candidates: string[], budget?: ProjectReadBudget, designSystemRoot?: string): Promise<string | undefined> {
+async function resolveDependency(root: string, candidates: string[], budget?: ProjectReadBudget, designSystemRoot?: string, trace?: LiveScanTrace, traceNowNs = 0n): Promise<string | undefined> {
   let caseMismatch: DesignError | undefined;
   for (const relative of candidates) {
+    let filename: string | undefined;
     try {
-      const filename = await resolveProjectPath(root, relative, { budget, designSystemRoot });
-      if ((await lstat(filename)).isFile()) return relative;
+      filename = await resolveProjectPath(root, relative, { budget, designSystemRoot });
+      const stat = await lstat(filename, { bigint: true });
+      if (stat.isFile()) return relative;
+      if (trace) {
+        if (stat.isDirectory()) recordLiveTraceDir(trace, traceNowNs, filename, stat);
+        else markLiveTraceConflict(trace);
+      }
     } catch (error) {
       // A case-insensitive disk can find a different file before a valid extension substitution.
-      if (error instanceof DesignError && error.code === 'source_conflict') caseMismatch ??= error;
-      else if (!isMissing(error)) throw error;
+      if (error instanceof DesignError && error.code === 'source_conflict') {
+        if (trace) markLiveTraceConflict(trace);
+        caseMismatch ??= error;
+      } else if (isMissing(error)) {
+        if (trace && filename) trace.visitedMissing.add(filename);
+      } else {
+        throw error;
+      }
     }
   }
   if (caseMismatch) throw caseMismatch;
@@ -110,6 +153,7 @@ async function resolveDependency(root: string, candidates: string[], budget?: Pr
 }
 
 function scriptReferences(relative: string, source: string, budget?: ProjectReadBudget, inventoryWarnings?: Diagnostic[]): string[] {
+  const ts = loadTypeScript();
   const references: string[] = [];
   const file = parseProjectScript(relative, source, inventoryWarnings, budget);
   const visit=(node:ts.Node, depth = 0):void=>{

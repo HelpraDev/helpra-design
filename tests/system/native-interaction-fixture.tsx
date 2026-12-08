@@ -1,6 +1,6 @@
 import { Suspense, use, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AppShell, Modal } from '../../templates/native-components/components/index';
+import { AppShell, Modal, PanelResizeHandle } from '../../templates/native-components/components/index';
 
 function EditorExample() {
   const [open, setOpen] = useState(false);
@@ -100,5 +100,8 @@ function Shell() {
 
 const fixture = document.body.dataset.fixture;
 const programmaticFocus = fixture === 'programmatic-dialogs';
-createRoot(document.body).render(fixture === 'shell' ? <Shell/> :
+createRoot(document.body).render(fixture === 'resize-handles' ? <>
+  <PanelResizeHandle label="Vertical resize" orientation="vertical" min={100} max={300} value={200} resizeProps={{ style: { height: 120 } }} />
+  <PanelResizeHandle label="Horizontal resize" orientation="horizontal" min={100} max={300} value={200} resizeProps={{}} />
+</> : fixture === 'shell' ? <Shell/> :
   <Dialogs autoFocusInner={fixture === 'autofocus-dialogs' || programmaticFocus} programmaticFocus={programmaticFocus} />);

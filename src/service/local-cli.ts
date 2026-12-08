@@ -6,23 +6,36 @@ import { DesignError } from '../contracts/common.js';
 import { ensureDesignWorkspace } from '../project/design-workspace.js';
 import { discoverDaemon, startOrJoinDaemon, type ReadyDaemon } from './daemon.js';
 import { readExportConfiguration } from './export-config.js';
+import { readUpdateMode } from './application-update.js';
+import { activeApplicationVersion, startupUpdates } from './installed-application.js';
 
 type Layout = Awaited<ReturnType<typeof ensureDesignWorkspace>>;
 
-export async function launchLocalDaemon(layout: Layout, controlPort?: number, previewPort?: number) {
+export async function launchLocalDaemon(layout: Layout, controlPort?: number, previewPort?: number, updateMode = readUpdateMode()) {
   const sourceExport = readExportConfiguration(process.env);
+  const embedParentOrigin = process.env.DESIGN_EMBED_PARENT_ORIGIN;
+  let instance: Awaited<ReturnType<typeof startOrJoinDaemon>> | undefined;
+  let closing = false;
+  const updates = startupUpdates(layout.state, updateMode, embedParentOrigin ? undefined : () => {
+    if (closing || !instance?.owned) throw new DesignError('update_unavailable', 'The local service is closing.');
+    const { close, controlOrigin, previewOrigin } = instance.owned;
+    return { close, launch: { entry: 'daemon', args: [layout.root, layout.runtime, new URL(controlOrigin).port, new URL(previewOrigin).port, updateMode] } };
+  });
   const options = {
     stateDir: layout.runtime, registryDir: layout.root, uiSessionsDir: layout.uiSessions,
-    embedParentOrigin: process.env.DESIGN_EMBED_PARENT_ORIGIN,
+    embedParentOrigin, updates,
     controlPort: controlPort ?? 4310, previewPort: previewPort ?? 4311,
     ...(sourceExport ? { sourceExport } : {}),
   };
-  try { return await startOrJoinDaemon(layout.daemonLock, options); }
+  try { instance = await startOrJoinDaemon(layout.daemonLock, options); }
   catch (error) {
     if (layout.runtime === layout.root || controlPort !== undefined || previewPort !== undefined ||
         !(error instanceof Error && 'code' in error && error.code === 'EADDRINUSE')) throw error;
-    return startOrJoinDaemon(layout.daemonLock, { ...options, controlPort: 0, previewPort: 0 });
+    instance = await startOrJoinDaemon(layout.daemonLock, { ...options, controlPort: 0, previewPort: 0 });
   }
+  if (!instance.owned) return instance;
+  const { owned } = instance;
+  return { ...instance, owned: { ...owned, close: () => { closing = true; return owned.close(); } } };
 }
 
 export function openLocalUi(origin: string): void {
@@ -35,11 +48,13 @@ export function openLocalUi(origin: string): void {
 }
 
 export async function ensureLocalDaemon(layout: Layout): Promise<ReadyDaemon> {
-  const active = await discoverDaemon(layout.daemonLock);
+  const expected = await activeApplicationVersion(layout.state, readUpdateMode());
+  const active = await discoverDaemon(layout.daemonLock, expected);
   if (active) return active;
-  const entry = fileURLToPath(new URL('./daemon-entry.ts', import.meta.url));
-  const loader = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
-  const child = spawn(process.execPath, ['--import', loader, entry, layout.root, layout.runtime], {
+  const source = import.meta.url.endsWith('.ts');
+  const entry = fileURLToPath(new URL(source ? './daemon-entry.ts' : './daemon-entry.js', import.meta.url));
+  const loader = source ? ['--import', pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href] : [];
+  const child = spawn(process.execPath, [...loader, entry, layout.root, layout.runtime], {
     stdio: 'ignore', detached: true, windowsHide: true,
   });
   let startupFailed = false;
@@ -47,7 +62,7 @@ export async function ensureLocalDaemon(layout: Layout): Promise<ReadyDaemon> {
   child.unref();
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline && !startupFailed) {
-    const running = await discoverDaemon(layout.daemonLock);
+    const running = await discoverDaemon(layout.daemonLock, expected);
     if (running) return running;
     if (child.exitCode !== null || child.signalCode !== null) break;
     await delay(100);

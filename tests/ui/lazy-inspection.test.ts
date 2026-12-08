@@ -61,6 +61,18 @@ describe("lazy tree negotiation", () => {
     expect(session.acceptTree(reply("request-3", 1))).toBe(true);
   });
 
+  test("a closed inspector skips late rows and reopening can request the same generation again", () => {
+    const session = new LazyTreeSession(ids());
+    expect(session.shouldReadTree(false)).toBe(true);
+    session.announce(0);
+    session.acknowledge({ requestId: "request-1", generation: 0 });
+    expect(session.request(true)).not.toBeNull();
+    expect(session.shouldReadTree(false)).toBe(false);
+    expect(session.request(true)).toEqual({ type: "query-tree", payload: { requestId: "request-3" } });
+    expect(session.shouldReadTree(true)).toBe(true);
+    expect(session.acceptTree(reply("request-3", 0))).toBe(true);
+  });
+
   test("a truncated tree is not retried until the document changes", () => {
     const session = new LazyTreeSession(ids());
     expect(session.complete).toBe(false);
@@ -114,16 +126,15 @@ describe("lazy tree negotiation", () => {
     const session = new LazyTreeSession(ids());
     session.announce(0);
     session.acknowledge({ requestId: "request-1", generation: 0 });
-    const closed = previewTreeWanted({ mode: "inspect", selected: true, inspectorOpen: false, regionMode: false });
+    const closed = previewTreeWanted({ selected: true, inspectorOpen: false });
     expect(closed).toBe(false);
     expect(session.request(closed)).toBeNull();
     session.dirty({ generation: 1, reason: "mutation" });
     expect(session.request(closed)).toBeNull();
-    const open = previewTreeWanted({ mode: "inspect", selected: true, inspectorOpen: true, regionMode: false });
+    const open = previewTreeWanted({ selected: true, inspectorOpen: true });
     expect(session.request(open)).toEqual({ type: "query-tree", payload: { requestId: "request-2" } });
-    expect(previewTreeWanted({ mode: "inspect", selected: false, inspectorOpen: true, regionMode: false })).toBe(false);
-    expect(previewTreeWanted({ mode: "comment", selected: false, inspectorOpen: false, regionMode: false })).toBe(true);
-    expect(previewTreeWanted({ mode: "inspect", selected: true, inspectorOpen: false, regionMode: true })).toBe(true);
+    expect(previewTreeWanted({ selected: false, inspectorOpen: true })).toBe(false);
+    expect(previewTreeWanted({ selected: true, inspectorOpen: true, commentDraftOpen: true })).toBe(false);
   });
 });
 

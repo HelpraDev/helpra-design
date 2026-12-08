@@ -56,7 +56,6 @@
   overflow-x: auto;
   max-width: 100%;
   margin-block: 24px;
-  border: 1px solid var(--hairline);
   border-radius: 12px;
 }
 
@@ -76,6 +75,9 @@
   font-size: 12px;
   font-weight: 500;
   color: var(--muted, var(--text-muted));
+}
+
+.system-markdown-table thead th {
   white-space: nowrap;
 }
 

@@ -1,2 +1,94 @@
 @import "../design-system/tokens.css";
 @import "../design-system/components/bundle.css";
+
+/* Focus styles from @helpra/ui e5288d60 for the native template components. */
+:root,
+[data-theme="light"] {
+  --focus-ring: #827873;
+  --field-focus-ring: rgba(147, 108, 88, 0.38);
+}
+
+[data-theme="dark"] {
+  --focus-ring: #9e928b;
+  --field-focus-ring: rgba(208, 167, 143, 0.38);
+}
+
+:where(a[href], button, summary, [tabindex]:not([tabindex="-1"])):not(:where(.helpra-panel-resizer)):focus-visible,
+.helpra-button:focus-visible,
+.helpra-tabs__tab:focus-visible,
+.helpra-tabs__panel:focus-visible,
+.helpra-sidebar__back-button:focus-visible,
+.helpra-sidebar__collapse:focus-visible,
+.helpra-sidebar__restore:focus-visible,
+.helpra-sidebar__close:focus-visible,
+.helpra-profile__theme:focus-visible,
+.helpra-mobile-bar__menu:focus-visible,
+.helpra-mobile-nav-backdrop:focus-visible,
+.helpra-composer__send:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.helpra-nav__item:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.helpra-button:is(.helpra-button--primary, .helpra-button--secondary):focus-visible {
+  box-shadow: var(--shadow-lift), 0 0 0 1px var(--focus-ring);
+  outline: 2px solid transparent;
+}
+
+.helpra-button--ghost:focus-visible {
+  box-shadow: 0 0 0 1px var(--focus-ring);
+  outline: 2px solid transparent;
+}
+
+.helpra-input:focus-visible,
+.helpra-modal .helpra-input:focus-visible,
+.helpra-search > .helpra-input:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--field-focus-ring);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+
+.helpra-select__control:focus-visible,
+.helpra-modal .helpra-select__control:focus-visible {
+  box-shadow: var(--shadow-lift), 0 0 0 1px var(--field-focus-ring);
+  outline: 1px solid transparent;
+  outline-offset: 2px;
+}
+
+.helpra-composer:focus-within {
+  box-shadow: var(--shadow-lift);
+}
+
+.helpra-composer:has(.helpra-composer__input:focus-visible) {
+  box-shadow: var(--shadow-lift), 0 0 0 1px var(--field-focus-ring);
+}
+
+.helpra-composer__input:focus-visible {
+  outline: none;
+}
+
+.helpra-panel-resizer:not(.is-disabled):focus-visible::before { background-color: var(--focus-ring); }
+.helpra-panel-resizer--vertical:focus-visible::before { width: 1px; }
+.helpra-panel-resizer--horizontal:focus-visible::before { height: 1px; }
+
+@media (forced-colors: active) {
+  .helpra-panel-resizer:not(.is-disabled):focus-visible::before {
+    background-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .helpra-input:focus-visible,
+  .helpra-modal .helpra-input:focus-visible,
+  .helpra-search > .helpra-input:focus-visible,
+  .helpra-select__control:focus-visible,
+  .helpra-modal .helpra-select__control:focus-visible {
+    outline-color: Highlight;
+  }
+  .helpra-composer:has(.helpra-composer__input:focus-visible) {
+    outline: 1px solid Highlight;
+    outline-offset: 2px;
+  }
+}

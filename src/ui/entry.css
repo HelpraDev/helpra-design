@@ -181,7 +181,14 @@
   font-weight: 400;
 }
 .dialog-mode-tabs {
-  width: fit-content;
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.project-mode-fields > .motion-tab-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 .project-actions {
   display: flex;

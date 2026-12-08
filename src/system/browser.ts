@@ -33,7 +33,7 @@ export async function browseSystem(workspace: WorkspaceService, artifacts: Syste
 }
 
 export async function browseStandaloneDesignSystem(workspace: ProjectWorkspace, artifacts: SystemArtifacts, input: { systemId: string; browser: SystemBrowserInput['browser'] }, previewOrigin: string): Promise<SystemBrowserResult> {
- const validated = await workspace.resolveRegisteredDesignSystem(input.systemId);
+ const validated = await workspace.resolveRegisteredDesignSystem(input.systemId, input.browser.kind === 'catalog');
  const source = await readStandaloneDesignSystemBrowserSource(validated.rootPath, validated.system);
  return respondBrowse(source, artifacts, input.browser, previewOrigin);
 }

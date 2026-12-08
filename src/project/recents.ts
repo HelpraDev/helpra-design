@@ -2,27 +2,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { recentItemSchema, type RecentItem } from '../contracts/recents.js';
-import { isMissing, jsonText, replaceFile } from './paths.js';
+import { readStoredRecents, recentItemKey, recentItemSchema, recentsByTime, type RecentItem } from '../contracts/recents.js';
+import { jsonText, replaceFile } from './paths.js';
 
-const MAX_RECENTS = 12;
-
-const recentsStoreSchema = z.strictObject({
-  schemaVersion: z.literal(1),
-  items: z.array(recentItemSchema),
-});
-
-function itemKey(item: RecentItem): string {
-  return item.kind === 'canvas'
-    ? `canvas:${item.workingCopyId}:${item.canvasId}`
-    : `design_system:${item.systemId}`;
-}
-
-function sortAndTrim(items: RecentItem[]): RecentItem[] {
-  return [...items]
-    .sort((a, b) => b.openedAt.localeCompare(a.openedAt))
-    .slice(0, MAX_RECENTS);
-}
+const recentsStoreSchema = z.strictObject({ schemaVersion: z.literal(1), items: z.array(z.unknown()) });
 
 /** Local user navigation history stored in <stateDir>/recents.json (mode 0600). Never enters portable projects. */
 export class LocalRecents {
@@ -31,16 +14,31 @@ export class LocalRecents {
 
   constructor(private readonly stateDir: string) {}
 
-  async load(): Promise<void> {
+  async load(projects: ReadonlyMap<string, string>, validate: (items: RecentItem[]) => Promise<RecentItem[]>): Promise<void> {
     await mkdir(this.stateDir, { recursive: true, mode: 0o700 });
+    let raw: unknown[];
     try {
-      const raw = await readFile(path.join(this.stateDir, 'recents.json'), 'utf8');
-      this.items = sortAndTrim(recentsStoreSchema.parse(JSON.parse(raw)).items);
-    } catch (error) {
-      if (!isMissing(error)) {
-        // Corrupt recents cache falls back to empty without blocking startup.
-        this.items = [];
+      const saved = await readFile(path.join(this.stateDir, 'recents.json'), 'utf8');
+      raw = recentsStoreSchema.parse(JSON.parse(saved)).items;
+    } catch {
+      return; // A missing or corrupt cache does not block startup.
+    }
+    this.items = readStoredRecents(raw, projects);
+    try {
+      const keys = new Set<string>();
+      const duplicateKeys = new Set<string>();
+      for (const item of this.items) {
+        const key = recentItemKey(item);
+        if (keys.has(key)) duplicateKeys.add(key);
+        keys.add(key);
       }
+      const duplicated = this.items.filter(item => duplicateKeys.has(recentItemKey(item)));
+      const unique = this.items.filter(item => !duplicateKeys.has(recentItemKey(item)));
+      // Opening Home validates requested visits; startup only needs to resolve old duplicates.
+      const validated = recentsByTime(duplicated.length ? [...unique, ...await validate(duplicated)] : unique);
+      if (JSON.stringify(raw) !== JSON.stringify(validated)) await this.persist(validated);
+    } catch {
+      // Keep the parsed candidates if validation or the atomic write failed.
     }
   }
 
@@ -49,7 +47,7 @@ export class LocalRecents {
   }
 
   private async persist(next: RecentItem[]): Promise<void> {
-    const sorted = sortAndTrim(next);
+    const sorted = recentsByTime(next);
     const temporary = path.join(this.stateDir, `recents-${randomUUID()}.tmp`);
     await writeFile(temporary, jsonText({ schemaVersion: 1, items: sorted }), { flag: 'wx', mode: 0o600 });
     await replaceFile(temporary, path.join(this.stateDir, 'recents.json'));
@@ -65,9 +63,11 @@ export class LocalRecents {
   touch(item: RecentItem): Promise<RecentItem> {
     const parsed = recentItemSchema.parse(item);
     return this.enqueue(async () => {
-      const key = itemKey(parsed);
-      const next = [parsed, ...this.items.filter((entry) => itemKey(entry) !== key)];
-      await this.persist(next);
+      const key = recentItemKey(parsed);
+      const current = this.items.find(entry => recentItemKey(entry) === key);
+      if (!current || Date.parse(current.openedAt) <= Date.parse(parsed.openedAt)) {
+        await this.persist([parsed, ...this.items.filter(entry => recentItemKey(entry) !== key)]);
+      }
       return structuredClone(parsed);
     });
   }

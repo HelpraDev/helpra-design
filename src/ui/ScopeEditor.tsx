@@ -1,3 +1,4 @@
+import { Input } from "@helpra/ui/primitives";
 import { localized } from "./localizedCopy.js";
 import type { ChangeScope } from "../contracts/common.js";
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
@@ -45,7 +46,7 @@ export function ScopeEditor({
       </label>
       {(scope.kind === "component" || scope.kind === "variant") && (
         <label>
-          {localized("ID компонента")}<input
+          {localized("ID компонента")}<Input containerClassName="design-inline-field"
             required
             value={scope.componentId ?? ""}
             onChange={(event) =>
@@ -56,7 +57,7 @@ export function ScopeEditor({
       )}
       {scope.kind === "variant" && (
         <label>
-          {localized("Вариант")}<input
+          {localized("Вариант")}<Input containerClassName="design-inline-field"
             required
             value={scope.variant ?? ""}
             onChange={(event) =>
@@ -67,7 +68,7 @@ export function ScopeEditor({
       )}
       {scope.kind === "token" && (
         <label>
-          {localized("Путь токена")}<input
+          {localized("Путь токена")}<Input containerClassName="design-inline-field"
             required
             value={scope.tokenPath ?? ""}
             onChange={(event) =>

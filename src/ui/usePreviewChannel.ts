@@ -1,72 +1,72 @@
+import { browserUuid } from '../shared/browser-uuid.js';
+import type { Rect } from "../contracts/common.js";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import type { DomNode, PreviewEvent } from "../contracts/render.js";
+import { MARQUEE_DRAG_SLOP, type DomNode, type PreviewEvent } from "../contracts/render.js";
 import { createPreviewBridge } from "../render/bridge-client.js";
 import { LazyTreeSession } from "./lazyTreeSession.js";
+import { PreviewMarkerRects } from "./previewMarkerRects.js";
 import { PreviewInspection } from "./previewInspection.js";
+import { setPreviewHover } from "./previewHover.js";
 import type { PreviewContext, PreviewProps, PreviewReadiness } from "./previewProps.js";
+import { isPreviewFailureDiagnostic, isPreviewNoticeDiagnostic } from "./previewRecord.js";
+import { createPreviewSdkHandshake, previewNavigationTimeoutMs } from "./previewSdkHandshake.js";
 import { publicSandbox } from "./publicSandbox.js";
 
 type Bridge = ReturnType<typeof createPreviewBridge>;
 type Command = Parameters<Bridge["send"]>[0];
-const SDK_HANDSHAKE_TIMEOUT_MS = 1500;
+const bufferedEvents: ReadonlySet<PreviewEvent["type"]> = new Set([
+  "document-prepared", "ready", "inspection-ready", "lazy-tree-enabled", "interaction-state",
+  "preview-loading", "preview-status",
+]);
 
-export function isPreviewFailureDiagnostic(diagnostic: {
-  code: string;
-  severity: "warning" | "error";
-}): boolean {
-  return (
-    diagnostic.severity === "error" ||
-    diagnostic.code === "preview_script_error" ||
-    /(?:^|_)(?:script_error|runtime_error|unhandled_rejection|render_error|load_error|failed)$/.test(
-      diagnostic.code,
-    )
-  );
+interface PendingPick {
+  id: string;
+  scroll: PreviewContext["scroll"];
+  point: NonNullable<PreviewContext["commentPoint"]>;
+  timeout?: number;
 }
 
 /** Owns one mounted document's bridge, tree negotiation and on-demand inspection queries. */
 export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFrameElement | null>) {
-  const { record, active, mode, selected, selectRequest, live, treeWanted = false, clearSerial = 0 } = props;
+  const { record, active, mode, keepPendingCommentPick, selected, selectRequest, live, treeWanted = false, clearSerial = 0 } = props;
+  const marqueeEnabled = Boolean(props.onMarquee);
   const latest = useRef(props);
   latest.current = props;
   const bridge = useRef<Bridge | null>(null);
   const session = useRef(new LazyTreeSession());
   const inspection = useRef<PreviewInspection | null>(null);
-  const pendingPick = useRef<{ id: string; scroll: PreviewContext["scroll"]; point: NonNullable<PreviewContext["commentPoint"]> } | null>(null);
+  const pendingPick = useRef<PendingPick | null>(null);
+  const documentReady = useRef(false);
+  const [markers] = useState(() => new PreviewMarkerRects());
+  const markerUpdate = useRef<number | undefined>(undefined);
+  const refreshMarkers = () => markers.refresh((requestId, node) => send({ type: "query-rect", payload: { requestId, ...node } }));
+  const rectQuery = useRef<{ id: string; refresh: () => void; receive: (rect?: Rect) => void } | null>(null);
   const tree = useRef<DomNode[]>([]);
   const scroll = useRef({ x: 0, y: 0 });
   const hovered = useRef<string | null>(null);
   const lastClearSerial = useRef(clearSerial);
   const [ready, setReady] = useState(false);
-  const loadRequestId = useRef<string | null>(null);
-  const handshakeTimer = useRef<number | undefined>(undefined);
-  function resetLoad() {
-    window.clearTimeout(handshakeTimer.current);
-    loadRequestId.current = null;
-  }
+  const [handshake] = useState(createPreviewSdkHandshake);
   function showReadiness(readiness: PreviewReadiness) {
     if (!latest.current.onReadiness) return;
     setReady(readiness.status !== "loading");
     latest.current.onReadiness(readiness);
   }
   function invalidateReadiness() {
-    resetLoad();
-    showReadiness({ status: "loading" });
+    documentReady.current = false;
+    if (latest.current.record.displayLeaseKey) queryCurrentDocument(previewNavigationTimeoutMs);
+    else { handshake.reset(); showReadiness({ status: "loading" }); }
   }
-  function queryCurrentDocument() {
-    if (!latest.current.onReadiness) return;
-    resetLoad();
+  function queryCurrentDocument(timeout?: number) {
+    if (!latest.current.onReadiness && (!latest.current.record.displayLeaseKey || documentReady.current)) return;
     const failure = latest.current.record.diagnostics.find(isPreviewFailureDiagnostic);
     if (failure) {
+      handshake.reset();
       showReadiness({ status: "error", message: failure.message });
       return;
     }
-    const requestId = crypto.randomUUID();
-    loadRequestId.current = requestId;
-    showReadiness({ status: "loading" });
-    handshakeTimer.current = window.setTimeout(() => {
-      if (loadRequestId.current === requestId) showReadiness({ status: "error", message: "Preview failed to initialize." });
-    }, SDK_HANDSHAKE_TIMEOUT_MS);
-    send({ type: "query-preview-status", payload: { requestId } });
+    handshake.query(requestId => send({ type: "query-preview-status", payload: { requestId } }),
+      showReadiness, latest.current.onNavigationFailure, timeout);
   }
   const reportLoad = () => {
     const element = iframe.current;
@@ -76,17 +76,26 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
     initialize();
   };
   const reportError = () => {
-    resetLoad();
+    handshake.reset();
     showReadiness({ status: "error" });
   };
 
   const send = (command: Command | null) => {
     if (command) bridge.current?.send(command);
   };
-  // Only an explicit consumer (open inspector, comment markers, region work) walks the tree.
+  // Comment gestures and marker geometry are independent of full inspector snapshots.
   const pull = () => send(session.current.request(Boolean(latest.current.treeWanted)));
   /** Handles, trees, selection and pending queries belong to one document. */
   const resetDocument = () => {
+    setPreviewHover(iframe.current, false);
+    if (documentReady.current) {
+      const pick = pendingPick.current;
+      if (pick?.timeout !== undefined) fallbackPick(pick);
+      clearPick();
+    }
+    documentReady.current = false;
+    markers.resetDocument();
+    rectQuery.current = null;
     tree.current = [];
     hovered.current = null;
     inspection.current?.reset();
@@ -111,6 +120,9 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
   const context = (extra?: { selector?: string; declarativeTarget?: string; matchedTransitionId?: string }) => ({
     record,
     nodes: tree.current,
+    markerRects: markers.rects,
+    queryRect: documentReady.current ? queryRect : undefined,
+    capture: documentReady.current ? bridge.current?.capture : undefined,
     scroll: scroll.current,
     revealCommentPoint: (point: NonNullable<PreviewContext["commentPoint"]>) => {
       send({ type: "reveal-comment-point", payload: point });
@@ -119,6 +131,15 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
     ...(extra?.declarativeTarget ? { declarativeTarget: extra.declarativeTarget } : {}),
     ...(extra?.matchedTransitionId ? { matchedTransitionId: extra.matchedTransitionId } : {}),
   });
+  function queryRect(nodeId: string, instanceId: string | undefined, receive: (rect?: Rect) => void) {
+    const subscription = { id: "", receive, refresh() {
+      subscription.id = browserUuid();
+      send({ type: "query-rect", payload: { requestId: subscription.id, nodeId, ...(instanceId && { instanceId }) } });
+    } };
+    rectQuery.current = subscription;
+    subscription.refresh();
+    return () => { if (rectQuery.current === subscription) rectQuery.current = null; };
+  }
   function sendSelection() {
     const request = latest.current.active && latest.current.selectRequest;
     if (!request) return;
@@ -137,8 +158,43 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
       },
     });
   }
+  function sendPick() {
+    const pick = pendingPick.current;
+    if (pick) send({ type: "pick-comment", payload: { x: pick.point.x - pick.scroll.x, y: pick.point.y - pick.scroll.y, pickId: pick.id } });
+  }
+  function clearPick() {
+    window.clearTimeout(pendingPick.current?.timeout);
+    pendingPick.current = null;
+  }
+  function fallbackPick(pick: PendingPick) {
+    window.clearTimeout(pick.timeout);
+    pick.timeout = undefined;
+    const current = latest.current;
+    if (current.mode !== "comment" && !current.keepPendingCommentPick) return;
+    // A missing DOM reply can still use the click as a region in the observed render.
+    current.onSelect(null, { ...context(), scroll: pick.scroll, commentPoint: pick.point,
+      commentPick: { id: pick.id, state: "fallback" } });
+  }
+  function requestPick(pick: Omit<PendingPick, "timeout">) {
+    clearPick();
+    const timeout = window.setTimeout(() => {
+      const current = pendingPick.current;
+      if (current?.id === pick.id) fallbackPick(current);
+    }, 1500);
+    pendingPick.current = { ...pick, timeout };
+    sendPick();
+  }
+  function sendMode() {
+    const { mode, onMarquee, onNavigateForward } = latest.current;
+    send({ type: "mode", payload: { mode, ...(onMarquee && { marqueeDragSlop: MARQUEE_DRAG_SLOP }),
+      ...(onNavigateForward && { fullscreenNavigation: true }) } });
+  }
   function initialize() {
-    send({ type: "mode", payload: { mode: latest.current.mode } });
+    send({ type: "enable-wheel-tracking", payload: {} });
+    send({ type: "enable-pan-origin", payload: {} });
+    sendMode();
+    sendPick();
+    refreshMarkers();
     sendTransitions();
     refreshTree();
     sendSelection();
@@ -148,28 +204,43 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
     inspection.current?.wantStyles(current.active && current.live?.stylesWanted ? (current.selected?.id ?? null) : null);
   }
 
+  function clientPoint(payload: { clientX: number; clientY: number }) {
+    // The host bounds exclude the extra pixels reserved for raster rounding.
+    const bounds = iframe.current?.parentElement?.getBoundingClientRect();
+    if (!bounds) return;
+    const viewport = latest.current.viewport ?? record.viewport;
+    return {
+      x: bounds.left + payload.clientX * bounds.width / viewport.width,
+      y: bounds.top + payload.clientY * bounds.height / viewport.height,
+    };
+  }
+
   function onEvent(event: PreviewEvent) {
     const current = latest.current;
+    if ((current.layer === "staging" || current.layer === "outgoing") && !bufferedEvents.has(event.type)) return;
     const frame = inspection.current;
     switch (event.type) {
+      case "preview-hover":
+        setPreviewHover(iframe.current, event.payload);
+        return;
       case "cancel-comment":
-        current.onEscape?.();
+        if (iframe.current === document.activeElement) current.onEscape?.();
         return;
       case "inspection-ready":
         resetDocument();
         send(session.current.announce(event.payload.generation));
+        sendMode();
         reportTree();
         // An SDK may start before or after iframe load. Revoke the previous result in both cases.
         queryCurrentDocument();
         return;
       case "preview-loading":
-        if (event.payload.requestId === loadRequestId.current) invalidateReadiness();
-        return;
       case "preview-status": {
-        if (event.payload.requestId !== loadRequestId.current) return;
-        window.clearTimeout(handshakeTimer.current);
-        const { error } = event.payload;
-        showReadiness(error === null ? { status: "ready" } : { status: "error", message: error });
+        const readiness = handshake.receive(event);
+        if (!readiness) return;
+        showReadiness(readiness);
+        if (readiness.status === "ready") current.onNavigationReady?.(record.previewUrl);
+        if (current.onReadiness && readiness.status === "ready" && documentReady.current) current.onDocumentReady?.(context());
         return;
       }
       case "lazy-tree-enabled":
@@ -178,8 +249,20 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
         pull();
         syncStyles();
         return;
+      case "rect":
+        if (event.payload.requestId === rectQuery.current?.id) {
+          rectQuery.current.receive(event.payload.status === "exact" ? event.payload.rect : undefined);
+        } else if (markers.accept(event.payload.requestId, event.payload.status === "exact" ? event.payload.rect : undefined)) {
+          markerUpdate.current ??= requestAnimationFrame(() => {
+            markerUpdate.current = undefined;
+            latest.current.onFrameState?.(context());
+          });
+        }
+        return;
       case "tree-dirty":
         session.current.dirty(event.payload);
+        rectQuery.current?.refresh();
+        refreshMarkers();
         reportTree();
         frame?.onDirty(event.payload);
         pull();
@@ -199,6 +282,15 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
       case "navigate-back":
         current.onNavigateBack?.();
         return;
+      case "navigate-forward":
+        current.onNavigateForward?.();
+        return;
+      case "canvas-selection":
+        if (current.mode === 'inspect' && !current.regionMode) current.onCanvasSelection?.(event.payload);
+        return;
+      case "preview-click":
+        current.onPreviewClick?.();
+        return;
       case "selection": {
         const selectionContext: PreviewContext = context({
           selector: event.payload.selector,
@@ -216,16 +308,17 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
         }
         if (event.payload.pickId) {
           const pick = pendingPick.current;
-          if (current.mode !== "comment" || event.payload.pickId !== pick?.id) return;
-          pendingPick.current = null;
+          if (event.payload.pickId !== pick?.id || (current.mode !== "comment" && !current.keepPendingCommentPick)) return;
+          clearPick();
           selectionContext.scroll = pick.scroll;
           selectionContext.commentPoint = pick.point;
+          selectionContext.commentPick = { id: pick.id, state: "resolved" };
         }
         if (current.onSelect(event.payload.node, selectionContext) === false) {
           send({ type: "highlight", payload: null });
           return;
         }
-        refreshTree();
+        if (!selectionContext.commentPick) refreshTree();
         return;
       }
       case "tree":
@@ -239,20 +332,20 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
         reportTree();
         return;
       case "diagnostic":
-        if (current.active) current.onDiagnostic(event.payload.message);
+        if (current.active && isPreviewNoticeDiagnostic(event.payload.code)) current.onDiagnostic(event.payload.message);
         return;
       case "pan":
-        current.onPan(record.renderId, event.payload);
+        current.onPan(record.renderId, event.payload, event.payload.origin && clientPoint(event.payload.origin));
         return;
+      case "marquee": {
+        if (!current.onMarquee || current.mode !== "inspect" || current.regionMode) return;
+        const point = clientPoint(event.payload);
+        if (point) current.onMarquee(record.renderId, event.payload, point);
+        return;
+      }
       case "contextmenu": {
-        const element = iframe.current;
-        if (!element) return;
-        const bounds = element.getBoundingClientRect();
-        const viewport = current.viewport ?? record.viewport;
-        const point = {
-          x: bounds.left + (event.payload.clientX * bounds.width) / viewport.width,
-          y: bounds.top + (event.payload.clientY * bounds.height) / viewport.height,
-        };
+        const point = clientPoint(event.payload);
+        if (!point) return;
         current.onContextMenu?.(record.artboardId, point, event.payload, (action, text, menuId) => {
           send({
             type: "edit-action",
@@ -268,32 +361,38 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
       case "zoom-wheel":
       case "wheel": {
         if (event.type === "wheel" && current.mode === "view" && !event.payload.ctrlKey && !event.payload.metaKey) return;
-        const element = iframe.current;
-        if (!element) return;
-        const bounds = element.getBoundingClientRect();
-        const viewport = current.viewport ?? record.viewport;
-        const point = {
-          x: bounds.left + (event.payload.clientX * bounds.width) / viewport.width,
-          y: bounds.top + (event.payload.clientY * bounds.height) / viewport.height,
-        };
-        if (event.type === "wheel") current.onWheel(event.payload, point);
-        else current.onZoomWheel(event.payload, point);
+        const point = clientPoint(event.payload);
+        if (!point) return;
+        // Chromium reports pixel wheel deltas in the iframe's CSS zoom units.
+        const zoom = event.payload.deltaMode === 0 ? iframe.current?.currentCSSZoom || 1 : 1;
+        const deltaY = event.payload.deltaY * zoom;
+        const wheel = event.type === "wheel" ? { ...event.payload, deltaX: event.payload.deltaX * zoom }
+          : { ...event.payload, ctrlKey: true, metaKey: false, deltaX: 0 };
+        current.onWheel({ ...wheel, deltaY }, point, record.channelId);
         return;
       }
+      case "document-prepared":
       case "ready":
+        current.onNavigationReady?.(record.previewUrl);
         // A navigated document that did not announce returns to legacy push mode.
-        if (session.current.documentReady()) {
+        if (event.type === "ready" && session.current.documentReady()) {
           resetDocument();
           reportTree();
         }
-        if (!current.onReadiness) setReady(true);
+        if (current.onReadiness && !documentReady.current) queryCurrentDocument();
+        documentReady.current = true;
+        if (!current.onReadiness) {
+          handshake.reset();
+          setReady(true);
+          current.onDocumentReady?.(context());
+        }
         initialize();
     }
     if ((event.type === "ready" || event.type === "interaction-state") && event.payload.scroll) {
       scroll.current = event.payload.scroll;
       frame?.onScroll(event.payload.scroll);
       if (current.active) current.onScroll(event.payload.scroll);
-      current.onFrameState?.(context());
+      if (documentReady.current) current.onFrameState?.(context());
     }
   }
 
@@ -301,7 +400,8 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
     const element = iframe.current;
     if (!element || !record.previewUrl) return;
     const initialError = record.diagnostics.find(isPreviewFailureDiagnostic);
-    resetLoad();
+    handshake.reset();
+    documentReady.current = false;
     latest.current.onReadiness?.(
       initialError
         ? { status: "error", message: initialError.message }
@@ -315,18 +415,25 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
     session.current = new LazyTreeSession();
     const frame = new PreviewInspection(record, session.current, (command) => send(command), () => latest.current.live?.sink);
     inspection.current = frame;
-    bridge.current = createPreviewBridge(element, record, onEvent, publicSandbox);
+    bridge.current = createPreviewBridge(element, record, onEvent, publicSandbox,
+      () => session.current.shouldReadTree(Boolean(latest.current.treeWanted)));
     // Install the bridge before the browser delivers this document's ready message.
     if (element.getAttribute("src") !== record.previewUrl) element.src = record.previewUrl;
+    if (record.displayLeaseKey) queryCurrentDocument(previewNavigationTimeoutMs);
     // An explicit navigation can start before either document can notify the editor.
-    const navigation = latest.current.onReadiness ? new MutationObserver(invalidateReadiness) : null;
+    const navigation = record.displayLeaseKey || latest.current.onReadiness ? new MutationObserver(invalidateReadiness) : null;
     navigation?.observe(element, { attributes: true, attributeFilter: ["src"] });
     return () => {
       navigation?.disconnect();
-      resetLoad();
+      setPreviewHover(element, false);
+      handshake.reset();
       latest.current.onReadiness?.({ status: "loading" });
-      element.removeAttribute("src");
-      pendingPick.current = null;
+      // The DOM owns iframe removal. Clearing src here navigates the live
+      // browsing context to about:blank and adds a joint history entry.
+      clearPick();
+      markers.resetDocument();
+      if (markerUpdate.current !== undefined) cancelAnimationFrame(markerUpdate.current);
+      markerUpdate.current = undefined;
       frame.clearSpacing();
       frame.wantStyles(null);
       inspection.current = null;
@@ -336,20 +443,24 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
     };
   }, [record.renderId, record.channelId, record.previewUrl]);
   useEffect(() => {
-    pendingPick.current = null;
-    send({ type: "mode", payload: { mode } });
-  }, [mode]);
+    if (mode !== "comment" && !keepPendingCommentPick) clearPick();
+    sendMode();
+  }, [mode, keepPendingCommentPick, marqueeEnabled]);
   const transitionsSignature = JSON.stringify([props.transitions ?? [], props.transitionTargets ?? {}]);
   useEffect(() => {
     if (ready) sendTransitions();
   }, [ready, transitionsSignature]);
+  useEffect(() => {
+    markers.configure(props.markerNodes);
+    refreshMarkers();
+  }, [props.markerNodes]);
   useEffect(() => {
     if (treeWanted) refreshTree();
   }, [treeWanted]);
   useEffect(() => {
     const canvasCleared = clearSerial !== lastClearSerial.current;
     lastClearSerial.current = clearSerial;
-    if (canvasCleared) pendingPick.current = null;
+    // Clearing the canvas can detach a still-open draft. Its correlated pick may still complete.
     if (canvasCleared || !active || !selected) {
       hovered.current = null;
       send({ type: "highlight", payload: null });
@@ -385,5 +496,5 @@ export function usePreviewChannel(props: PreviewProps, iframe: RefObject<HTMLIFr
       window.removeEventListener("blur", blur);
     };
   }, [active]);
-  return { ready, send, initialize, reportLoad, reportError, pendingPick, tree, scroll };
+  return { ready, requestPick, clearPick, reportLoad, reportError, tree, scroll, context };
 }

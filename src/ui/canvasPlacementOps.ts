@@ -1,9 +1,11 @@
+import { browserUuid } from '../shared/browser-uuid.js';
 import type { ArtboardBorderRadius } from "../contracts/artboard-appearance.js";
 import type { Artboard } from "../contracts/project.js";
 import type { DesignClient } from "./api.js";
 import { artboardMutationSchema, type OpenProject } from "./models.js";
 import { readUiTheme } from "./uiTheme.js";
 import type { SmartSnapResult } from "./smartGuides.js";
+import type { GroupMember } from "./artboardSelectionGeometry.js";
 
 const DOT_GRID_KEY = "helpra.design.showDotGrid";
 
@@ -24,10 +26,7 @@ export function saveDotGridPreference(next: boolean): void {
   }
 }
 
-export interface GhostPlacementState {
-  kind: "create" | "clone";
-  sourceArtboardId?: string;
-  cloneContent: "full" | "empty_shell";
+interface GhostFrame {
   name: string;
   width: number;
   height: number;
@@ -37,52 +36,27 @@ export interface GhostPlacementState {
   snap: SmartSnapResult;
 }
 
-export interface ArtboardDragState {
-  artboardId: string;
-  originX: number;
-  originY: number;
-  startClientX: number;
-  startClientY: number;
-  width: number;
-  height: number;
-  x: number;
-  y: number;
-  moved: boolean;
-  snap: SmartSnapResult;
-}
+export type GhostPlacementState = GhostFrame & (
+  | { kind: "create" }
+  | { kind: "clone"; sourceArtboardId: string; cloneContent: "full" | "empty_shell" }
+  | { kind: "clone-group"; members: GroupMember[] }
+);
 
 export function emptyArtboardAppearance(): Pick<Artboard, "theme" | "background"> {
   const theme = readUiTheme();
   return { theme, background: { kind: "solid", color: theme === "dark" ? "#2a2a2a" : "#ffffff" } };
 }
 
-export async function runGhostPlacementOp(
+export function runCreateArtboardOp(
   client: DesignClient,
   project: OpenProject,
-  current: GhostPlacementState,
-  selectedCanvasId: string,
+  current: GhostFrame,
   pageId: string,
   x: number,
   y: number,
-  operationId = `create-ab-${crypto.randomUUID()}`,
-  appearance = emptyArtboardAppearance(),
+  operationId: string,
+  appearance: ReturnType<typeof emptyArtboardAppearance>,
 ) {
-  if (current.kind === "clone" && current.sourceArtboardId) {
-    return client.operation(
-      "design_duplicate_artboard",
-      {
-        workingCopyId: project.workingCopyId,
-        operationId: `clone-${crypto.randomUUID()}`,
-        expectedRevision: project.contentRevision,
-        sourceArtboardId: current.sourceArtboardId,
-        targetCanvasId: selectedCanvasId,
-        targetPageId: pageId,
-        cloneContent: current.cloneContent,
-        placement: { mode: "exact", x, y, avoidOverlap: false },
-      },
-      artboardMutationSchema,
-    );
-  }
   return client.operation(
     "design_create_artboard",
     {
@@ -114,7 +88,7 @@ export async function runPasteArtboardOp(
     "design_duplicate_artboard",
     {
       workingCopyId: project.workingCopyId,
-      operationId: `paste-${crypto.randomUUID()}`,
+      operationId: `paste-${browserUuid()}`,
       expectedRevision: project.contentRevision,
       sourceArtboardId,
       targetCanvasId: selectedCanvasId,
@@ -126,21 +100,33 @@ export async function runPasteArtboardOp(
   );
 }
 
-export async function runDuplicateNearbyOp(
+export interface ExactClonePlacement {
+  targetCanvasId: string;
+  targetPageId: string;
+  position: Artboard["position"];
+  cloneContent: "full" | "empty_shell";
+}
+
+export function runDuplicateArtboardOp(
   client: DesignClient,
   project: OpenProject,
-  source: Artboard,
+  sourceArtboardId: string,
+  operationId: string,
+  target?: ExactClonePlacement,
 ) {
   return client.operation(
     "design_duplicate_artboard",
     {
       workingCopyId: project.workingCopyId,
-      operationId: `dup-${crypto.randomUUID()}`,
+      operationId,
       expectedRevision: project.contentRevision,
-      sourceArtboardId: source.id,
-      cloneContent: "full",
-      placement: { mode: "relative", relativeToArtboardId: source.id, position: "right", align: "start", avoidOverlap: true },
+      sourceArtboardId,
+      ...(target ?? { cloneContent: "full", placement: nearbyArtboardPlacement(sourceArtboardId) }),
     },
     artboardMutationSchema,
   );
+}
+
+export function nearbyArtboardPlacement(sourceId: string) {
+  return { mode: "relative", relativeToArtboardId: sourceId, position: "right", align: "start", avoidOverlap: true } as const;
 }

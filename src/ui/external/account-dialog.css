@@ -1,0 +1,13 @@
+.account-error { color: var(--text-error-card); }
+.account-field { display: grid; align-content: start; gap: var(--space-1); min-width: 0; font-size: var(--font-size-label); font-weight: var(--font-weight-label); line-height: var(--line-height-compact); }
+.account-field :is(input, textarea) { font-size: var(--font-size-body); }
+.account-field small { line-height: var(--line-height-body); }
+.account-field .helpra-input { font-weight: var(--font-weight-form-value); }
+.account-field input::placeholder { font-weight: var(--font-weight-form-value); }
+.account-dialog { font-weight: 400; }
+:root[data-theme="dark"] .account-modal {
+  --dialog-surface: color-mix(in srgb, var(--window) 65%, var(--bg));
+}
+.account-modal > .helpra-modal__header { background: inherit; }
+.account-dialog > p { margin: 0; }
+.account-dialog footer { flex-wrap: wrap; }

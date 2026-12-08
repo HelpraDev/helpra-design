@@ -1,39 +1,36 @@
 .dialog {
+  --dialog-surface: var(--panel);
   width: min(460px, calc(100vw - 24px));
   max-height: calc(100dvh - 32px);
+  background: var(--dialog-surface);
   padding: 0;
-  border: 0;
-  border-radius: var(--radius-window);
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: var(--shadow-lift);
-  overflow: auto;
+  gap: 0;
 }
 .dialog.wide {
   width: min(680px, calc(100vw - 24px));
 }
-.dialog::backdrop {
-  background: rgba(0, 0, 0, 0.52);
-}
-.dialog > header {
-  display: flex;
+.dialog > .helpra-modal__header {
   align-items: center;
-  justify-content: space-between;
   padding: 16px 20px;
-  border-bottom: 0;
-  position: sticky;
-  top: 0;
-  background: var(--panel);
-  z-index: 2;
 }
-.dialog > header h2 {
-  font-size: 15px;
+.dialog > .helpra-modal__header h2 {
+  font-size: var(--font-size-body-large);
+}
+.dialog > .helpra-modal__body {
+  scrollbar-gutter: stable;
 }
 .dialog-body {
   display: flex;
   flex-direction: column;
   gap: 18px;
   padding: 20px;
+}
+.dialog-body :is(.helpra-input, .helpra-textarea) {
+  min-width: 0;
+  font-weight: var(--font-weight-form-value);
+}
+.dialog-body :is(.helpra-input, .helpra-textarea)::placeholder {
+  font-weight: 400;
 }
 .dialog-body footer {
   display: flex;
@@ -42,6 +39,7 @@
   gap: var(--gap-sm);
   padding-top: 6px;
 }
+.project-dialog .dialog-body footer { flex-wrap: wrap; }
 .dialog-body footer > span {
   margin-right: auto;
   color: var(--hw-green);
@@ -70,28 +68,6 @@
 .preset-row {
   display: flex;
   gap: var(--gap-sm);
-}
-.segmented {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  background: var(--segmented-track-bg);
-  border-radius: var(--radius-control);
-  box-shadow: none;
-}
-.segmented button {
-  padding: 6px 12px;
-  min-height: 30px;
-  border-radius: var(--radius-tab);
-  font-size: 12px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.segmented button.active {
-  background: var(--segmented-selected-bg);
-  color: var(--ink);
-  box-shadow: var(--shadow-lift);
 }
 .section-heading {
   display: flex;

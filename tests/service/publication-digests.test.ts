@@ -14,14 +14,12 @@ const mutation = vi.hoisted(() => {
 });
 vi.mock('node:fs/promises', async importOriginal => {
  const actual = await importOriginal<typeof import('node:fs/promises')>();
- return { ...actual, readdir: new Proxy(actual.readdir, {
-  async apply(target, receiver, args) {
-   const entries: unknown = await Reflect.apply(target, receiver, args);
-   const change = mutation.afterListing;
-   mutation.afterListing = undefined;
-   await change?.();
-   return entries;
-  },
+ const { observeDirectoryListing } = await import('../fixtures/directory-listing.js');
+ return { ...actual, opendir: observeDirectoryListing(actual.opendir, async (_directory, entry) => {
+  if (entry.name !== 'member.txt' || !entry.isFile()) return;
+  const change = mutation.afterListing;
+  mutation.afterListing = undefined;
+  await change?.();
  }) };
 });
 

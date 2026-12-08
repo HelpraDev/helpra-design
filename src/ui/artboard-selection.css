@@ -1,0 +1,112 @@
+.canvas-marquee,
+.canvas-group-bounds {
+  position: absolute;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.workspace[data-marquee-active] .artboard.active .artboard-paper {
+  outline: none;
+}
+
+/* Chromium can route moves and release into a preview even during pointer capture. */
+.workspace[data-marquee-pressed] .preview-host iframe {
+  pointer-events: none;
+}
+
+.canvas-marquee::before,
+.canvas-group-bounds::before,
+.artboard[data-multiselect-member]::after {
+  position: absolute;
+  content: '';
+  inset: 0 auto auto 0;
+  width: calc(100% / var(--inverse-zoom));
+  height: calc(100% / var(--inverse-zoom));
+  transform: scale(var(--inverse-zoom));
+  transform-origin: top left;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.canvas-marquee::before {
+  border: 1px solid #bf7958;
+  background: rgb(191 121 88 / 10%);
+}
+
+:root[data-theme='light'] .canvas-marquee::before { background: rgb(191 121 88 / 12%); }
+
+.canvas-group-bounds::before {
+  border: 1px dashed #bf7958;
+  border-radius: 5px;
+}
+
+.artboard[data-multiselect-member]::after {
+  height: calc(var(--artboard-height) / var(--inverse-zoom));
+  z-index: 1;
+  border-radius: calc(var(--artboard-frame-radius) / var(--inverse-zoom));
+  box-shadow: 0 0 0 1.5px #bf7958;
+}
+
+.artboard[data-multiselect-member] .frame-action { opacity: 1; }
+
+.canvas-selection-count {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  bottom: calc(100% + 5px * var(--inverse-zoom));
+  left: calc(9px * var(--inverse-zoom));
+  transform: scale(var(--inverse-zoom));
+  transform-origin: bottom left;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--badge-neutral-bg);
+  color: var(--badge-neutral-ink);
+  box-shadow: var(--shadow-lift);
+  font-size: 11.5px;
+  line-height: 1;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.workspace:focus { outline: none; }
+
+.context-menu-artboard-group {
+  box-sizing: border-box;
+  width: min(260px, calc(100vw - 16px));
+  gap: 2px;
+  padding: 6px;
+}
+
+:root[data-theme='light'] :is(.context-menu-artboard-group, .canvas-task-composer) { background: #fff; }
+
+.context-menu-artboard-group .helpra-context-heading {
+  padding: 6px 9px 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+}
+
+.context-menu-artboard-group .helpra-context-sep {
+  flex: none;
+  margin: 4px 6px;
+}
+
+.context-menu-artboard-group .helpra-context-item {
+  min-height: 32px;
+  padding: 5px 8px;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.context-menu-artboard-group .helpra-context-item.emphasized:enabled {
+  background: var(--selectable-selected-bg);
+}
+
+.context-menu-artboard-group .emphasized .helpra-context-item-icon {
+  color: var(--text-copper);
+}

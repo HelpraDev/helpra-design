@@ -1,7 +1,9 @@
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, open, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { z } from 'zod';
 import { artboardTopologyPatchSchema } from '../contracts/artboard-topology.js';
+import { artboardPositionUpdateSchema } from '../contracts/artboard-appearance.js';
 import { randomUUID } from 'node:crypto';
 import { changedArtboards } from './change-impact.js';
 import { stageComponentDirs } from './stage-component-dirs.js';
@@ -10,19 +12,23 @@ import { applyChangesInputSchema, manifestSchema, type ApplyChangesInput, type A
 import { DesignError, diagnosticSchema, hashSchema, idSchema, relativePathSchema, revisionSchema } from '../contracts/common.js';
 import { atomicProjectWrite, hashBytes, isDesignSystemPath, isMissing, jsonText, readProjectBytes, resolveProjectPath } from './paths.js';
 import { loadProject, parseFile } from './format.js';
-import { ensureRevisionSnapshot, scanRevision } from './revisions.js';
+import { ensureRevisionSnapshot, forRevisionFiles, scanRevision } from './revisions.js';
 import type { SourceMutationGuard } from './workspace.types.js';
 import { publishSourceView } from './source-view.js';
 import { checkScreenTransaction } from './screen-policy.js';
 import { createSnapshotReader } from './snapshot-reader.js';
+import { sealSourceReceipt, sourceEvidenceSchema, sourceReceiptContext } from './source-receipt-context.js';
 import type { SnapshotReader } from '../contracts/project-read.types.js';
+import { assertLocalLifecycle, finishLocalLifecycle, localLifecycleIntent, localLifecycleSchema } from './workflow/lifecycle-journal.js';
 
 export type ValidateStagedSource = (reader: SnapshotReader) => Promise<void>;
 interface TransactionPort { root: string; workingCopyId: string; revision(): Promise<RevisionRecord>; guard?: SourceMutationGuard; designSystemRoot?: string; resolveDesignSystemRoot?: (manifest: Manifest) => Promise<string | undefined>; onRecovered?: () => void }
 export interface Backup { path: string; original: string | null; replacement: string | null }
-const resultSchema = z.strictObject({workingCopyId:idSchema,previousRevision:revisionSchema,contentRevision:revisionSchema,changedPaths:z.array(relativePathSchema),beforeSnapshot:revisionSchema,afterSnapshot:revisionSchema,impact:z.strictObject({artboardIds:z.array(idSchema)}),diagnostics:z.array(diagnosticSchema),artboardPatch:artboardTopologyPatchSchema.optional()});
-const receiptSchema = z.strictObject({payloadHash:hashSchema,result:resultSchema});
-const journalSchema = z.strictObject({phase:z.enum(['prepared','writing','committed']),backups:z.array(z.strictObject({path:relativePathSchema,original:z.string().nullable(),replacement:z.string().nullable()})),operationId:idSchema,receipt:receiptSchema.optional()});
+const resultSchema = z.strictObject({workingCopyId:idSchema,previousRevision:revisionSchema,contentRevision:revisionSchema,changedPaths:z.array(relativePathSchema),beforeSnapshot:revisionSchema,afterSnapshot:revisionSchema,impact:z.strictObject({artboardIds:z.array(idSchema)}),diagnostics:z.array(diagnosticSchema),artboardPatch:artboardTopologyPatchSchema.optional(),artboardPositions:z.array(artboardPositionUpdateSchema).optional()});
+const receiptSchema = z.strictObject({payloadHash:hashSchema,result:resultSchema,evidence:sourceEvidenceSchema.optional()});
+export const sourceJournalPath = '.system/local/source-journal.json';
+const sourceReceiptPath = (id: string) => `.system/local/receipts/${idSchema.parse(id)}.json`;
+const journalSchema = z.strictObject({phase:z.enum(['prepared','writing','committed']),backups:z.array(z.strictObject({path:relativePathSchema,original:z.string().nullable(),replacement:z.string().nullable()})),operationId:idSchema,receipt:receiptSchema.optional(),localLifecycle:localLifecycleSchema.optional()});
 export type Journal = z.infer<typeof journalSchema>;
 const queues = new Map<string, Promise<unknown>>();
 export function serializeSourceWrite<T>(root: string, run: () => Promise<T>): Promise<T> {
@@ -32,26 +38,32 @@ export function serializeSourceWrite<T>(root: string, run: () => Promise<T>): Pr
 async function existingBytes(root: string, relative: string): Promise<Buffer | null> { try { return await readProjectBytes(root, relative); } catch (error) { if (isMissing(error)) return null; throw error; } }
 export async function recoverTransactions(root: string): Promise<boolean> {
   let journal: Journal;
-  try { journal = journalSchema.parse(JSON.parse((await readProjectBytes(root, '.system/local/source-journal.json', true)).toString('utf8'))); } catch (error) { if (isMissing(error)) return false; throw new DesignError('source_conflict', 'Source journal requires recovery', { cause: String(error) }); }
+  try { journal = journalSchema.parse(JSON.parse((await readProjectBytes(root, sourceJournalPath, true)).toString('utf8'))); } catch (error) { if (isMissing(error)) return false; throw new DesignError('source_conflict', 'Source journal requires recovery', { cause: String(error) }); }
   if (journal.phase !== 'committed') await rollback(root, journal.backups);
   else {
     if (!journal.receipt) throw new DesignError('source_conflict','Committed source journal is missing its receipt; preserve it for recovery');
-    const receiptPath=`.system/local/receipts/${journal.operationId}.json`;
+    const receiptPath = sourceReceiptPath(journal.operationId);
     try {
       const bytes = await readProjectBytes(root, receiptPath, true);
       const existing = receiptSchema.parse(JSON.parse(bytes.toString('utf8')));
-      if (existing.payloadHash !== journal.receipt.payloadHash) throw new DesignError('operation_conflict', 'Recovered operation ID has a different receipt');
+      if (existing.payloadHash !== journal.receipt.payloadHash ||
+          JSON.stringify(existing.evidence) !== JSON.stringify(journal.receipt.evidence)) throw new DesignError('operation_conflict', 'Recovered operation ID has a different receipt');
     } catch (error) {
       if (!isMissing(error)) throw error;
       await atomicProjectWrite(root, receiptPath, jsonText(journal.receipt), true);
+      if (journal.receipt.evidence || journal.localLifecycle) await syncSourceDirectory(root, receiptPath);
+    }
+    if (journal.localLifecycle) {
+      if (journal.localLifecycle.operationId !== journal.operationId) throw new DesignError('operation_conflict', 'Recovered lifecycle identity differs.');
+      await finishLocalLifecycle(root, journal.localLifecycle, journal.receipt.result);
     }
   }
   await publishSourceView(root);
-  await rm(await resolveProjectPath(root, '.system/local/source-journal.json', { internal: true }), { force: true });
+  await rm(await resolveProjectPath(root, sourceJournalPath, { internal: true }), { force: true });
   return true;
 }
 export async function recoverProject(root:string):Promise<boolean> {
-  try { await readProjectBytes(root, '.system/local/source-journal.json', true); }
+  try { await readProjectBytes(root, sourceJournalPath, true); }
   catch (error) { if (isMissing(error)) return false; throw error; }
   return serializeSourceWrite(root, async () => {
     const release = await acquireSourceLock(root);
@@ -87,18 +99,49 @@ export async function observeSourceReplay<T>(operationId: string | undefined, ru
   return { result, replayed: observation.replayed };
 }
 
+export async function sourceReceiptRecord(root: string, operationId: string) {
+  try {
+    const bytes = await readProjectBytes(root, sourceReceiptPath(operationId), true);
+    return receiptSchema.parse(JSON.parse(bytes.toString('utf8')));
+  } catch (error) { if (!isMissing(error)) throw error; }
+}
+
 /** The receipt is authoritative even if the process stopped before the caller received it. */
 export async function sourceReceipt(root: string, operationId: string, payloadHash?: string) {
-  try {
-    const bytes = await readProjectBytes(root, `.system/local/receipts/${idSchema.parse(operationId)}.json`, true);
-    const receipt = receiptSchema.parse(JSON.parse(bytes.toString('utf8')));
-    if (payloadHash !== undefined) {
-      if (receipt.payloadHash !== payloadHash) throw new DesignError('operation_conflict', 'Operation ID already used with different input');
-      const observation = observedReplay.getStore();
-      if (observation?.operationId === operationId) observation.replayed = true;
-    }
-    return receipt.result;
-  } catch (error) { if (!isMissing(error)) throw error; }
+  const receipt = await sourceReceiptRecord(root, operationId);
+  if (!receipt) return;
+  if (payloadHash !== undefined) {
+    if (receipt.payloadHash !== payloadHash) throw new DesignError('operation_conflict', 'Operation ID already used with different input');
+    const observation = observedReplay.getStore();
+    if (observation?.operationId === operationId) observation.replayed = true;
+  }
+  return receipt.result;
+}
+
+async function syncSourceDirectory(root: string, file: string): Promise<void> {
+  if (process.platform === 'win32') return;
+  const directory = await open(path.dirname(await resolveProjectPath(root, file, { internal: true })), 'r');
+  try { await directory.sync(); }
+  finally { await directory.close(); }
+}
+
+export async function writeSourceJournal(root: string, journal: Journal, durable = false): Promise<void> {
+  await atomicProjectWrite(root, sourceJournalPath, jsonText(journal), true);
+  if (durable) await syncSourceDirectory(root, sourceJournalPath);
+}
+
+export async function publishSourceReceipt(root: string, journal: Journal, payloadHash: string, result: ApplyChangesResult): Promise<void> {
+  const evidence = await sealSourceReceipt(root, journal.operationId, result);
+  const lifecycle = localLifecycleIntent();
+  if (lifecycle) journal.localLifecycle = lifecycle;
+  journal.receipt = { payloadHash, result, ...(evidence ? { evidence } : {}) };
+  await writeSourceJournal(root, { ...journal, phase: 'committed' });
+  journal.phase = 'committed';
+  if (evidence || lifecycle) await syncSourceDirectory(root, sourceJournalPath);
+  const file = sourceReceiptPath(journal.operationId);
+  await atomicProjectWrite(root, file, jsonText(journal.receipt), true);
+  if (evidence || lifecycle) await syncSourceDirectory(root, file);
+  if (lifecycle) await finishLocalLifecycle(root, lifecycle, result);
 }
 export type PrepareSourceChanges = (before: RevisionRecord) => Promise<ApplyChangesInput>;
 export async function applyPreparedTransaction(port: TransactionPort, operationId: string, payloadHash: string, prepare: PrepareSourceChanges, validate?: ValidateStagedSource, afterGuard?: () => Promise<void>) {
@@ -116,7 +159,6 @@ export async function applyPreparedTransaction(port: TransactionPort, operationI
   });
 }
 async function applyLocked(port: TransactionPort, input: ApplyChangesInput, before: RevisionRecord, payloadHash: string, validate?: ValidateStagedSource, afterGuard?: () => Promise<void>): Promise<ApplyChangesResult> {
-  const receiptPath = `.system/local/receipts/${input.operationId}.json`;
   const duplicate = new Set<string>();
   for (const change of input.changes) {
     await resolveProjectPath(port.root, change.path);
@@ -133,16 +175,20 @@ async function applyLocked(port: TransactionPort, input: ApplyChangesInput, befo
     backups.push({ path: change.path, original: current?.toString('base64') ?? null, replacement: change.content === null ? null : Buffer.from(change.content, change.encoding ?? 'utf8').toString('base64') });
   }
   if (before.contentRevision !== input.expectedRevision || diff.some((entry) => entry.beforeHash !== entry.afterHash)) throw new DesignError('source_conflict', 'Source changed since this edit was prepared', { currentRevision: before.contentRevision, diff });
-  await ensureRevisionSnapshot(port.root, before, undefined, port.designSystemRoot);
+  await assertLocalLifecycle(port.root, input.operationId, before.contentRevision);
+  await ensureRevisionSnapshot(port.root, before, { provenance: 'rollback', designSystemRoot: port.designSystemRoot });
   // Validate a complete prospective tree before any authored source is touched.
   const stagingRelative = `.system/local/transactions/${randomUUID()}`;
   const staging = await resolveProjectPath(port.root, stagingRelative, { internal: true, createParents: true });
-  await mkdir(staging);
+  await mkdir(staging, { mode: 0o700 });
   try {
-    for (const file of before.files) {
-      if (port.designSystemRoot && isDesignSystemPath(file.path)) continue;
-      await atomicProjectWrite(staging, file.path, await readProjectBytes(port.root, file.path, false, undefined, undefined, port.designSystemRoot));
-    }
+    await forRevisionFiles(before.files, undefined, async file => {
+      if (port.designSystemRoot && isDesignSystemPath(file.path)) return;
+      const destination = await resolveProjectPath(staging, file.path, { createParents: true });
+      const content = await readProjectBytes(port.root, file.path, false, undefined, undefined, port.designSystemRoot);
+      // The staging tree is private scratch space and is never used for recovery.
+      await writeFile(destination, content, { flag: 'wx', mode: 0o600 });
+    });
     for (const backup of backups) { if (backup.replacement === null) await rm(await resolveProjectPath(staging, backup.path), { force: true }); else await atomicProjectWrite(staging, backup.path, Buffer.from(backup.replacement, 'base64')); }
     const prospectiveManifest = await parseFile(staging, 'design.manifest.json', manifestSchema);
     if (input.changes.some(change => change.path === 'design.manifest.json')) {
@@ -153,10 +199,11 @@ async function applyLocked(port: TransactionPort, input: ApplyChangesInput, befo
     if (!prospective.topology.canvases.length || prospective.topology.canvases.some(({ value }) => !value.pagePaths.length)) {
       throw new DesignError('invalid_input', 'A project needs at least one canvas and every canvas needs at least one page');
     }
-    const expectedAfter = await scanRevision(staging, prospective.manifest, undefined, undefined, prospectiveDsRoot);
+    const expectedAfter = await scanRevision(staging, prospective.manifest, undefined, undefined, prospectiveDsRoot, { loaded: prospective });
     for (const change of input.changes) if (change.content !== null && !expectedAfter.files.some((file) => file.path === change.path)) throw new DesignError('invalid_input', 'Write is outside declared revision inputs; add its root to the manifest in the same transaction', { path: change.path });
     const stagedReader = createSnapshotReader(staging, { ...expectedAfter, available: false }, undefined, prospectiveDsRoot);
     const beforeReader = createSnapshotReader(port.root, { ...before, available: false }, undefined, port.designSystemRoot);
+    await sourceReceiptContext()?.beforeWrite?.(beforeReader, stagedReader, new Set(input.changes.map(change => change.path)));
     await checkScreenTransaction(createSnapshotReader(port.root, { ...before, available: true }), stagedReader,
       prospective.manifest, prospective.topology, input);
     const impact = await changedArtboards(beforeReader, stagedReader, input.changes.map(change => change.path), prospective.topology);
@@ -178,11 +225,11 @@ async function applyLocked(port: TransactionPort, input: ApplyChangesInput, befo
       await afterGuard?.();
       if ((await port.revision()).contentRevision !== before.contentRevision) throw new DesignError('source_conflict', 'External source edit occurred during preflight');
       const journal: Journal = { phase: 'prepared', backups, operationId: input.operationId };
-      await atomicProjectWrite(port.root, '.system/local/source-journal.json', jsonText(journal), true);
+      await writeSourceJournal(port.root, journal, Boolean(sourceReceiptContext() || localLifecycleIntent()));
       const started: Backup[] = [];
       try {
         journal.phase = 'writing';
-        await atomicProjectWrite(port.root, '.system/local/source-journal.json', jsonText(journal), true);
+        await writeSourceJournal(port.root, journal, Boolean(sourceReceiptContext() || localLifecycleIntent()));
         await publishSourceView(port.root, before.contentRevision);
         for (const backup of backups) {
           if (((await existingBytes(port.root, backup.path))?.toString('base64') ?? null) !== backup.original) throw new DesignError('source_conflict', 'External edit interrupted this transaction', { path: backup.path });
@@ -191,20 +238,17 @@ async function applyLocked(port: TransactionPort, input: ApplyChangesInput, befo
         }
         const after = await port.revision();
         if (after.contentRevision !== expectedAfter.contentRevision) throw new DesignError('source_conflict', 'External edit changed transaction output');
-        await ensureRevisionSnapshot(port.root, after, undefined, prospectiveDsRoot);
+        await ensureRevisionSnapshot(port.root, after, { provenance: 'rollback', designSystemRoot: prospectiveDsRoot });
         const result: ApplyChangesResult = { workingCopyId: port.workingCopyId, previousRevision: before.contentRevision, contentRevision: after.contentRevision, changedPaths: input.changes.map((c) => c.path), beforeSnapshot: before.contentRevision, afterSnapshot: after.contentRevision, impact: { artboardIds: impact.artboardIds }, diagnostics: [...prospective.diagnostics, ...impact.diagnostics] };
-        journal.receipt = { payloadHash, result };
-        journal.phase = 'committed';
-        await atomicProjectWrite(port.root, '.system/local/source-journal.json', jsonText(journal), true);
-        await atomicProjectWrite(port.root, receiptPath, jsonText({ payloadHash, result }), true);
+        await publishSourceReceipt(port.root, journal, payloadHash, result);
         await publishSourceView(port.root);
-        await rm(await resolveProjectPath(port.root, '.system/local/source-journal.json', { internal: true }), { force: true });
+        await rm(await resolveProjectPath(port.root, sourceJournalPath, { internal: true }), { force: true });
         return result;
       } catch (error) {
         if (journal.phase !== 'committed') {
           await rollback(port.root, started);
           await publishSourceView(port.root);
-          await rm(await resolveProjectPath(port.root, '.system/local/source-journal.json', { internal: true }), { force: true });
+          await rm(await resolveProjectPath(port.root, sourceJournalPath, { internal: true }), { force: true });
         }
         throw error;
       }

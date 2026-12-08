@@ -41,9 +41,10 @@ test('opens Markdown documents in separate cards and follows the active overview
     await expect(table).toBeVisible();
     for (const theme of ['dark', 'light', 'dark']) {
       await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
-      await expect(tableRegion).toHaveCSS('border-top-width', '1px');
+      await expect(tableRegion).toHaveCSS('border-top-width', '0px');
       await expect(tableRegion).toHaveCSS('border-radius', '12px');
       await expect(table).toHaveCSS('border-collapse', 'collapse');
+      await expect(table.locator('thead')).toHaveCSS('border-bottom-width', '1px');
       await expect(table.getByRole('columnheader', { name: 'Тёмная' })).toHaveCSS('white-space', 'nowrap');
       await expect(table.getByText('#1d1d1d')).toHaveCSS('white-space', 'nowrap');
       await expect(table.locator('tbody tr').last()).toHaveCSS('border-top-width', '1px');
@@ -53,7 +54,10 @@ test('opens Markdown documents in separate cards and follows the active overview
       }
     }
     await expect(card.getByRole('listitem')).toHaveCount(2);
-    await expect(card.locator('script, img, hr, details, svg, [aria-expanded], a[href^="javascript:"]')).toHaveCount(0);
+    await expect(card.locator('script, img, hr, details, svg:not(.helpra-checkbox svg), [aria-expanded], a[href^="javascript:"]')).toHaveCount(0);
+    const taskCheckbox = card.getByRole('checkbox');
+    await expect(taskCheckbox).toBeDisabled();
+    await expect(taskCheckbox).toBeChecked();
     expect(await page.evaluate(() => Object.hasOwn(window, 'overviewXss'))).toBe(false);
     await expect(card).toHaveCSS('padding-top', '20px');
     await expect(card.locator('.ds-doc-card__body')).toHaveCSS('margin-top', '10px');
@@ -66,12 +70,11 @@ test('opens Markdown documents in separate cards and follows the active overview
     const patternsLink = rail.getByRole('button', { name: 'Паттерны интерфейса' });
     await patternsLink.click();
     await expect(patternsLink).toHaveAttribute('aria-current', 'location');
-    const rightPill = rail.locator('.ds-nav__pill');
+    const rightPill = rail.locator('.sliding-pill');
     await expect(rightPill).toHaveCount(1);
     await expect(patternsLink).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await expect(rightPill).toHaveCSS('transition-property', 'transform, height');
     const aligned = (link: HTMLElement) => {
-      const pill = link.parentElement?.querySelector('.ds-nav__pill');
+      const pill = link.parentElement?.querySelector('.sliding-pill');
       return Math.abs((pill?.getBoundingClientRect().top ?? 0) - link.getBoundingClientRect().top);
     };
     await expect.poll(() => patternsLink.evaluate(aligned)).toBeLessThan(1);
@@ -82,7 +85,7 @@ test('opens Markdown documents in separate cards and follows the active overview
       await colors.evaluate(element => element.getBoundingClientRect().top - 72));
     await expect(rail).toHaveAttribute('inert');
     const leftRail = page.locator('#ds-nav');
-    await expect(leftRail.locator('.ds-nav__pill')).toHaveCount(1);
+    await expect(leftRail.locator('.sliding-pill')).toHaveCount(1);
     const colorsLink = leftRail.getByRole('button', { name: 'Цвета', exact: true });
     await expect(colorsLink).toHaveAttribute('aria-current', 'location');
     await expect.poll(() => colorsLink.evaluate(aligned)).toBeLessThan(1);
@@ -122,8 +125,9 @@ test('opens Markdown documents in separate cards and follows the active overview
         });
         expect(bounds.left).toBeGreaterThanOrEqual(0);
         expect(bounds.right).toBeCloseTo(0);
-        expect(bounds.truncated).toBe(true);
-        await expect(filename).toHaveCSS('text-overflow', 'ellipsis');
+        expect(bounds.truncated).toBe(width > 780);
+        if (width > 780) await expect(filename).toHaveCSS('text-overflow', 'ellipsis');
+        else await expect(filename).toHaveCSS('overflow-wrap', 'anywhere');
         await expect(filename).toHaveAttribute('data-tooltip', longFilename);
       }
     }

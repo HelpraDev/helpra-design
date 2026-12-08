@@ -30,7 +30,7 @@ export function connectDesignHost(options?: { parentOrigin: string; child?: Wind
   const origin = exactOrigin(options.parentOrigin);
   const parent = child.parent;
   function call<T>(method: Method, value?: unknown): Promise<T> {
-    const id = crypto.randomUUID();
+    const id = Array.from(child.crypto.getRandomValues(new Uint32Array(4)), word => word.toString(16).padStart(8, '0')).join('');
     return new Promise((resolve, reject) => {
       function finish() {
         clearTimeout(timer);

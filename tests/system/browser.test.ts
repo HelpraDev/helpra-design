@@ -109,7 +109,7 @@ describe('saved system browser and isolated provider previews', () => {
   } finally { await rm(filename, { force: true }); }
  });
  test('real packaged Button executes only on preview origin in both themes with closed assets', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
   try {
    const page = await browser.newPage(), requests: string[] = [], errors: string[] = [];
    page.on('request', request => requests.push(request.url())); page.on('pageerror', error => errors.push(error.message));
@@ -119,6 +119,26 @@ describe('saved system browser and isolated provider previews', () => {
     expect(response?.headers()['content-security-policy']).toContain("connect-src 'none'"); expect(response?.headers()['content-security-policy']).toContain('sandbox');
     expect(await page.locator('button').count()).toBeGreaterThan(2); expect(await page.locator('html').getAttribute('data-theme')).toBe(theme);
     expect(await page.evaluate(() => (window as unknown as { React: { version: string } }).React.version)).toBe('18.3.1');
+    const scroller = await page.evaluate(() => {
+     const shell = document.createElement('div');
+     shell.className = 'helpra-shell';
+     const region = document.createElement('div');
+     region.style.cssText = 'width: 50px; height: 50px; overflow: auto';
+     const content = document.createElement('div');
+     content.style.cssText = 'width: 100px; height: 100px';
+     region.append(content);
+     shell.append(region);
+     document.body.append(shell);
+     const style = getComputedStyle(region);
+     const button = getComputedStyle(region, '::-webkit-scrollbar-button');
+     const result = {
+      standard: [style.scrollbarWidth, style.scrollbarColor], button: [button.display, button.width, button.height],
+      gutters: [region.offsetWidth - region.clientWidth, region.offsetHeight - region.clientHeight],
+     };
+     shell.remove();
+     return result;
+    });
+    expect(scroller).toEqual({ standard: ['auto', 'auto'], button: ['none', '0px', '0px'], gutters: [6, 6] });
     const foreignHost = await new Promise<number | undefined>((resolve, reject) => {
      const wire = request(url, { headers: { Host: 'foreign.invalid' } }, response => { response.resume(); resolve(response.statusCode); });
      wire.on('error', reject); wire.end();

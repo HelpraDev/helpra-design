@@ -1,6 +1,10 @@
-import type { Camera } from "./camera.js";
+import { viewportToCanvasPoint, type Camera } from "./camera.js";
 
 export function pointerCanvasPoint(event: React.PointerEvent<HTMLDivElement>, camera: Camera) {
-  const bounds = event.currentTarget.getBoundingClientRect();
-  return { x: (event.clientX - bounds.left - camera.x) / camera.zoom, y: (event.clientY - bounds.top - camera.y) / camera.zoom };
+  return clientCanvasPoint(event.currentTarget, { x: event.clientX, y: event.clientY }, camera);
+}
+
+export function clientCanvasPoint(surface: HTMLDivElement, point: { x: number; y: number }, camera: Camera) {
+  const bounds = surface.getBoundingClientRect();
+  return viewportToCanvasPoint({ x: point.x - bounds.left, y: point.y - bounds.top }, camera);
 }

@@ -1,6 +1,8 @@
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { DesignError, type ChangeScope } from '../contracts/common.js';
-import type { ApplyChangesInput, WorkspaceService } from '../contracts/project.js';
+import { localComponentDirs } from '../contracts/project-component-dirs.js';
+import { manifestSchema, type ApplyChangesInput, type Manifest, type WorkspaceService } from '../contracts/project.js';
 import type { ReviewService, Thread } from '../contracts/review.js';
 import type { Component } from '../contracts/system.js';
 import type { DesignService, PreflightInput } from '../system/index.js';
@@ -63,7 +65,28 @@ export function comparisonScopes(threads: Thread[], components: Component[]): Ch
   return [...new Map(scopes.map((scope) => [JSON.stringify(scope), scope])).values()];
 }
 
+async function onlySharedPackageReferences(workspace: WorkspaceService, input: ApplyChangesInput): Promise<boolean> {
+  const [change] = input.changes;
+  if (input.changeScope.kind !== 'project' || input.requirements?.length || input.threadRefs?.length ||
+    input.changes.length !== 1 || change?.path !== 'design.manifest.json' || change.encoding === 'base64' ||
+    change.content === null || !workspace.readManifest) return false;
+  let candidate: unknown;
+  try { candidate = JSON.parse(change.content); } catch { return false; }
+  const next = manifestSchema.safeParse(candidate);
+  if (!next.success) return false;
+  const before = await workspace.readManifest(input.workingCopyId, input.expectedRevision);
+  const shared = (manifest: Manifest) => manifest.componentDirs?.filter(entry => typeof entry !== 'string') ?? [];
+  if (!shared(before).length && !shared(next.data).length) return false;
+  const renderInputs = ({ componentDirs, defaultComponentDir, ...rest }: Manifest) => ({
+    ...rest, componentDirs: localComponentDirs(componentDirs),
+    defaultComponentDir: defaultComponentDir ?? localComponentDirs(componentDirs)[0],
+  });
+  return isDeepStrictEqual(renderInputs(before), renderInputs(next.data));
+}
+
 async function checkMutation(workspace: WorkspaceService, design: DesignService, review: ReviewService, input: ApplyChangesInput): Promise<void> {
+  // Shared directory references affect discovery only. The transaction still checks the expected revision.
+  if (await onlySharedPackageReferences(workspace, input)) return;
   const context = await design.getContext({ workingCopyId: input.workingCopyId, contentRevision: input.expectedRevision });
   const affected = inferredComponents(context.components, input);
   const all = await activeThreads(review, input.workingCopyId);

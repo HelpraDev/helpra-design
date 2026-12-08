@@ -1,11 +1,14 @@
+import { SlidingRail } from "./SlidingRail.js";
+import { Switch, Button as UiButton } from "@helpra/ui/primitives";
+import { Input, Textarea } from "@helpra/ui/primitives";
 import { localized } from "./localizedCopy.js";
 import { useState, type KeyboardEvent } from "react";
-import { ARTBOARD_BORDER_RADII } from "../contracts/artboard-appearance.js";
+import { ARTBOARD_BORDER_RADII, DEFAULT_ARTBOARD_BORDER_RADIUS } from "../contracts/artboard-appearance.js";
 import type { Artboard } from "../contracts/project.js";
 import { errorMessage, type DesignClient } from "./api.js";
 import type { AppearancePatch, ArtboardPropertyEdit } from "./artboardPropertyEdits.js";
 import type { useProject } from "./useProject.js";
-import { Icon, Notice } from "./primitives.js";
+import { IconButton, Icon, Notice } from "./primitives.js";
 import { ArtboardBackgroundField } from "./ArtboardBackgroundField.js";
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
 
@@ -21,10 +24,11 @@ function commitOnEnter(event: KeyboardEvent<HTMLInputElement>) {
   event.currentTarget.blur();
 }
 
-export function ArtboardPropertiesSection({ client, state, artboard }: {
+export function ArtboardPropertiesSection({ client, state, artboard, onMove }: {
   client: DesignClient;
   state: Pick<ReturnType<typeof useProject>, "editArtboardProperties">;
   artboard: Artboard;
+  onMove(board: Artboard, position: Artboard["position"]): void;
 }) {
   const { t } = useWorkbenchLanguage();
   const [error, setError] = useState("");
@@ -35,7 +39,7 @@ export function ArtboardPropertiesSection({ client, state, artboard }: {
   const [yDraft, setYDraft] = useState<string>();
   const [refNoteDraft, setRefNoteDraft] = useState<string>();
 
-  const currentRadius = artboard.borderRadius ?? 16;
+  const currentRadius = artboard.borderRadius ?? DEFAULT_ARTBOARD_BORDER_RADIUS;
   const canEditAppearance = client.can("design_set_artboard_appearance");
   const canEditReference = client.can("design_set_artboard_reference");
   const isReference = Boolean(artboard.reference?.enabled);
@@ -73,7 +77,7 @@ export function ArtboardPropertiesSection({ client, state, artboard }: {
   function commitPosition(key: "x" | "y", draft: string | undefined) {
     const value = Math.round(Number(draft || NaN));
     if (Number.isFinite(value) && value !== Math.round(artboard.position[key]))
-      commitAppearance({ [key]: value });
+      onMove(artboard, { ...artboard.position, [key]: value });
   }
 
   return (
@@ -81,7 +85,7 @@ export function ArtboardPropertiesSection({ client, state, artboard }: {
       <section className="minimal-prop-section">
         <label className="inspector-field">
           <span className="minimal-prop-label">{t("artboardNameLabel")}</span>
-          <input
+          <Input containerClassName="design-inline-field"
             type="text"
             className="inspector-input"
             data-testid="inspector-artboard-name"
@@ -100,7 +104,7 @@ export function ArtboardPropertiesSection({ client, state, artboard }: {
         <div className="minimal-prop-grid">
           <label className="minimal-metric inspector-metric-field">
             <span>{t("widthShort")}</span>
-            <input
+            <Input containerClassName="design-inline-field"
               type="number"
               className="inspector-input"
               data-testid="inspector-width"
@@ -118,7 +122,7 @@ export function ArtboardPropertiesSection({ client, state, artboard }: {
           </label>
           <label className="minimal-metric inspector-metric-field">
             <span>{t("heightShort")}</span>
-            <input
+            <Input containerClassName="design-inline-field"
               type="number"
               className="inspector-input"
               data-testid="inspector-height"
@@ -135,13 +139,13 @@ export function ArtboardPropertiesSection({ client, state, artboard }: {
             />
           </label>
         </div>
-        <div className="inspector-choice-row" role="group" aria-label={t("sizeLabel")}>
+        <SlidingRail className="inspector-choice-row" role="group" aria-label={t("sizeLabel")}>
           {SIZE_PRESETS.map((preset) => {
             const active =
               artboard.viewport.width === preset.width &&
               artboard.viewport.height === preset.height;
             return (
-              <button
+              <UiButton variant="ghost" size="sm"
                 key={preset.id}
                 type="button"
                 className={`inspector-choice-btn ${active ? "active" : ""}`}
@@ -150,10 +154,10 @@ export function ArtboardPropertiesSection({ client, state, artboard }: {
                 onClick={() => commitAppearance({ viewport: { width: preset.width, height: preset.height } })}
               >
                 {preset.label}
-              </button>
+              </UiButton>
             );
           })}
-        </div>
+        </SlidingRail>
       </section>
 
       <ArtboardBackgroundField
@@ -167,7 +171,7 @@ export function ArtboardPropertiesSection({ client, state, artboard }: {
         <div className="minimal-prop-grid">
           <label className="minimal-metric inspector-metric-field">
             <span>X</span>
-            <input
+            <Input containerClassName="design-inline-field"
               type="number"
               className="inspector-input"
               data-testid="inspector-x"
@@ -183,7 +187,7 @@ export function ArtboardPropertiesSection({ client, state, artboard }: {
           </label>
           <label className="minimal-metric inspector-metric-field">
             <span>Y</span>
-            <input
+            <Input containerClassName="design-inline-field"
               type="number"
               className="inspector-input"
               data-testid="inspector-y"
@@ -208,26 +212,23 @@ export function ArtboardPropertiesSection({ client, state, artboard }: {
               ["bottom", "alignBottom", localized("По нижнему краю")],
             ] as const
           ).map(([dir, iconName, label]) => (
-            <button
+            <IconButton size="sm"
               key={dir}
               type="button"
               className="inspector-align-btn"
               aria-label={label}
               data-tooltip={label}
               disabled={!canEditAppearance}
-              onClick={() => void commit({ alignment: dir })}
-            >
-              <Icon name={iconName} size={14} />
-            </button>
+              onClick={() => void commit({ alignment: dir })} icon={<Icon name={iconName} size={14} />} />
           ))}
         </div>
       </section>
 
       <section className="minimal-prop-section" data-testid="inspector-radius-section">
         <div className="minimal-prop-label">{t("borderRadiusLabel")}</div>
-        <div className="minimal-radius-group" role="group" aria-label={t("borderRadiusLabel")}>
+        <SlidingRail className="minimal-radius-group" role="group" aria-label={t("borderRadiusLabel")}>
           {ARTBOARD_BORDER_RADII.map((radius) => (
-            <button
+            <UiButton variant="ghost" size="sm"
               key={radius}
               type="button"
               className={`minimal-radius-btn ${currentRadius === radius ? "active" : ""}`}
@@ -237,31 +238,25 @@ export function ArtboardPropertiesSection({ client, state, artboard }: {
               onClick={() => commitAppearance({ borderRadius: radius })}
             >
               {radius}
-            </button>
+            </UiButton>
           ))}
-        </div>
+        </SlidingRail>
       </section>
 
       <section className="minimal-prop-section" data-testid="inspector-reference-section">
         <div className="inspector-switch-row">
           <span className="minimal-prop-label">{t("referenceLabel")}</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isReference}
+          <Switch checked={isReference}
             aria-label={t("referenceLabel")}
             data-testid="inspector-reference-toggle"
-            className={`inspector-switch ${isReference ? "checked" : ""}`}
             disabled={!canEditReference}
-            onClick={() => commitReference(!isReference, !isReference ? referenceNote || null : null)}
-          >
-            <span className="inspector-switch-knob" />
-          </button>
+            onCheckedChange={checked => commitReference(checked, checked ? referenceNote || null : null)}
+          />
         </div>
         {isReference && (
           <label className="inspector-field">
             <span className="inspector-field-sub">{t("referenceNoteLabel")}</span>
-            <textarea
+            <Textarea containerClassName="design-inline-field"
               className="inspector-textarea"
               data-testid="inspector-reference-note"
               rows={2}

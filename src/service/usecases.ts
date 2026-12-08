@@ -6,11 +6,12 @@ import type { OperationInput } from '../contracts/operations.js';
 import type { WorkspaceService } from '../contracts/project.js';
 import { defaultArtboardScene } from '../contracts/render.js';
 import type { AnnotationProvider, RendererService } from '../contracts/render.js';
-import type { ReviewService } from '../contracts/review.js';
+import { drawingTextBounds, type DrawingArtboardLayer, type ReviewService } from '../contracts/review.js';
 import { sameScene, scrolledRegionScene } from '../contracts/review-geometry.js';
 import type { DesignService } from '../system/index.js';
 import { activeThreads, comparisonScopes, requirementGroup } from './mutation-gate.js';
 import { commentScenes } from './comment-scenes.js';
+import { originalUnavailable } from '../review/original-captures.js';
 
 export function annotationProvider(review: ReviewService): AnnotationProvider {
   return async (workingCopyId) => {
@@ -32,10 +33,31 @@ export function annotationProvider(review: ReviewService): AnnotationProvider {
   };
 }
 
+function drawingLayerRect(layer: DrawingArtboardLayer, viewport: DrawingArtboardLayer['viewport']) {
+  let minX = viewport.width, minY = viewport.height, maxX = 0, maxY = 0;
+  function include(x: number, y: number) {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  for (const stroke of layer.strokes) for (const point of stroke.points) include(point.x, point.y);
+  for (const text of layer.texts ?? []) {
+    const rect = drawingTextBounds(text, layer.viewport);
+    include(rect.x, rect.y);
+    include(rect.x + rect.width, rect.y + rect.height);
+  }
+  return { x: minX, y: minY, width: Math.max(1, Math.min(viewport.width, maxX) - minX),
+    height: Math.max(1, Math.min(viewport.height, maxY) - minY) };
+}
+
 export async function captureComment(review: ReviewService, renderer: RendererService, input: OperationInput<'design_screenshot_comment'>) {
   const thread = await review.getThread(input.workingCopyId, input.threadId);
   if (input.mode === 'original') {
-    const { originalCapture } = await review.ensureOriginal(input.workingCopyId, thread);
+    const { originalCapture } = await review.ensureOriginal(input.workingCopyId, thread).catch(error => {
+      if (!originalUnavailable(error)) throw error;
+      throw new DesignError('original_capture_unavailable', 'This comment has no saved original image.');
+    });
     if (!originalCapture) throw new DesignError('original_capture_unavailable', 'This comment has no saved original image.');
     const capture = await review.putAttachment({ workingCopyId: input.workingCopyId, captureId: originalCapture.id });
     return input.padding ? { ...capture, warnings: [...capture.warnings, { code: 'original_padding_unavailable', message: 'Original padding needs a saved full frame; the immutable original crop is unchanged.', severity: 'warning' as const }] } : capture;
@@ -58,20 +80,14 @@ export async function captureComment(review: ReviewService, renderer: RendererSe
     if (anchor.status !== 'exact' || !anchor.rect) throw new DesignError('anchor_unresolved', 'The comment target is not an exact current anchor.', anchor);
     rect = anchor.rect;
   } else if (layer) {
-    const xs = layer.strokes.flatMap((s) => s.points.map((p) => p.x));
-    const ys = layer.strokes.flatMap((s) => s.points.map((p) => p.y));
-    const minX = Math.max(0, Math.min(...xs));
-    const minY = Math.max(0, Math.min(...ys));
-    const maxX = Math.min(render.viewport.width, Math.max(...xs));
-    const maxY = Math.min(render.viewport.height, Math.max(...ys));
-    rect = { x: minX, y: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) };
+    rect = drawingLayerRect(layer, render.viewport);
   } else {
     throw new DesignError('anchor_unresolved', 'The comment target is not an exact current anchor.');
   }
   const padding = input.padding ?? (includeDrawing ? 24 : undefined);
   const capture = await renderer.captureRegion(
     { workingCopyId: input.workingCopyId, renderId: render.renderId, rect, ...(padding === undefined ? {} : { padding }) },
-    includeDrawing && layer ? { drawingStrokes: layer.strokes } : undefined,
+    includeDrawing && layer ? { drawingStrokes: layer.strokes, drawingTexts: layer.texts } : undefined,
   );
   if (drawing && drawing.layers.length > 1) {
     const secondaryArtboardIds = drawing.layers.map((entry) => entry.artboardId).filter((id) => id !== targetArtboardId);

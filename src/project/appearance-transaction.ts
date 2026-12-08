@@ -22,15 +22,20 @@ import {
   hashBytes,
   isDesignSystemPath,
   isMissing,
-  jsonText,
   readProjectBytes,
   resolveProjectPath,
 } from './paths.js';
+import { ensureRevisionSnapshot } from './revisions.js';
+import { sourceReceiptContext } from './source-receipt-context.js';
+import { publishSourceView } from './source-view.js';
 import {
+  publishSourceReceipt,
   recoverTransactions,
   rollback,
   serializeSourceWrite,
   sourceReceipt,
+  sourceJournalPath,
+  writeSourceJournal,
   type Backup,
   type Journal,
 } from './transactions.js';
@@ -108,7 +113,8 @@ export async function applyArtboardAppearanceTransaction(
         };
       }
 
-      let state = recoveredState ?? await port.getLiveState();
+      const capture = sourceReceiptContext();
+      let state = recoveredState ?? await (capture ? port.refreshLiveState() : port.getLiveState());
       if (input.expectedRevision && state.revision.contentRevision !== input.expectedRevision && state.fromCache) {
         state = await port.refreshLiveState();
       }
@@ -200,25 +206,26 @@ export async function applyArtboardAppearanceTransaction(
         replacement: nextBytes.toString('base64'),
       }];
       const journal: Journal = { phase: 'writing', backups, operationId };
-      const journalPath = '.system/local/source-journal.json';
-      const receiptPath = `.system/local/receipts/${operationId}.json`;
       let writtenStats: WrittenFileStat[] = [];
       let started = false;
-      await atomicProjectWrite(port.root, journalPath, jsonText(journal), true);
+      const freeze = (revision: RevisionRecord) => ensureRevisionSnapshot(port.root, revision, { provenance: 'rollback', designSystemRoot: state.designSystemRoot });
+      if (capture) await freeze(state.revision);
+      await writeSourceJournal(port.root, journal, Boolean(capture));
       try {
+        if (capture) await publishSourceView(port.root, state.revision.contentRevision);
         started = true;
         await atomicProjectWrite(port.root, target.path, nextBytes);
         writtenStats = [await statWrittenFile(port.root, target.path)];
-        journal.receipt = { payloadHash, result };
-        journal.phase = 'committed';
-        await atomicProjectWrite(port.root, journalPath, jsonText(journal), true);
-        await atomicProjectWrite(port.root, receiptPath, jsonText({ payloadHash, result }), true);
-        await rm(await resolveProjectPath(port.root, journalPath, { internal: true }), { force: true });
+        if (capture) await freeze(nextRevision);
+        await publishSourceReceipt(port.root, journal, payloadHash, result);
+        if (capture) await publishSourceView(port.root);
+        await rm(await resolveProjectPath(port.root, sourceJournalPath, { internal: true }), { force: true });
       } catch (error) {
         if (journal.phase !== 'committed' && started) {
           try {
             await rollback(port.root, backups);
-            await rm(await resolveProjectPath(port.root, journalPath, { internal: true }), { force: true });
+            if (capture) await publishSourceView(port.root);
+            await rm(await resolveProjectPath(port.root, sourceJournalPath, { internal: true }), { force: true });
           } catch {
             // Leave source-journal.json intact so recoverTransactions reconciles descriptor and receipt deterministically.
           }

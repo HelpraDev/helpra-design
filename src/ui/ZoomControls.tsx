@@ -1,3 +1,5 @@
+import { memo } from "react";
+import { FloatingPill } from "@helpra/ui/primitives";
 import { localized } from "./localizedCopy.js";
 import type { PreviewMode } from "../contracts/render.js";
 import { Button, Icon } from "./primitives.js";
@@ -20,9 +22,10 @@ interface Props {
   showDotGrid?: boolean;
   onToggleDotGrid?: () => void;
 }
-export function ZoomControls(props: Props) {
+export const ZoomControls = memo(function ZoomControls(props: Props) {
   const { t } = useWorkbenchLanguage();
   const menu = usePopover();
+  const playing = props.mode === "view";
   const percent =
     props.zoom < 0.1
       ? (props.zoom * 100).toFixed(1)
@@ -32,39 +35,39 @@ export function ZoomControls(props: Props) {
     action();
   };
   return (
-    <div className="zoom-control" aria-label={localized("Масштаб рабочей поверхности")}>
+    <FloatingPill surface="float" elevation="lift" className="zoom-control" aria-label={localized("Масштаб рабочей поверхности")}>
       <Button
         variant="ghost"
         icon="play"
         aria-label={t("playModeLabel")}
         data-tooltip={t("playModeLabel")}
-        aria-pressed={props.mode === "view"}
-        className={props.mode === "view" ? "tool-active" : ""}
-        onClick={() => props.onMode(props.mode === "view" ? "inspect" : "view")}
+        aria-pressed={playing}
+        className={playing ? "tool-active" : ""}
+        onClick={() => props.onMode(playing ? "inspect" : "view")}
       />
-      {props.mode !== "view" && (
+      <div className="zoom-design-actions" inert={playing || undefined}>
         <Button
           variant="ghost"
           icon="settings"
           aria-label={t("propertiesTitle")}
           data-tooltip={t("propertiesTitle")}
           aria-pressed={props.settingsOpen}
-          className={props.settingsOpen ? "tool-active" : ""}
+          className={props.settingsOpen ? 'zoom-properties-toggle tool-active' : 'zoom-properties-toggle'}
           onClick={props.onSettings}
         />
-      )}
-      {props.mode !== "view" && props.onToggleDotGrid && (
-        <Button
-          variant="ghost"
-          icon="dotGrid"
-          aria-label={t("dotGridToggle")}
-          data-tooltip={t("dotGridToggle")}
-          data-testid="toggle-dot-grid"
-          aria-pressed={Boolean(props.showDotGrid)}
-          className={`canvas-grid-toggle${props.showDotGrid ? " tool-active" : ""}`}
-          onClick={props.onToggleDotGrid}
-        />
-      )}
+        {props.onToggleDotGrid && (
+          <Button
+            variant="ghost"
+            icon="dotGrid"
+            aria-label={t("dotGridToggle")}
+            data-tooltip={t("dotGridToggle")}
+            data-testid="toggle-dot-grid"
+            aria-pressed={Boolean(props.showDotGrid)}
+            className={`canvas-grid-toggle${props.showDotGrid ? " tool-active" : ""}`}
+            onClick={props.onToggleDotGrid}
+          />
+        )}
+      </div>
       <span className="zoom-readout" aria-live="polite">
         <Button {...menu.trigger} variant="ghost" aria-label={t("zoomLabel")}>
           <span>{percent}%</span>
@@ -81,19 +84,17 @@ export function ZoomControls(props: Props) {
         <div className="zoom-stepper">
           <Button
             variant="ghost"
+            icon="minus"
             aria-label={localized("Уменьшить масштаб")}
             onClick={props.onZoomOut}
-          >
-            −
-          </Button>
+          />
           <span>{percent}%</span>
           <Button
             variant="ghost"
+            icon="plus"
             aria-label={localized("Увеличить масштаб")}
             onClick={props.onZoomIn}
-          >
-            +
-          </Button>
+          />
         </div>
         <hr />
         <div className="zoom-presets">
@@ -126,6 +127,6 @@ export function ZoomControls(props: Props) {
           {t("fitArtboard")}
         </Button>
       </div>
-    </div>
+    </FloatingPill>
   );
-}
+});

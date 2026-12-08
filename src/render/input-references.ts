@@ -1,19 +1,20 @@
 import { resolveComponentAlias } from '../project/component-aliases.js';
 import path from 'node:path';
-import { transform } from 'lightningcss';
+import { cssCompiler } from '../project/compilers.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from '../project/compilers.js';
 import { cssFragmentAttr, htmlFragmentAttr } from '../project/html-fragments.js';
 import { DesignError } from '../contracts/common.js';
 import { parseProjectScript, COMPONENT_BARREL, COMPONENT_LIBRARY } from '../project/component-library.js';
-import { isForbiddenSourcePath } from '../project/paths.js';
+import { hashBytes, isForbiddenSourcePath } from '../project/paths.js';
 import { resolveModuleMember } from '../project/module-resolution.js';
 import { CONTROLLED_MODULES } from './module-policy.constants.js';
 import type { InputReference } from './input-references.types.js';
 
 function cssReferences(source: string, owner: string): InputReference[] {
  const references: InputReference[] = [];
- const result = transform({ filename: owner, code: Buffer.from(source), analyzeDependencies: true, errorRecovery: false, cssModules: /\.module\.css$/i.test(owner) });
+ const result = cssCompiler().transform({ filename: owner, code: Buffer.from(source), analyzeDependencies: true, errorRecovery: false, cssModules: /\.module\.css$/i.test(owner) });
  const add = (value: string): void => { references.push({ value, kind: 'asset' }); };
  for (const exported of Object.values(result.exports ?? {})) for (const reference of exported.composes) if (reference.type === 'dependency') add(reference.specifier);
  for (const reference of Object.values(result.references ?? {})) if (reference.type === 'dependency') add(reference.specifier);
@@ -26,10 +27,12 @@ function cssReferences(source: string, owner: string): InputReference[] {
 }
 
 function importMetaProperty(node: ts.Node, name: string): boolean {
+ const ts = loadTypeScript();
  return ts.isPropertyAccessExpression(node) && node.name.text === name && ts.isMetaProperty(node.expression) && node.expression.keywordToken === ts.SyntaxKind.ImportKeyword && node.expression.name.text === 'meta';
 }
 
 function typeOnlyDeclaration(node: ts.ImportDeclaration | ts.ExportDeclaration): boolean {
+ const ts = loadTypeScript();
  if (ts.isExportDeclaration(node)) return node.isTypeOnly || Boolean(node.exportClause && ts.isNamedExports(node.exportClause) && node.exportClause.elements.length && node.exportClause.elements.every((element) => element.isTypeOnly));
  const clause = node.importClause;
  if (!clause) return false;
@@ -38,6 +41,7 @@ function typeOnlyDeclaration(node: ts.ImportDeclaration | ts.ExportDeclaration):
 }
 
 function scriptReferences(source: string, owner: string): InputReference[] {
+ const ts = loadTypeScript();
  const references: InputReference[] = [];
  const parsed = parseProjectScript(owner, source);
  const literal = (node: ts.Node | undefined, kind: InputReference['kind']): void => {
@@ -57,7 +61,43 @@ function scriptReferences(source: string, owner: string): InputReference[] {
  return references;
 }
 
+const MAX_INPUT_REF_CACHE = 2_048;
+const inputRefCache = new Map<string, readonly InputReference[]>();
+
+export function clearInputReferencesCache(): void {
+ inputRefCache.clear();
+}
+
+export const hasInputReferences = (path: string): boolean => /\.(?:css|[cm]?[jt]sx?|html?|svg)$/i.test(path);
+
 export function inputReferences(owner: string, bytes: Uint8Array): InputReference[] {
+ if (!hasInputReferences(owner)) return [];
+ const cacheKey = `${owner}\0${bytes.byteLength}\0${hashBytes(bytes)}`;
+ const cached = inputRefCache.get(cacheKey);
+ if (cached) {
+  inputRefCache.delete(cacheKey);
+  inputRefCache.set(cacheKey, cached);
+  return cached.map((item) => ({ ...item }));
+ }
+ const result = computeInputReferences(owner, bytes);
+ inputRefCache.set(cacheKey, result.map((item) => Object.freeze({ ...item })));
+ if (inputRefCache.size > MAX_INPUT_REF_CACHE) {
+  const oldest = inputRefCache.keys().next();
+  if (!oldest.done) inputRefCache.delete(oldest.value);
+ }
+ return result;
+}
+
+export function resolveRenderDependency(owner: string, reference: InputReference, members: { has(path: string): boolean },
+ componentDirs?: readonly string[], importSpecifier?: string): string | undefined {
+ const dependency = resolveInputReference(owner, reference, members, componentDirs, importSpecifier);
+ if (reference.kind === 'fragment' && (!dependency || !componentDirs?.some(dir => dependency.startsWith(dir + '/')))) {
+  throw new DesignError('forbidden_path', 'HTML fragments must be inside a registered project component directory', { path: owner });
+ }
+ return dependency;
+}
+
+function computeInputReferences(owner: string, bytes: Uint8Array): InputReference[] {
  const source = new TextDecoder().decode(bytes);
  if (/\.css$/i.test(owner)) return cssReferences(source, owner);
  if (/\.[cm]?[jt]sx?$/i.test(owner)) return scriptReferences(source, owner);

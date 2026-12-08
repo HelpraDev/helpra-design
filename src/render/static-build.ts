@@ -1,9 +1,11 @@
 import path from 'node:path';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { parse, type DefaultTreeAdapterTypes as Tree } from 'parse5';
+import { workspaceSelectionScript } from '../contracts/screen-workspace-palette.js';
 import type { BuildInput } from './build.types.js';
 import { passiveSvg } from './static-svg.js';
 import type { VerifiedReference } from './asset-safety.js';
+import { previewOutputStagingSuffix } from './preview-build-paths.js';
 
 const passiveAsset = /\.(?:css|svg|png|apng|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|mp[34]|webm|ogg|ogv|wav)$/i;
 const activeTags = new Set(['base', 'iframe', 'frame', 'frameset', 'embed', 'object', 'applet', 'noscript', 'foreignobject', 'animate', 'animatemotion', 'animatetransform', 'set']);
@@ -15,13 +17,17 @@ function plainCss(css: string): boolean {
  return !/\\|\bcomposes\s*:|:(?:local|global|export|import)\b|@(?:value|use|forward|mixin|include|tailwind|apply)\b/i.test(css.replace(/\/\*[\s\S]*?\*\//g, ' '));
 }
 
-function passiveElement(node: Tree.Element): boolean {
+function passiveElement(node: Tree.Element, standardPublicScreen: boolean): boolean {
  const tag = node.tagName.toLowerCase();
  const attr = (name: string) => node.attrs.find(item => item.name === name)?.value;
  const cssType = () => (!attr('lang') || attr('lang')?.toLowerCase() === 'css') && (!attr('type') || attr('type')?.toLowerCase() === 'text/css');
  if (activeTags.has(tag) || node.attrs.some(a => a.name.startsWith('on') || ['srcdoc', 'ping', 'manifest', 'codebase', 'background', 'profile', 'formaction', 'action', 'archive'].includes(a.name) || a.prefix === 'xml' && a.name === 'base')) return false;
  if (tag === 'script') {
-  if (node.namespaceURI !== 'http://www.w3.org/1999/xhtml' || attr('src') !== undefined || !/^(?:application\/json|application\/ld\+json)$/i.test(attr('type')?.trim() ?? '')) return false;
+  if (node.namespaceURI !== 'http://www.w3.org/1999/xhtml' || attr('src') !== undefined) return false;
+  const [body] = node.childNodes;
+  const workspaceSelector = standardPublicScreen && !node.attrs.length && node.childNodes.length === 1 &&
+   body?.nodeName === '#text' && 'value' in body && body.value === workspaceSelectionScript;
+  if (!workspaceSelector && !/^(?:application\/json|application\/ld\+json)$/i.test(attr('type')?.trim() ?? '')) return false;
  }
  if (tag === 'meta' && attr('http-equiv') !== undefined) return false;
  if (tag === 'link') {
@@ -37,12 +43,12 @@ function passiveElement(node: Tree.Element): boolean {
  return node.namespaceURI !== svgNamespace || node.attrs.every(a => a.name === 'style' || !/url\s*\(/i.test(a.value.replace(/url\(\s*['"]?#[\w:.-]+['"]?\s*\)/gi, '')));
 }
 
-function passiveMarkup(source: string): boolean {
+function passiveMarkup(source: string, standardPublicScreen: boolean): boolean {
  const pending: Tree.Node[] = [parse(source)];
  while (pending.length) {
   const node = pending.pop();
   if (!node) break;
-  if ('attrs' in node && !passiveElement(node)) return false;
+  if ('attrs' in node && !passiveElement(node, standardPublicScreen)) return false;
   if ('content' in node) pending.push(node.content);
   if ('childNodes' in node) for (const child of node.childNodes) pending.push(child);
  }
@@ -86,7 +92,7 @@ export function staticAssetFiles(input: BuildInput, references: ReadonlyMap<stri
    try { source = decoder.decode(bytes); } catch { return undefined; }
    if (/\.css$/i.test(file)) {
     if (/\.module\.css$/i.test(file) || !plainCss(source)) return undefined;
-   } else if (!(/\.svg$/i.test(file) ? passiveSvg(source) : passiveMarkup(source))) return undefined;
+   } else if (!(/\.svg$/i.test(file) ? passiveSvg(source) : passiveMarkup(source, file === entry.path && input.standardPublicScreen === true))) return undefined;
   }
   files.add(file);
   for (const ref of references.get(file) ?? []) {
@@ -98,8 +104,9 @@ export function staticAssetFiles(input: BuildInput, references: ReadonlyMap<stri
  return [...files];
 }
 
-export async function emitStaticOutput(outDir: string, files: string[], entry: string, html: string, inputs: BuildInput['inputs']): Promise<void> {
- const stage = outDir + '.staging';
+export async function emitStaticOutput(outDir: string, files: string[], entry: string, html: string, inputs: BuildInput['inputs'], signal?: AbortSignal): Promise<void> {
+ const stage = outDir + previewOutputStagingSuffix;
+ signal?.throwIfAborted();
  await mkdir(stage);
  const directories = new Set(files.map(file => path.dirname(path.join(stage, file))));
  for (const directory of directories) await mkdir(directory, { recursive: true });
@@ -107,9 +114,10 @@ export async function emitStaticOutput(outDir: string, files: string[], entry: s
   const writes = await Promise.allSettled(files.slice(offset, offset + 8).map(async file => {
    const bytes = file === entry ? html : inputs.get(file);
    if (bytes === undefined) throw new Error('Verified static asset unavailable');
-   await writeFile(path.join(stage, file), bytes, { flag: 'wx' });
+   await writeFile(path.join(stage, file), bytes, { flag: 'wx', signal });
   }));
   for (const result of writes) if (result.status === 'rejected') throw result.reason;
  }
+ signal?.throwIfAborted();
  await rename(stage, outDir);
 }

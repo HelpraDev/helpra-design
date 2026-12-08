@@ -8,18 +8,20 @@ This directory distributes skills for the standalone Helpra Design application:
 | `helpra-design/` | Canvas editing, anchored comments, MCP, captures and versioned delivery |
 | [`helpra-screen-composition/`](helpra-screen-composition/SKILL.md) | Public screen palette, shared screen constants, preview and authorized delivery |
 
-Copy each complete directory into the skill directory supported by your agent host, or attach it to that host's project skill configuration. Keep `SKILL.md` with any bundled `references/`, `templates/` and `agents/`. Install `helpra-design` and `helpra-design-system` for comment-driven shared edits. Installation is manual; opening the application does not modify global agent configuration. Hosts without Codex UI metadata may ignore `agents/openai.yaml` and read `SKILL.md` directly.
+Run `helpra-design skills install` on Windows, macOS, or Linux. It manages `helpra-design/SKILL.md` and its screen-design, extraction, and comment-anchor references under your home directory. Use `--agents` to select targets, `--status` to inspect the bundle, and `--uninstall` to remove managed files and empty bundle folders. A custom file blocks changes to that agent's copy. Re-run install to complete a partial bundle. Configure the other skills through your agent host.
 
-Invoke `$helpra-design` for project/comment work and `$helpra-design-system` for system or library work. The general skill loads the system procedure in the same agent when shared behavior changes. It does not require a second thread. Both skills read the selected project's manifest-resolved `rules/components.md`; no policy copy is shipped here.
+The optional offer requires terminal stdin, stdout, and stderr. CI and `--no-skills` skip it. The workspace remembers the choice, including an accepted attempt that could not install. Fix permissions and run `helpra-design skills install` to retry. Use `setup` or `connect` to revisit the choice.
+
+Invoke `$helpra-design` for project work, including comments and visual review. Start with `design_get_project_brief` and follow the bundled references. The extraction workflow covers deriving a design system from a live product. Invoke `$helpra-design-system` separately for its dedicated system and library guidance.
 
 Invoke `$helpra-screen-composition` when assembling or editing HTML screens in a project with `component-pool-v1`.
 
-Connect the agent to an authorized local Helpra Design MCP service, or give it the selected local project files in an authorized environment. Discover the service's actual schemas before use. The application supplies operations; these packages do not install dependencies, start builds from untrusted projects, expose a server, or make another computer's local paths accessible.
+Connect the agent to an authorized Helpra Design MCP service. Discover the available schemas and use MCP for project reads, edits, validation, and captures.
 
 Example request:
 
 > Use $helpra-design to address the primary Button comment across the project. Find all consumers, change the shared variant, inspect both affected canvases and return PNG plus interactive HTML at one revision. Report any untested views.
 
-Follow [the reproducible Button workflow](helpra-design/references/button-change.md) and [the agent workflow](../docs/agent-workflow.md). JSON descriptors in each package's `templates/` match format v1; adapt their sample IDs and paths and run the application's validation before use. They are not full source projects and do not supply missing project rules or implementation modules.
+For a comment-driven example, request the `button-change` guide section through MCP. See [the agent workflow](../docs/agent-workflow.md) for setup and integration.
 
-A compatible format/API is required. A successful skill-package check proves packaging and template shape, not that a connected application has rendered, inspected or exported a project. Keep those runtime results separate.
+A successful package check verifies the distributed files. Verify project rendering, inspection, and export in the connected application.

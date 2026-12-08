@@ -1,3 +1,4 @@
+import { Checkbox, Button as UiButton } from '@helpra/ui/primitives';
 import { useMemo, type ReactNode } from "react";
 import type { SystemBrowserSource } from "./systemBrowser.types.js";
 
@@ -5,13 +6,15 @@ interface MarkdownProps {
   source?: SystemBrowserSource;
   path: string;
   text: string;
-  onFile: (path: string) => void;
+  onFile?: (path: string) => void;
   hideDividers?: boolean;
   documentPaths?: ReadonlySet<string>;
+  topicLink?: (href: string) => string | undefined;
+  onTopic?: (id: string) => void;
 }
 
 function inline(value: string, props: MarkdownProps): ReactNode[] {
-  const parts = value.split(/(`[^`]+`|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*|!?\[[^\]]+\]\([^)]+\))/g);
+  const parts = value.split(/(!?\[[^\]]+\]\([^)]+\)|`[^`]+`|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)/g);
   return parts.map((part, index) => {
     if (part.startsWith("`"))
       return <code key={index}>{part.slice(1, -1)}</code>;
@@ -24,29 +27,38 @@ function inline(value: string, props: MarkdownProps): ReactNode[] {
     if (!link) return part;
     const label = link[1],
       href = link[2];
-    if (!href) return part;
+    if (!href || !label) return part;
+    const caption = label.startsWith("`") && label.endsWith("`") ? <code>{label.slice(1, -1)}</code> : label;
+    const topic = props.topicLink?.(href);
+    if (topic && props.onTopic) return (
+      <a key={index} href={`#${topic}`} onClick={event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        props.onTopic?.(topic);
+      }}>{caption}</a>
+    );
     if (/^https?:\/\//i.test(href))
       return (
         <a key={index} href={href} target="_blank" rel="noopener noreferrer">
-          {label}
+          {caption}
         </a>
       );
     try {
       const target = new URL(href, `https://system.invalid/${props.path}`);
       const member = decodeURIComponent(target.pathname.slice(1));
       if (
-        target.origin === "https://system.invalid" &&
+        props.onFile && target.origin === "https://system.invalid" &&
         (props.documentPaths?.has(member) || props.source?.catalog.files.some((file) => file.path === member))
       )
         return (
-          <button
+          <UiButton variant="ghost" size="sm"
             type="button"
             className="system-inline-link"
             key={index}
-            onClick={() => props.onFile(member)}
+            onClick={() => props.onFile?.(member)}
           >
             {label}
-          </button>
+          </UiButton>
         );
     } catch {
       /* Keep unsupported source links readable as text. */
@@ -199,7 +211,7 @@ function blocks(props: MarkdownProps, lines = props.text.replace(/\r\n/g, "\n").
         if (task) text = text.slice(task[0].length);
         items.push(
           <li key={items.length}>
-            {task ? <input type="checkbox" disabled checked={task[1] !== " "} /> : null}
+            {task ? <Checkbox  disabled checked={task[1] !== " "} /> : null}
             {inline(text, props)}
             {body.length > 0 ? blocks(props, body, depth + 1) : null}
           </li>,
@@ -230,7 +242,7 @@ function blocks(props: MarkdownProps, lines = props.text.replace(/\r\n/g, "\n").
 export function SystemMarkdown(props: MarkdownProps) {
   const content = useMemo(
     () => blocks(props),
-    [props.text, props.path, props.source, props.onFile, props.hideDividers, props.documentPaths],
+    [props.text, props.path, props.source, props.onFile, props.hideDividers, props.documentPaths, props.topicLink, props.onTopic],
   );
   return <div className="system-markdown">{content}</div>;
 }

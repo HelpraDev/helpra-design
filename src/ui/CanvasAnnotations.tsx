@@ -84,10 +84,6 @@ export function CanvasAnnotations({
         event.target.closest("input, textarea, select, [contenteditable]")
       )
         return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        controller.cancel();
-      }
       if (
         (event.key === "Delete" || event.key === "Backspace") &&
         controller.selection &&

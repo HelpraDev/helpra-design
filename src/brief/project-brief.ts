@@ -1,6 +1,7 @@
 import { DesignError } from '../contracts/common.js';
 import type { ProjectBrief, ProjectBriefOptions } from '../contracts/project-brief.js';
 import type { WorkspaceService } from '../contracts/project.js';
+import { pinSkillRevision, readSnapshotDesignSystemSkill } from '../project/design-system-skill.js';
 import { registeredSnapshot } from '../project/registered-snapshot.js';
 import { systemSchema } from '../contracts/system.js';
 import { readDescriptor, readSnapshotTopology } from '../project/snapshot-topology.js';
@@ -13,7 +14,8 @@ import { referenceScreens } from './references.js';
 import { projectComponentDirs } from '../project/project-component-dirs.js';
 import { boundBrief } from './bound.js';
 import { sampleCompositionPath, screenCompositionBrief } from './screen-composition.js';
-import { overlayApprovals, readApprovalState } from '../project/approval-state.js';
+import { overlayApprovals } from '../project/approval-state.js';
+import { workspaceApprovals } from '../project/workflow/projection.js';
 import { countTopologyApprovals, effectiveApprovalStatus } from '../project/artboard-approvals.js';
 
 const guardrails = [
@@ -23,12 +25,12 @@ const guardrails = [
  'Build one pilot screen. Render it and visually compare its screenshot with the donors before scaling to a batch.',
 ];
 
-export async function getProjectBrief(workspace: WorkspaceService, input: ProjectBriefOptions, pin = input.contentRevision, preview?: (artboardId: string, revision: string) => string | undefined): Promise<ProjectBrief> {
+export async function getProjectBrief(workspace: WorkspaceService, input: ProjectBriefOptions, pin = input.contentRevision, preview?: (artboardId: string, revision: string) => string | undefined, useShared = true): Promise<ProjectBrief> {
  const budget = new SearchBudget(), warnings = new Set<string>();
  const { reader, registered } = await registeredSnapshot(workspace, input.workingCopyId, pin, budget, { readOnly: true });
  const saved = await readSnapshotTopology(reader, budget);
  const { manifest } = saved;
- const topology = pin ? saved.topology : overlayApprovals(saved.topology, await readApprovalState(registered.rootPath));
+ const topology = pin ? saved.topology : overlayApprovals(saved.topology, (await workspaceApprovals(workspace, input.workingCopyId, registered.rootPath)).state);
  if (manifest.projectId !== registered.projectId) throw new DesignError('source_conflict', 'Saved project differs from registered identity');
  const system = reader.members.has(manifest.designSystem)
   ? await readDescriptor(reader, manifest.designSystem, systemSchema, budget) : undefined;
@@ -41,7 +43,8 @@ export async function getProjectBrief(workspace: WorkspaceService, input: Projec
  });
  const { trajectory, candidates } = projectMap(topology, graph, input.focus);
  const references = await referenceScreens(reader, candidates, budget, { preview, importSpecifier: system?.importSpecifier });
- const componentDirs = await projectComponentDirs(reader, manifest, 25);
+ const { componentDirs, projectComponentDirs: directories, defaultWriteTarget } = await projectComponentDirs(reader, manifest, 25, useShared ? workspace : undefined,
+  { workingCopyId: input.workingCopyId, contentRevision: pin, limit: 60 });
  const selected = chooseScreens(candidates.filter(({ board }) => !board.reference?.enabled), input.maxSamples);
  const sampleScreens: ProjectBrief['sampleScreens'] = [];
  const cache = new Map<string,ShellEvidence>(), uses = new Map<string,ObservedUse>();
@@ -65,7 +68,8 @@ export async function getProjectBrief(workspace: WorkspaceService, input: Projec
    shellProfile: { ...evidence.profile }, nextSteps: ['design_get_context', 'design_screenshot_artboard'] });
  }
  const artboards = new Map(candidates.map(c => [c.board.id, c.board.entrypoint.path]));
- const { dto: designSystem, componentCount } = await systemDigest(reader, system, input, uses, artboards, budget, warnings);
+ const skill = await readSnapshotDesignSystemSkill(workspace, reader, input.workingCopyId);
+ const { dto: designSystem, componentCount } = await systemDigest(reader, system, input, uses, artboards, budget, warnings, skill);
  const known = [...references, ...sampleScreens].filter(s => !s.shellProfile.partial).length, unknown = candidates.length - known;
  if (sampleScreens.length < candidates.length) warnings.add('Only representative entrypoints were inspected.');
  if (known < sampleScreens.length) warnings.add('Some shells contain opaque or dynamic markup. Verify their structure in a screenshot.');
@@ -75,6 +79,10 @@ export async function getProjectBrief(workspace: WorkspaceService, input: Projec
   approvalCounts: countTopologyApprovals(topology) };
  const guidance = references.length
   ? ['Follow referenceScreens for shell composition, spacing, surface tokens and project component patterns.', ...guardrails] : guardrails;
- return budget.runSync(() => boundBrief({ project, trajectory, referenceScreens: references, ...componentDirs, sampleScreens, screenComposition, designSystem, guardrails: guidance,
+ const brief = budget.runSync(() => boundBrief({ project, trajectory, referenceScreens: references, componentDirs, projectComponentDirs: directories, defaultWriteTarget, sampleScreens, screenComposition, designSystem, guardrails: guidance,
   coverage: { known, unknown, complete: unknown === 0 && warnings.size === 0 }, warnings: [...warnings] }));
+ if (brief.designSystem.skillDiagnostic?.code === 'skill_legacy_response_limit') {
+  await pinSkillRevision(workspace, reader, input.workingCopyId);
+ }
+ return brief;
 }

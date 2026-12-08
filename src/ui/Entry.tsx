@@ -1,9 +1,15 @@
+import { Checkbox, Input } from "@helpra/ui/primitives";
+import { MotionTabs } from "./MotionSelection.js";
+import { CatalogPanel } from "./home-motion.js";
+import { HomeAccountMenu, type HomeAccount } from "./external/HomeAccountMenu.js";
 import { publicSandbox } from "./publicSandbox.js";
-import { SandboxGitHub } from "./SandboxHeaderControls.js";
+import { GitHubStarPrompt } from "./GitHubStar.js";
+import { HeaderGitHubLink, HeaderThemeButton } from "./HeaderControls.js";
 import { LanguageDropdown } from "./LanguageDropdown.js";
 import { localized } from "./localizedCopy.js";
+import { StartupReady, useStartupDataDeadline, useStartupOpening, useStartupReady } from "./StartupSplash.js";
 import { z } from "zod";
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { DesignClient, errorMessage } from "./api.js";
 import { saveStoredToken } from "./authStorage.js";
 import type { ProjectAction } from "./entry.types.js";
@@ -13,20 +19,30 @@ import {
   type ProjectCanvasSummary,
   type RecentItem,
   type WorkingCopy,
-} from "./models.js";
+} from "./homeModels.js";
 import { Badge, Button, Icon, Notice } from "./primitives.js";
+import { Toast } from "./Toaster.js";
 import { Brand } from "./Brand.js";
-import {
-  DesignSystemsCatalog,
-  type DesignSystemDialogRequest,
-} from "./DesignSystemsCatalog.js";
+import type { DesignSystemDialogRequest } from "./DesignSystemsCatalog.js";
 import { HomeRecents } from "./HomeRecents.js";
+import { AccountSkeleton } from './AccountSkeleton.js';
 import { HomeProjectList } from "./HomeProjectList.js";
-import { McpSettingsDialog } from "./McpSettingsDialog.js";
-import { IdeStatusControl } from "./IdeStatusControl.js";
+import { HomeCatalogAdd } from "./HomeCatalogAdd.js";
+import { useScrollFade } from "./useScrollFade.js";
+import { HomeIdeStatusControl } from "./HomeIdeStatusControl.js";
+
+import {
+  createDisabledLazy,
+  createRetryableLazy,
+  LazyDesignSystemsCatalog,
+  LazyErrorBoundary,
+  LazyModalSlot,
+} from "./lazyViews.js";
+
+const LazyMcpSettingsDialog = publicSandbox
+  ? createDisabledLazy<typeof import("./McpSettingsDialog.js").McpSettingsDialog>()
+  : createRetryableLazy(() => import("./McpSettingsDialog.js").then((m) => ({ default: m.McpSettingsDialog })));
 import { useWorkbenchLanguage } from "./workbenchI18n.js";
-import { setUiTheme, useUiTheme } from "./uiTheme.js";
-export { ProjectDialog } from "./ProjectDialog.js";
 
 export function Connect({
   onConnect,
@@ -38,11 +54,13 @@ export function Connect({
   ) => void;
 }) {
   const tokenInput = useRef<HTMLInputElement>(null);
+  const startup = useStartupOpening();
   const rememberRef = useRef(false);
   const mountedRef = useRef(true);
   const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useLayoutEffect(() => { if (!startup) tokenInput.current?.focus(); }, [startup]);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -122,8 +140,7 @@ export function Connect({
         <h2>{localized("Открыть рабочую среду")}</h2>
         <form onSubmit={(event) => void connect(event)}>
           <label>
-            {localized("Ключ доступа")}<input
-              autoFocus
+            {localized("Ключ доступа")}<Input containerClassName="design-inline-field"
               type="password"
               autoComplete="off"
               ref={tokenInput}
@@ -132,8 +149,8 @@ export function Connect({
             />
           </label>
           <label className="entry-remember">
-            <input
-              type="checkbox"
+            <Checkbox
+
               checked={remember}
               onChange={(event) => {
                 rememberRef.current = event.target.checked;
@@ -161,14 +178,20 @@ export function Connect({
   );
 }
 
-export const HomeHeaderAccessory = createContext<ReactNode>(null);
-
 export function ProjectPicker({
   client,
   copies,
+  copyCount = copies.length,
+  onMoreProjects,
+  loadingProjects,
+  moreProjectsError,
   recents = [],
+  recentsLoading,
+  recentsError,
+  onRetryRecents,
   projectNames,
   designSystems = [],
+  designSystemsLoading,
   designSystemsError = "",
   now,
   onSelect,
@@ -185,17 +208,27 @@ export function ProjectPicker({
   onDeleteCanvas,
   onRefreshProjects,
   onSignOut,
+  externalHome,
+  starPromptAvailable,
 }: {
   client: DesignClient;
   copies: WorkingCopy[];
+  copyCount?: number;
+  onMoreProjects?: () => Promise<void>;
+  loadingProjects?: boolean;
+  moreProjectsError?: string;
   recents?: RecentItem[];
+  recentsLoading?: boolean;
+  recentsError?: string;
+  onRetryRecents?: () => void;
   projectNames: Partial<Record<string, string>>;
   designSystems?: DesignSystemCatalogItem[];
+  designSystemsLoading?: boolean;
   designSystemsError?: string;
   now: number;
   onSelect: (copy: WorkingCopy) => void;
   onOpenCanvas: (copy: WorkingCopy, canvasId: string) => void;
-  onOpenRecentCanvas: (workingCopyId: string, canvasId: string) => void;
+  onOpenRecentCanvas: (workingCopyId: string, canvasId: string, pageId?: string) => void;
   onOpenRecentDesignSystem: (systemId: string) => void;
   onAction: (action: ProjectAction) => void;
   onOpenDesignSystem?: (system: DesignSystemCatalogItem) => void;
@@ -207,47 +240,68 @@ export function ProjectPicker({
   onDeleteCanvas: (copy: WorkingCopy, canvas: ProjectCanvasSummary) => void;
   onRefreshProjects?: () => Promise<void>;
   onSignOut: () => void;
+  externalHome?: HomeAccount;
+  starPromptAvailable: boolean;
 }) {
-  const { t } = useWorkbenchLanguage();
-  const homeHeaderAccessory = useContext(HomeHeaderAccessory);
-  const theme = useUiTheme();
+  const { t, language } = useWorkbenchLanguage();
   const canDesignSystems = client.can("design_list_design_systems");
   const isServer = client.identity?.mode === "server";
   const showSignOut = client.identity?.authMode === "remote_session";
   const [tab, setTab] = useState<"projects" | "systems">(() => new URLSearchParams(location.search).get("view") === "design-systems" ? "systems" : "projects");
+  const showingProjects = tab === "projects" || !canDesignSystems;
+  useStartupReady(showingProjects && !recentsLoading);
+  useStartupDataDeadline(showingProjects && Boolean(recentsLoading));
+  const [expandedProject, setExpandedProject] = useState<string | null>(null);
+  function selectTab(next: "projects" | "systems") {
+    if (tab === next) return;
+    setTab(next);
+    if (publicSandbox) return;
+    const url = new URL(location.href);
+    if (next === "systems") url.searchParams.set("view", "design-systems");
+    else url.searchParams.delete("view");
+    history.replaceState(history.state, "", url);
+  }
   const [mcpOpen, setMcpOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  useScrollFade(mainRef, { resetKey: tab });
   useEffect(() => {
     client.host?.bridge.titleChanged?.({ title: "Helpra Design" });
     client.host?.bridge.selectionChanged?.({ artboardIds: [] });
   }, [client]);
+  useEffect(() => {
+    if (publicSandbox) return;
+    const timer = setTimeout(() => {
+      LazyDesignSystemsCatalog.preload();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, []);
 
   return (
     <div className="home-page">
       <div className="home-picker">
-        <header className="home-topbar">
+        <header className="home-topbar" data-page-header="">
           <Brand variant="home" />
           <div className="home-topbar-controls">
+            {!publicSandbox && (
+              <HomeIdeStatusControl client={client} />
+            )}
+            <HeaderGitHubLink iconOnly />
+            <HeaderThemeButton />
+            {!publicSandbox && (
+              <Button
+                variant="default"
+                className="home-mcp-btn"
+                data-testid="home-mcp-settings-btn"
+                onClick={() => setMcpOpen(true)}
+              >
+                <Icon name="unplug" size={15} />
+                <span lang={language}>{t("mcpSettings")}</span>
+              </Button>
+            )}
             <LanguageDropdown />
-            <button
-              type="button"
-              className="home-icon-btn"
-              aria-label={theme === "dark" ? t("switchToLight") : t("switchToDark")}
-              data-tooltip={theme === "dark" ? t("switchToLight") : t("switchToDark")}
-              onClick={() => setUiTheme(theme === "dark" ? "light" : "dark")}
-            >
-              <Icon name={theme === "dark" ? "sun" : "moon"} size={16} />
-            </button>
-            {publicSandbox ? <><SandboxGitHub />{homeHeaderAccessory}</> : <>
-            <Button
-              variant="default"
-              className="home-mcp-btn"
-              data-testid="home-mcp-settings-btn"
-              onClick={() => setMcpOpen(true)}
-            >
-              {t("mcpSettings")}
-            </Button>
-            <IdeStatusControl client={client} />
-            </>}
+            {externalHome && (
+              <HomeAccountMenu account={externalHome} onSignOut={onSignOut} />
+            )}
             {!publicSandbox && showSignOut && (
               <Button
                 variant="ghost"
@@ -261,131 +315,127 @@ export function ProjectPicker({
           </div>
         </header>
 
-        <main className="home-main">
-          {!isServer && (
+        <main className="home-main" ref={mainRef} data-header-scroll="">
+          {!isServer && (recentsLoading ? <AccountSkeleton rows={2} /> :
             <HomeRecents
               items={recents}
               onOpenCanvas={onOpenRecentCanvas}
               onOpenDesignSystem={onOpenRecentDesignSystem}
             />
           )}
-
           <section className="home-catalog">
-            <h1 className="home-heading">
-              {isServer
-                ? t("publishedProjects")
-                : tab === "systems"
-                  ? t("designSystems")
-                  : t("yourProjects")}
-            </h1>
-
             <div className="home-toolbar">
+              <h1 className="home-heading" tabIndex={-1} data-editor-route-focus="">
+                {isServer
+                  ? t("publishedProjects")
+                  : tab === "systems" && canDesignSystems
+                    ? t("designSystems")
+                    : t("yourProjects")}
+              </h1>
               <div className="home-toolbar-actions">
-                {tab === "systems" && canDesignSystems ? (
-                  <>
-                    {client.can("design_register_design_system") && (
-                      <Button
-                        icon="plus"
-                        variant="primary"
-                        onClick={() => onDesignSystemDialog?.({ mode: "register" })}
-                      >
-                        {t("addSystem")}
-                      </Button>
-                    )}
-                    {client.can("design_clone_design_system") && (
-                      <Button
-                        icon="copy"
-                        onClick={() => onDesignSystemDialog?.({ mode: "clone" })}
-                      >
-                        {t("clone")}
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    {client.can("design_open_project") && (
-                      <Button
-                        icon="plus"
-                        variant="primary"
-                        onClick={() => onAction("create")}
-                      >
-                        {t("newProject")}
-                      </Button>
-                    )}
-                    {client.can("design_clone_project") && (
-                      <Button icon="copy" onClick={() => onAction("clone")}>
-                        {t("clone")}
-                      </Button>
-                    )}
-                  </>
+                <HomeCatalogAdd
+                  client={client}
+                  tab={canDesignSystems ? tab : "projects"}
+                  copies={copies}
+                  onProjectAction={onAction}
+                  onSystemAction={onDesignSystemDialog}
+                />
+                {canDesignSystems && (
+                  <MotionTabs className="picker-tabs" label={t("catalogSections")} activeTabId={tab}
+                    onTabChange={id => { if (id === "projects" || id === "systems") selectTab(id); }}
+                    items={[
+                      { id: "projects", label: t("projectsTab"), badge: <span className="tab-count">{copyCount}</span> },
+                      { id: "systems", label: t("systemsTab"), badge: designSystemsLoading ? undefined : <span className="tab-count">{designSystems.length}</span> },
+                    ]} />
                 )}
               </div>
-
-              {canDesignSystems && (
-                <div
-                  className="segmented picker-tabs"
-                  role="tablist"
-                  aria-label={t("catalogSections")}
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "projects"}
-                    className={tab === "projects" ? "active" : ""}
-                    onClick={() => setTab("projects")}
-                  >
-                    <span>{t("projectsTab")}</span>
-                    <span className="tab-count">{copies.length}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "systems"}
-                    className={tab === "systems" ? "active" : ""}
-                    onClick={() => setTab("systems")}
-                  >
-                    <span>{t("systemsTab")}</span>
-                    <span className="tab-count">{designSystems.length}</span>
-                  </button>
-                </div>
-              )}
             </div>
 
-            {tab === "systems" && canDesignSystems ? (
-              <DesignSystemsCatalog
-                client={client}
-                systems={designSystems}
-                error={designSystemsError}
-                hideToolbar
-                onOpenSystem={(item) => onOpenDesignSystem?.(item)}
-                onRequestDialog={(request) => onDesignSystemDialog?.(request)}
-                onRefresh={() => onRefreshDesignSystems?.() ?? Promise.resolve()}
-              />
-            ) : (
-              <HomeProjectList
-                client={client}
-                copies={copies}
-                projectNames={projectNames}
-                designSystems={designSystems}
-                now={now}
-                onOpenProject={onSelect}
-                onOpenCanvas={onOpenCanvas}
-                onOpenDesignSystem={(item) => onOpenDesignSystem?.(item)}
-                onEditProject={onEditProject}
-                onRemoveProject={onRemoveProject}
-                onChangeProjectDs={onChangeProjectDs}
-                onDeleteCanvas={onDeleteCanvas}
-                onRefreshProjects={onRefreshProjects}
-              />
-            )}
+            <div className="home-catalog-panels">
+              <CatalogPanel active={tab === "systems" && canDesignSystems}>
+                {designSystemsLoading ? <AccountSkeleton rows={3} /> : (
+                  <LazyErrorBoundary
+                    resetKey="home:systems"
+                    onRetry={LazyDesignSystemsCatalog.reset}
+                    fallback={({ retry, reload, needsReload }) => (
+                      <Notice error>
+                        <StartupReady />
+                        {needsReload
+                          ? localized("Не удалось загрузить модуль интерфейса. Обновите страницу, чтобы восстановить работу.")
+                          : localized("Не удалось загрузить модуль интерфейса. Проверьте соединение и попробуйте ещё раз.")}{" "}
+                        <Button variant={needsReload ? "ghost" : "primary"} onClick={retry}>
+                          {localized("Повторить")}
+                        </Button>
+                        {needsReload && (
+                          <>
+                            {" "}
+                            <Button variant="primary" onClick={reload}>
+                              {localized("Обновить страницу")}
+                            </Button>
+                          </>
+                        )}
+                      </Notice>
+                    )}
+                  >
+                    <Suspense fallback={<AccountSkeleton rows={3} />}>
+                      <StartupReady />
+                      <LazyDesignSystemsCatalog.Component
+                        client={client}
+                        systems={designSystems}
+                        allowGit={externalHome?.admin}
+                        error={designSystemsError}
+                        onOpenSystem={(item) => onOpenDesignSystem?.(item)}
+                        onRefresh={() => onRefreshDesignSystems?.() ?? Promise.resolve()}
+                      />
+                    </Suspense>
+                  </LazyErrorBoundary>
+                )}
+              </CatalogPanel>
+              <CatalogPanel active={tab === "projects" || !canDesignSystems}>
+                <HomeProjectList
+                  client={client}
+                  copies={copies}
+                  expandedId={expandedProject}
+                  onExpanded={setExpandedProject}
+                  projectNames={projectNames}
+                  designSystems={designSystems}
+                  now={now}
+                  onOpenProject={onSelect}
+                  onOpenCanvas={onOpenCanvas}
+                  onOpenDesignSystem={(item) => onOpenDesignSystem?.(item)}
+                  onEditProject={onEditProject}
+                  onRemoveProject={onRemoveProject}
+                  onChangeProjectDs={onChangeProjectDs}
+                  onDeleteCanvas={onDeleteCanvas}
+                  onRefreshProjects={onRefreshProjects}
+                />
+                {onMoreProjects && <Button disabled={loadingProjects} onClick={() => void onMoreProjects()}>{t('showMore')}</Button>}
+              </CatalogPanel>
+            </div>
           </section>
         </main>
       </div>
+      <Toast open={Boolean(recentsError)} tone="error">
+        <span className="toast-message">{recentsError}</span>
+        <div className="toast-actions"><Button variant="ghost" onClick={onRetryRecents}>{t('retry')}</Button></div>
+      </Toast>
+      <Toast open={tab === 'projects' && Boolean(moreProjectsError)} tone="error">
+        <span className="toast-message">{moreProjectsError}</span>
+        <div className="toast-actions"><Button variant="ghost" disabled={loadingProjects} onClick={() => void onMoreProjects?.()}>{t('retry')}</Button></div>
+      </Toast>
+      {starPromptAvailable && !recentsLoading && <GitHubStarPrompt />}
       {!publicSandbox && mcpOpen && (
-        <McpSettingsDialog
-          client={client}
+        <LazyModalSlot
+          title={t("mcpSettings")}
+          resetKey="mcp-settings"
+          onRetry={LazyMcpSettingsDialog.reset}
           onClose={() => setMcpOpen(false)}
-        />
+        >
+          <LazyMcpSettingsDialog.Component
+            client={client}
+            onClose={() => setMcpOpen(false)}
+          />
+        </LazyModalSlot>
       )}
     </div>
   );

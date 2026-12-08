@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { DesignError } from '../contracts/common.js';
 import type { layoutPageInputSchema, patchFilesInputSchema } from '../contracts/project-files.js';
+import type { SnapshotReader } from '../contracts/project-read.types.js';
 import type { ApplyChangesInput, Artboard, WorkspaceService } from '../contracts/project.js';
 import { manifestSchema } from '../contracts/project.js';
 import { componentChangePath } from './project-component-dirs.js';
@@ -11,7 +12,10 @@ import { readDescriptor, readSnapshotTopology } from './snapshot-topology.js';
 const patchable = /\.(?:html?|css|[cm]?[jt]sx?|json|md)$/i;
 
 export async function patchFiles(workspace: WorkspaceService, input: z.output<typeof patchFilesInputSchema>) {
-  const reader = await workspace.openSnapshot(input.workingCopyId, input.expectedRevision);
+  return workspace.applyFiles(await prepareFilePatch(await workspace.openSnapshot(input.workingCopyId, input.expectedRevision), input));
+}
+
+export async function prepareFilePatch(reader: Pick<SnapshotReader, 'readFile'>, input: z.output<typeof patchFilesInputSchema>): Promise<ApplyChangesInput> {
   const manifest = await readDescriptor(reader, 'design.manifest.json', manifestSchema);
   const paths = new Set<string>();
   const changes = [];
@@ -33,8 +37,8 @@ export async function patchFiles(workspace: WorkspaceService, input: z.output<ty
     }
     changes.push({ path, content, expectedHash: before.hash });
   }
-  return workspace.applyFiles({ workingCopyId: input.workingCopyId, operationId: input.operationId, expectedRevision: input.expectedRevision,
-    changes, changeScope: input.changeScope, threadRefs: input.threadRefs });
+  return { workingCopyId: input.workingCopyId, operationId: input.operationId, expectedRevision: input.expectedRevision,
+    changes, changeScope: input.changeScope, threadRefs: input.threadRefs };
 }
 
 export async function applyProjectFiles(workspace: WorkspaceService, input: ApplyChangesInput) {
@@ -66,13 +70,13 @@ function flowOrder(boards: Artboard[]): Artboard[] {
   return sorted;
 }
 
-export async function layoutPage(workspace: WorkspaceService, input: z.output<typeof layoutPageInputSchema>) {
+export async function layoutPage(workspace: WorkspaceService, input: z.output<typeof layoutPageInputSchema>, hidden?: ReadonlySet<string>) {
   const { workingCopyId, expectedRevision, pageId, gapX, gapY } = input;
   const operationId = input.operationId ?? `page-layout-${randomUUID()}`;
   const reader = await workspace.openSnapshot(workingCopyId, expectedRevision);
   const { topology } = await readSnapshotTopology(reader);
   if (!topology.pages.some(({ value }) => value.id === pageId)) throw new DesignError('missing_reference', 'Unknown layout page');
-  const boards = topology.artboards.flatMap(({ value }) => value.pageId === pageId ? [value] : []).sort((a, b) => a.order - b.order);
+  const boards = topology.artboards.flatMap(({ value }) => value.pageId === pageId && !hidden?.has(value.id) ? [value] : []).sort((a, b) => a.order - b.order);
   if (!boards.length) {
     const current = await workspace.revision(workingCopyId);
     if (current.contentRevision !== expectedRevision) throw new DesignError('source_conflict', 'Page revision changed');

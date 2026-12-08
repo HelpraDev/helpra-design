@@ -1,8 +1,10 @@
-import ts from 'typescript';
+import type ts from 'typescript';
+import { loadTypeScript } from '../project/compilers.js';
 import type { ModuleAnalysis, ModuleBinding, Namespace, SourceNode } from './source-analysis.js';
 
 /** Bind this parsed module in isolation, so aliases and JSX references respect lexical scope. */
 export function localChecker(source: ts.SourceFile): ts.TypeChecker {
+  const ts = loadTypeScript();
   const options: ts.CompilerOptions = { noLib: true, noResolve: true, types: [], allowJs: true, jsx: ts.JsxEmit.Preserve };
   const host: ts.CompilerHost = {
     getSourceFile: file => file === source.fileName ? source : undefined,
@@ -39,6 +41,7 @@ export function traceNamespaces(analysis: ModuleAnalysis, identifiers: Map<Modul
 
 /** Attribute proven namespace selections to their JSX nodes. Any remaining value flow is unknown. */
 function analyzeLibraryNamespaces(source: ts.SourceFile, roots: NamespaceBinding[], nodes: SourceNode[]): boolean {
+  const ts = loadTypeScript();
   const checker = localChecker(source);
   const references = new Map<string, ts.Identifier[]>();
   const collect = (node: ts.Node): void => {

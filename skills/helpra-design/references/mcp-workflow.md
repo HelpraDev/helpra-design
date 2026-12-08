@@ -89,6 +89,14 @@ For authorized local editing, use `design_mutate_annotation` with `operationId`,
 
 These objects contain plain Unicode text, logical position/width and supported typography/color properties. Notes also have a fill color. Use the selected project's Helpra system values. Apply a draft once through the common source transaction; handle a stale revision without overwriting someone else's work. They survive source export/reopen and remain separate from review-overlay export flags.
 
+## Project workflow, history and trash
+
+- Use `design_list_workflow_statuses` with `workingCopyId` to resolve active status IDs, categories and `workflowVersion`. Editors can pass `includeUsage: true` to get the count of explicit assignments per status, including assignments on trashed artboards.
+- Read `design_get_artboard_workflow` for the current source and review revisions and status counts. Use `design_set_artboard_workflow` with `artboardIds`, `statusId`, `operationId`, `expectedRevision`, `expectedReviewRevision`, and `expectedWorkflowVersion` to update all selected artboards together. A null status ID clears the explicit assignment. Approve or request changes only at the user's explicit request.
+- Reorder with `design_manage_workflow_statuses` and all active IDs in the category. An update that moves an assigned status to another category also needs `expectedAffectedCount` and the current review revision. Archiving an assigned status needs an active replacement in the same category and the current review revision.
+- Read `design_list_project_events` for the author, channel, time, status snapshots and lifecycle changes. Request `includeDetails: true` for the saved names of deleted and restored objects. Filter by object or action and pass `nextCursor` as `cursor` with the same selectors.
+- Editors can list `design_list_trash` with `includeDetails: true` for the saved names and parent availability. Use `design_restore_entity` with the entry's `trashId` and version, the current content revision and visibility version, and an operation ID. Restore the parent first when it is in the trash.
+
 ## Publish authorized Git changes
 
 If the service exposes publication operations, use its separate publisher connection after pushing the intended commit to the configured branch. Read the current publication's `source.gitCommit` and `storeTreeDigest` from `design_list_projects`. Call `design_publish_changes` with a new `operationId` (1–64 ASCII letters/digits/underscore/hyphen, starting with a letter/digit), the repository and branch from its schema, the full lowercase `sourceCommit` and `expected:{sourceCommit,storeTreeDigest}`.

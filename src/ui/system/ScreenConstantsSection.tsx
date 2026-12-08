@@ -1,7 +1,9 @@
+import { Details } from "@helpra/ui/primitives";
 import { currentLanguage } from "../workbenchI18n.js";
 import { localized } from "../localizedCopy.js";
 import { useMemo, useState } from "react";
 import { SCREEN_CONSTANTS_PATH } from "../../contracts/screen-constants.js";
+import { MotionSegmentedControl } from "../MotionSelection.js";
 import { Button, Notice } from "../primitives.js";
 import { CustomSelect } from "../CustomSelect.js";
 import { ScreenConstantSample, screenConstantSurfaces } from "./ScreenConstantSample.js";
@@ -38,8 +40,7 @@ function ScreenConstantSource({ onCopy }: {
   onCopy: (value: string) => void;
 }) {
   return (
-    <details className="screen-constant-source">
-      <summary>{localized("Как изменить константы")}</summary>
+    <Details className="screen-constant-source" summary={localized("Как изменить константы")}>
       <p>{localized("Меняйте основные значения строками CSS. Связанные варианты обновятся при пересборке. Запускайте команды из каталога Helpra Design, подставив свои пути.")}</p>
       <h3>{currentLanguage() === "ru" ? "Общая библиотека компонентов" : "Shared component library"}</h3>
       <p>{localized("Измените") + " "}<code>shared-library/{SCREEN_CONSTANTS_PATH}</code> {localized("в каталоге набора. Синхронизация обновит и пересоберёт все три проекта.")}</p>
@@ -48,7 +49,7 @@ function ScreenConstantSource({ onCopy }: {
       <p>{localized("Измените") + " "}<code>{SCREEN_CONSTANTS_PATH}</code> {localized("в рабочей копии проекта и пересоберите HTML и CSS.")}</p>
       <SystemValue value={localized("%1 \"/путь/к/проекту\"", buildCommand)} label={localized("команду пересборки")} onCopy={onCopy} />
       <p>{localized("Добавьте") + " "}<code>--check</code> {localized("для проверки актуальности файлов. Затем откройте рабочую копию в редакторе.")}</p>
-    </details>
+    </Details>
   );
 }
 
@@ -144,13 +145,8 @@ export function ScreenConstantsSection({ state, entries, query, tokens, onCopy, 
         {localized("Для новых компонентов используйте основные константы. Архивные сохраняют оформление перенесённых экранов.")}</p>
       <div className="screen-constant-toolbar">
         <div className="screen-constant-filters">
-          <div className="screen-constant-scopes" role="group" aria-label={localized("Набор констант")}>
-            {scopes.map(({ value, label }) => (
-              <Button key={value} variant="ghost" aria-pressed={scope === value} onClick={() => setScope(value)}>
-                {label}
-              </Button>
-            ))}
-          </div>
+          <MotionSegmentedControl className="screen-constant-scopes" aria-label={localized("Набор констант")}
+            value={scope} options={scopes} onChange={setScope} />
           <label>
             <span className="system-visually-hidden">{localized("Категория констант")}</span>
             <CustomSelect

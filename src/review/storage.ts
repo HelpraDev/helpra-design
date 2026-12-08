@@ -6,6 +6,7 @@ import { DesignError, idSchema } from '../contracts/common.js';
 import type { ReviewProject } from './project.js';
 import type { WorkspaceService } from '../contracts/project.js';
 import { atomicProjectWrite, readProjectBytes, resolveProjectPath } from '../project/paths.js';
+import { withCheckpointRetentionLock } from '../project/snapshot-retention.js';
 
 const pending = new Map<string, Promise<void>>();
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -30,7 +31,9 @@ export class ReviewStore {
   async root(workingCopyId: string): Promise<string> {
     const id = validateId(workingCopyId);
     if (this.project && this.project.workingCopyId !== id) throw new DesignError('invalid_input', 'Review context belongs to another working copy');
-    const entry = (await this.workspace.listWorkingCopies()).find(copy => copy.workingCopyId === id);
+    const entry = this.workspace.findWorkingCopy
+      ? this.workspace.findWorkingCopy(id)
+      : (await this.workspace.listWorkingCopies()).find(copy => copy.workingCopyId === id);
     if (!entry) throw new DesignError('project_not_registered', 'Open this working copy before reading review data');
     if (this.project && (this.project.projectId !== entry.projectId || this.project.rootPath !== entry.rootPath)) {
       throw new DesignError('source_conflict', 'Review context differs from the registered working copy');
@@ -66,9 +69,14 @@ export class ReviewStore {
     catch (error) { if (error instanceof DesignError && error.code === 'missing_reference') return undefined; throw error; }
   }
 
-  async write(workingCopyId: string, child: string, filename: string, bytes: string | Uint8Array): Promise<void> {
+  async write(workingCopyId: string, child: string, filename: string, bytes: string | Uint8Array | ((root: string) => Promise<string>),
+    revisions?: readonly string[]): Promise<void> {
     if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(filename)) throw new DesignError('forbidden_path', 'Invalid review filename');
-    await atomicProjectWrite(await this.root(workingCopyId), `.system/review/${child ? `${child}/` : ''}${filename}`, bytes, true);
+    const root = await this.root(workingCopyId);
+    const save = async () => atomicProjectWrite(root, `.system/review/${child ? `${child}/` : ''}${filename}`,
+      typeof bytes === 'function' ? await bytes(root) : bytes, true);
+    if (child === 'threads') await withCheckpointRetentionLock(root, save, undefined, revisions);
+    else await save();
   }
 
   async remove(workingCopyId: string, child: string, filename: string): Promise<boolean> {

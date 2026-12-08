@@ -9,11 +9,15 @@ import { captureRefSchema } from '../contracts/render.js';
 import { threadCoreSchema } from '../contracts/review.js';
 import { validationReportSchema } from '../contracts/system.js';
 import { hashBytes, isForbiddenSourcePath, isMissing, readProjectBytes, resolveProjectPath } from '../project/paths.js';
+import { legacyApprovalPath, legacyApprovalStateSchema } from '../project/approval-state.js';
+import { portableWorkflowPath, portableWorkflowSchema } from '../project/workflow/portable.js';
+import { checkpointRotationsPath, checkpointRotationsSchema } from '../project/snapshot-retention.js';
+import { drawingSnapshotRevisions } from '../review/reactivate-history.js';
 import { readExportMember } from './member-reader.js';
 import type { ExportInventoryMember } from './inventory.types.js';
 import type { ExportWriteBudget } from './capacity.js';
 
-export interface ReviewFile { relative: string; size: number }
+export interface ReviewFile { relative: string; size: number; projection?: Buffer }
 export interface ReviewCheckpoint { members: ExportInventoryMember[]; digest: string; threads: { id: string; version: number }[] }
 const attachmentsDir = '.system/review/attachments/';
 const uploadedFile = /^([a-f0-9]{64})\.(png|jpg|webp)$/;
@@ -47,7 +51,8 @@ export async function listReviewMembers(root: string, checkDeadline: () => void 
 }
 
 /** Copy and fsync a consistent review set; mutable bytes are never read again for ZIP. */
-export async function checkpointReview(root: string, stage: string, input: readonly ReviewFile[], revisions: readonly string[], projectId: string, budget: ExportWriteBudget, checkDeadline: () => void = () => {}): Promise<ReviewCheckpoint> {
+export async function checkpointReview(root: string, stage: string, input: readonly ReviewFile[], revisions: readonly string[], projectId: string, budget: ExportWriteBudget,
+ checkDeadline: () => void = () => {}, original: readonly ReviewFile[] = input): Promise<ReviewCheckpoint> {
  const result: ExportInventoryMember[] = [], directories = new Set<string>([stage]);
  for (const item of input) {
   checkDeadline();
@@ -62,7 +67,7 @@ export async function checkpointReview(root: string, stage: string, input: reado
   const mime = uploaded?.[2] ? imageMimeType[uploaded[2] as keyof typeof imageMimeType] : capturePng.test(name) ? 'image/png' : undefined;
   const signature = Buffer.alloc(12); let signatureBytes = 0;
   try {
-   for await (const bytes of readExportMember(root, item.relative, item.size)) {
+   for await (const bytes of item.projection ? [item.projection] : readExportMember(root, item.relative, item.size)) {
     if (mime && signatureBytes < signature.length) {
      const count = Math.min(bytes.length, signature.length - signatureBytes);
      signature.set(bytes.subarray(0, count), signatureBytes); signatureBytes += count;
@@ -83,7 +88,7 @@ export async function checkpointReview(root: string, stage: string, input: reado
   result.push({ path: `project/${item.relative}`, source: 'review-checkpoint', relative: item.relative, size: item.size, sha256: `sha256:${hash.digest('hex')}` });
  }
  const after = await listReviewMembers(root, checkDeadline);
- if (JSON.stringify(after) !== JSON.stringify(input)) throw new DesignError('export_corrupt', 'Review changed during checkpoint');
+ if (JSON.stringify(after) !== JSON.stringify(original)) throw new DesignError('export_corrupt', 'Review changed during checkpoint');
  const threads = await validateReview(stage, result, new Set(revisions), projectId, checkDeadline);
  for (const directory of [...directories].sort((a, b) => b.length - a.length)) { const handle = await open(directory, 'r'); try { await handle.sync(); } finally { await handle.close(); } }
  const digest = hashBytes(JSON.stringify(result.map(({ path: filename, size, sha256 }) => ({ path: filename, size, sha256 }))));
@@ -98,6 +103,9 @@ async function validateReview(stage: string, members: readonly ExportInventoryMe
   catch { throw new DesignError('export_corrupt', 'Review evidence is invalid'); }
  };
  const threads: { id: string; version: number }[] = [];
+ const rotated = files.has(checkpointRotationsPath)
+  ? new Set(checkpointRotationsSchema.parse(await parse(checkpointRotationsPath))) : new Set<string>();
+ const storedOrRetired = (revision: string) => revisions.has(revision) || rotated.has(revision);
  const referencedAttachments = new Set<string>();
  const uploaded = new Map<string, Promise<ReturnType<typeof reviewImageSchema.parse>>>();
  function validateUploaded(id: string) {
@@ -120,10 +128,14 @@ async function validateReview(stage: string, members: readonly ExportInventoryMe
   checkDeadline();
   if (file.relative.startsWith('.system/review/threads/') && file.relative.endsWith('.json')) {
    const thread = threadCoreSchema.extend({ originalCapture: captureRefSchema.optional() }).parse(await parse(file.relative));
-   if (file.relative !== `.system/review/threads/${thread.id}.json` || thread.projectId !== projectId || thread.target.projectId !== projectId || !revisions.has(thread.observed.contentRevision)) throw new DesignError('export_corrupt', 'Review thread identity or source is unavailable');
+   const knownRevision = (revision: string) => revisions.has(revision) || rotated.has(revision) &&
+    (thread.status === 'resolved' || thread.retiredSourceRevisions?.includes(revision));
+   if (file.relative !== `.system/review/threads/${thread.id}.json` || thread.projectId !== projectId || thread.target.projectId !== projectId || !knownRevision(thread.observed.contentRevision)) throw new DesignError('export_corrupt', 'Review thread identity or source is unavailable');
+   if (!drawingSnapshotRevisions(thread.extensions).every(knownRevision)) throw new DesignError('export_corrupt', 'Review drawing source is unavailable');
    if (thread.addressed) {
     const report = validationReportSchema.parse(await parse(`.system/review/validation/${thread.addressed.validationId}.json`));
-    if (report.id !== thread.addressed.validationId || report.contentRevision !== thread.addressed.contentRevision || !revisions.has(report.contentRevision)) throw new DesignError('export_corrupt', 'Review validation evidence is unavailable');
+    if (report.id !== thread.addressed.validationId || report.contentRevision !== thread.addressed.contentRevision ||
+        !revisions.has(report.contentRevision) && !(thread.status === 'resolved' && rotated.has(report.contentRevision))) throw new DesignError('export_corrupt', 'Review validation evidence is unavailable');
    }
    if (thread.originalCapture) {
     referencedAttachments.add(thread.originalCapture.id);
@@ -144,9 +156,15 @@ async function validateReview(stage: string, members: readonly ExportInventoryMe
  }
  for (const file of members) {
   checkDeadline();
-  if (file.relative.startsWith('.system/review/validation/') && file.relative.endsWith('.json')) {
+  if (file.relative === portableWorkflowPath) {
+   const workflow = portableWorkflowSchema.parse(await parse(file.relative));
+   if (!revisions.has(workflow.contentRevision)) throw new DesignError('export_corrupt', 'Workflow source is unavailable.');
+  } else if (file.relative === legacyApprovalPath) {
+   const legacy = legacyApprovalStateSchema.parse(await parse(file.relative));
+   for (const id of new Set(Object.values(legacy.approvals).flatMap(value => value?.attachmentIds ?? []))) await validateUploaded(id);
+  } else if (file.relative.startsWith('.system/review/validation/') && file.relative.endsWith('.json')) {
    const report = validationReportSchema.parse(await parse(file.relative));
-   if (file.relative !== `.system/review/validation/${report.id}.json` || !revisions.has(report.contentRevision)) throw new DesignError('export_corrupt', 'Validation source is unavailable');
+   if (file.relative !== `.system/review/validation/${report.id}.json` || !storedOrRetired(report.contentRevision)) throw new DesignError('export_corrupt', 'Validation source is unavailable');
   } else if (file.relative.startsWith(attachmentsDir) && file.relative.endsWith('.json')) {
    const id = file.relative.slice(attachmentsDir.length, -5);
    if (/^att_[a-f0-9]{64}$/.test(id)) {
@@ -156,7 +174,7 @@ async function validateReview(stage: string, members: readonly ExportInventoryMe
    const capture = captureRefSchema.parse(await parse(file.relative));
    const image = files.get(`.system/review/attachments/${capture.id}.png`);
    if (!image && !referencedAttachments.has(capture.id)) continue;
-   if (file.relative !== `.system/review/attachments/${capture.id}.json` || capture.resource.id !== capture.id || !image || image.sha256 !== capture.sha256 || !revisions.has(capture.contentRevision)) throw new DesignError('export_corrupt', 'Attachment source is unavailable');
+   if (file.relative !== `.system/review/attachments/${capture.id}.json` || capture.resource.id !== capture.id || !image || image.sha256 !== capture.sha256 || !storedOrRetired(capture.contentRevision)) throw new DesignError('export_corrupt', 'Attachment source is unavailable');
   } else if (file.relative.startsWith('.system/review/attachments/') && file.relative.endsWith('.png')) {
    const attachmentId = file.relative.slice('.system/review/attachments/'.length, -4);
    if (!files.has(`${file.relative.slice(0, -4)}.json`)) {

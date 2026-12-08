@@ -15,7 +15,7 @@ export function projectSelection(
  ) ? hint : undefined;
  const fallbackCanvasId = topology.canvases.some(({ value }) => value.id === current.canvasId)
   ? current.canvasId
-  : !complete && current.artboardId ? '' : topology.canvases[0]?.value.id ?? '';
+  : !complete && (current.artboardId || current.canvasId) ? '' : topology.canvases[0]?.value.id ?? '';
  const canvasId = selected
   ? canvasForArtboard(topology, selected.id)
   : navigation?.canvasId ?? fallbackCanvasId;

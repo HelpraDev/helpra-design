@@ -117,6 +117,31 @@ describe('renderer inspectDom cache and in-flight deduplication', () => {
     }
   }, 60_000);
 
+  it('shares the inspection policy with comment geometry and never reuses a prior uncontrolled sample', async () => {
+    const harness = await renderHarness(async root => {
+      await writeFile(path.join(root, 'src', 'landing.html'),
+        '<!doctype html><body><button>Go</button><script>window.clock = Date.now();</script>');
+    });
+    try {
+      const record = await harness.renderer.render({ workingCopyId: harness.project.workingCopyId,
+        artboardId: 'artboard-landing-desktop' });
+      expect(record.status).toBe('ready');
+      expect(record.diagnostics.map(entry => entry.code)).toContain('scripted_replay_uncontrolled');
+      let height = 100;
+      const replay = vi.spyOn(ReplayBrowser.prototype, 'inspect').mockImplementation(async () => ({
+        renderId: record.renderId, contentRevision: record.contentRevision, documentSize: { width: 100, height },
+        nodes: [], warnings: [],
+      }));
+      const request = { renderId: record.renderId };
+      await harness.renderer.prepareCommentGeometry?.(request);
+      expect((await harness.renderer.inspectCommentGeometry(request)).documentSize?.height).toBe(100);
+      height = 200;
+      expect((await harness.renderer.inspectDom(request)).documentSize?.height).toBe(200);
+      expect((await harness.renderer.inspectCommentGeometry(request)).documentSize?.height).toBe(200);
+      expect(replay).toHaveBeenCalledTimes(3);
+    } finally { await harness.close(); }
+  }, 60_000);
+
   it('keeps in-flight deduplication intact while close() drains accepted inspectDom calls', async () => {
     const harness = await renderHarness();
     let closed = false;
